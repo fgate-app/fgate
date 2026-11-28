@@ -1,8 +1,9 @@
 <script setup>
+import {popupPlacement,usePopupViewport,usePopupBlur} from '../lib/popup-viewport.js';
 import { computed, nextTick, onMounted, onUnmounted, onBeforeUnmount, ref, watch } from 'vue';
 import {cancelOverlay,enterOverlay,leaveOverlay} from '../lib/overlay-motion.js';
 import { usePreferences } from '../preferences.js';
-import { popupHeight, useProgressiveList } from '../lib/progressive.js';
+import { useProgressiveList } from '../lib/progressive.js';
 import AppButton from './AppButton.vue';
 import AppIcon from './AppIcon.vue';
 
@@ -70,27 +71,12 @@ watch(active, index => ensure(index));
 
 function placeList() {
   if (!openList.value || !root.value) return;
-  const rect = root.value.getBoundingClientRect();
-  const content = Math.min(filtered.value.length * 44 + 12, 640);
-  const { maxHeight, flip } = popupHeight(root.value, content);
-  const left = Math.max(8, Math.min(rect.left, innerWidth - rect.width - 8));
-  const width = Math.min(rect.width, innerWidth - 16);
-  listStyle.value = {
-    position: 'fixed',
-    left: `${left}px`,
-    width: `${width}px`,
-    maxHeight: `${maxHeight}px`,
-    margin: '0',
-    right: 'auto',
-    ...(flip
-      ? { top: 'auto', bottom: `${innerHeight - rect.top + 6}px` }
-      : { top: `${rect.bottom + 6}px`, bottom: 'auto' }),
-  };
+  listStyle.value=popupPlacement(root.value,Math.max(44,filtered.value.length*44+12));
 }
 
 function enterList(element,done){
  if(typeof element.showPopover==='function' && !element.matches(':popover-open'))element.showPopover();
- enterOverlay(element,done,{upward:listStyle.value.top==='auto'});
+ enterOverlay(element,done,{upward:listStyle.value['--popup-flip']==='1'});
 }
 function leaveList(element,done){leaveOverlay(element,()=>{if(typeof element.hidePopover==='function' && element.matches(':popover-open'))element.hidePopover();done();});}
 onBeforeUnmount(()=>{cancelBlur();cancelOverlay(listEl.value);});
@@ -188,7 +174,13 @@ function focus() {
   placeList();
 }
 
-function blur() {
+function outside(event){if(!root.value?.contains(event.target)){cancelBlur();openList.value=false;}}
+onMounted(()=>document.addEventListener('pointerdown',outside));
+onUnmounted(()=>document.removeEventListener('pointerdown',outside));
+const keepPopup=usePopupBlur(()=>listEl.value,event=>{if(!openList.value)return;if(event.key==='Escape'){event.preventDefault();event.stopPropagation();}cancelBlur();openList.value=false;});
+usePopupViewport(onViewportChange);
+function blur(event) {
+  if(keepPopup(event))return;
   cancelBlur();
   blurTimer=setTimeout(() => {
     openList.value = false;
@@ -201,15 +193,6 @@ function onViewportChange() {
 
 watch(filtered, () => {
   if (openList.value) placeList();
-});
-
-onMounted(() => {
-  window.addEventListener('resize', onViewportChange);
-  window.addEventListener('scroll', onViewportChange, true);
-});
-onUnmounted(() => {
-  window.removeEventListener('resize', onViewportChange);
-  window.removeEventListener('scroll', onViewportChange, true);
 });
 </script>
 
@@ -246,7 +229,7 @@ onUnmounted(() => {
       <AppButton v-if="showAddButton" size="s" variant="secondary" :disabled="disabled || !query.trim()" @click="submit">{{ t('Добавить') }}</AppButton>
     </div>
     <Transition :css="false" @enter="enterList" @leave="leaveList">
-    <ul v-if="openList && filtered.length" ref="listEl" popover="manual" class="resolver-suggest" :style="listStyle" role="listbox" :aria-label="t('Известные резолверы')" @scroll="onScroll">
+    <ul v-if="openList && filtered.length" ref="listEl" popover="manual" class="resolver-suggest" :style="listStyle" role="listbox" :aria-label="t('Известные резолверы')" @scroll="onScroll" @keydown="keydown">
       <li
         v-for="(item, index) in visible"
         :key="item.id"

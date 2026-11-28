@@ -1,5 +1,6 @@
 <script setup>
 import {nextTick,onMounted,onUnmounted,ref,watch,useId,computed} from 'vue';
+import {popupPlacement,usePopupViewport} from '../lib/popup-viewport.js';
 import {useProgressiveList} from '../lib/progressive.js';
 import AppIcon from './AppIcon.vue';
 import AppPopupList from './AppPopupList.vue';
@@ -27,18 +28,11 @@ function close(restoreFocus=false){
 }
 function place(point){
  const rect=getAnchor()?.getBoundingClientRect();if(!rect)return;
- const margin=8,gap=4,width=Math.min(200,innerWidth-margin*2);
  const style=menu.value?getComputedStyle(menu.value):null;
  const height=menu.value?menu.value.scrollHeight+parseFloat(style.borderTopWidth)+parseFloat(style.borderBottomWidth):props.actions.length*44;
- const anchor=point?{top:point.y,bottom:point.y}:rect;
- const below=innerHeight-anchor.bottom-gap-margin,above=anchor.top-gap-margin;
- const flip=below<Math.min(height,240) && above>below;
- upward.value=flip;
- const maxHeight=Math.max(0,flip?above:below);
- const visibleHeight=Math.min(height,maxHeight);
- const left=Math.max(margin,Math.min(point?point.x:rect.right-width,innerWidth-width-margin));
- const top=flip?anchor.top-gap-visibleHeight:anchor.bottom+gap;
- position.value={left:`${left}px`,top:`${top}px`,minWidth:`${width}px`,maxWidth:`${innerWidth-margin*2}px`,maxHeight:`${maxHeight}px`,overflowY:'auto'};
+ const anchor=point?{getBoundingClientRect:()=>({left:point.x,right:point.x,top:point.y,bottom:point.y,width:0})}:getAnchor();
+ position.value={...popupPlacement(anchor,height,{width:200,gap:4,align:point?'start':'end'}),overflowY:'auto'};
+ upward.value=position.value['--popup-flip']==='1';
 }
 async function show(point){
  anchorPoint=point;
@@ -66,7 +60,7 @@ function choose(action){
  emit('select',action.value);
 }
 function outside(event){
- if(!open.value || getAnchor()?.contains(event.target) || menu.value?.contains(event.target))return;
+ if(!open.value || getAnchor()?.contains(event.target) || (event.target instanceof Node && menu.value?.contains(event.target)))return;
  close();
 }
 function keydown(event){
@@ -85,29 +79,26 @@ function keydown(event){
 }
 function otherMenu(event){if(event.detail!==id)close();}
 function viewportChanged(event){
- if(!open.value || menu.value?.contains(event.target))return;
- if(event.type==='resize' || anchorPoint){close();return;}
+ if(!open.value || (event.target instanceof Node && menu.value?.contains(event.target)))return;
+ if(anchorPoint){close();return;}
  // Opening a menu near the viewport edge can finish a browser scroll after
  // the click. Follow the row instead of dismissing the just-opened menu.
  const rect=getAnchor()?.getBoundingClientRect();
  if(!rect || rect.bottom<0 || rect.top>innerHeight)close();else place();
 }
+usePopupViewport(viewportChanged);
 watch(()=>props.disabled,value=>{if(value)close();});
 onMounted(()=>{
  row=trigger.value?.closest('tbody tr');
  row?.addEventListener('contextmenu',contextMenu);
  document.addEventListener('pointerdown',outside);
  document.addEventListener('keydown',keydown);
- document.addEventListener('scroll',viewportChanged,true);
- window.addEventListener('resize',viewportChanged);
  window.addEventListener('freedomgate:row-menu-open',otherMenu);
 });
 onUnmounted(()=>{
  row?.removeEventListener('contextmenu',contextMenu);
  document.removeEventListener('pointerdown',outside);
  document.removeEventListener('keydown',keydown);
- document.removeEventListener('scroll',viewportChanged,true);
- window.removeEventListener('resize',viewportChanged);
  window.removeEventListener('freedomgate:row-menu-open',otherMenu);
 });
 defineExpose({close,openAt:async(element,point)=>{

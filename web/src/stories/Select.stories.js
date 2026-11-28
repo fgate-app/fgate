@@ -6,3 +6,7 @@ export const Default={};
 export const Disabled={args:{disabled:true}};
 export const Empty={args:{options:[],modelValue:'',placeholder:'Select a protocol'}};
 export const LongList={args:{options:Array.from({length:100},(_,i)=>({value:String(i),label:'Connection '+(i+1)})),modelValue:'0'}};
+
+export const NineOptions={args:{options:Array.from({length:9},(_,i)=>({value:String(i),label:'Choice '+(i+1)})),modelValue:'0'}};
+export const TenOptions={args:{options:Array.from({length:10},(_,i)=>({value:String(i),label:'Choice '+(i+1)})),modelValue:'0'}};
+export const DynamicSearch={args:{searchable:true,options:[{value:'one',label:'One result'}],modelValue:''}};

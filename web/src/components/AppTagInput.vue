@@ -1,7 +1,8 @@
 <script setup>
 import { computed, ref, watch, nextTick, onMounted, onUnmounted, useId } from 'vue';
+import {popupPlacement,usePopupViewport,usePopupBlur} from '../lib/popup-viewport.js';
 import AppPopupList from './AppPopupList.vue';
-import {popupHeight,useProgressiveList} from '../lib/progressive.js';
+import {useProgressiveList} from '../lib/progressive.js';
 import AppTag from './AppTag.vue';
 import AppSelect from './AppSelect.vue';
 
@@ -32,16 +33,18 @@ const {visible,ensure,onScroll}=useProgressiveList(suggestionRows);
 watch(text,value=>{keyboardChoice.value=false;active.value=-1;emit('search',value);});
 watch(()=>props.suggestions,()=>{keyboardChoice.value=false;active.value=-1;nextTick(place);});
 watch(shown,()=>nextTick(place));
-function place(){if(!shown.value || !rootElement.value)return;const rect=rootElement.value.getBoundingClientRect(),{maxHeight,flip}=popupHeight(rootElement.value,Math.max(popup.value?.scrollHeight || 0,props.suggestions.reduce((height,option)=>height+(option.match?64:44),0)));position.value={left:Math.max(8,Math.min(rect.left,innerWidth-rect.width-8))+'px',width:Math.min(rect.width,innerWidth-16)+'px',maxHeight:maxHeight+'px',...(flip?{top:'auto',bottom:(innerHeight-rect.top+6)+'px'}:{top:(rect.bottom+6)+'px',bottom:'auto'})};}
+function place(){if(shown.value && rootElement.value)position.value=popupPlacement(rootElement.value,Math.max(popup.value?.scrollHeight || 0,props.suggestions.reduce((height,option)=>height+(option.match?64:44),0)));}
+usePopupViewport(place);
+const keepPopup=usePopupBlur(()=>popup.value,event=>{if(!shown.value)return;if(event.key==='Escape'){event.preventDefault();event.stopPropagation();}focused.value=false;});
 function focus(){focused.value=true;teleportTarget.value=rootElement.value?.closest('dialog')?.querySelector('[data-popup-host]') || 'body';place();}
 function chooseSuggestion(option){emit('suggestion',option);text.value='';focused.value=false;inputElement.value?.focus();}
 function outside(event){if(!rootElement.value?.contains(event.target) && !popup.value?.contains(event.target))focused.value=false;}
-onMounted(()=>{document.addEventListener('pointerdown',outside);window.addEventListener('resize',place);window.addEventListener('scroll',place,true);});
-onUnmounted(()=>{document.removeEventListener('pointerdown',outside);window.removeEventListener('resize',place);window.removeEventListener('scroll',place,true);});
+onMounted(()=>{document.addEventListener('pointerdown',outside);});
+onUnmounted(()=>{document.removeEventListener('pointerdown',outside);});
 const available=computed(()=>props.options?.filter(option=>!props.modelValue.includes(option.value)) || []);
 const tagInfo=tag=>props.tagMeta.find(option=>option.value===tag) || props.options?.find(option=>option.value===tag);
 const tagLabel=tag=>tagInfo(tag)?.label || tag;
-function focusInput(){if(!props.disabled)rootElement.value?.querySelector('input')?.focus();}
+function focusInput(){const field=rootElement.value?.querySelector('input');if(!props.disabled && !field?.readOnly)field?.focus();}
 function addOption(value){if(props.disabled || tags().length>=props.maxTags || !available.value.some(option=>option.value===value && !option.disabled))return;emit('update:modelValue',[...tags(),value]);}
 defineExpose({ focus: focusInput });
 
@@ -99,7 +102,7 @@ function onPaste(event) {
   }
 }
 
-function blur(){focused.value=false;if(props.suggest)text.value='';else commit();}
+function blur(event){if(keepPopup(event))return;focused.value=false;if(props.suggest)text.value='';else commit();}
 
 function removeTag(index) {
   const next = [...tags()];
@@ -138,7 +141,7 @@ function removeTag(index) {
     </div>
     <span v-if="$slots.suffix" class="tag-input-suffix" :class="{'suffix-start':suffixAlign==='start'}"><slot name="suffix" /></span>
   </div>
-  <AppPopupList :open="shown" ref="popupView" :to="teleportTarget" :style="position" :list-id="listId" :label="label" @scroll="onScroll">
+  <AppPopupList :open="shown" ref="popupView" :to="teleportTarget" :style="position" :list-id="listId" :label="label" @scroll="onScroll" @keydown="onKeydown">
     <li v-for="(option,index) in visible" :id="listId+'-'+index" :key="option.value" role="option" :aria-selected="active===index" :class="{highlighted:active===index}" @pointerdown.prevent @click="chooseSuggestion(option)" @pointermove="active=index;keyboardChoice=false"><span class="suggestion-text"><span>{{option.label}}</span><small v-if="option.match" class="suggestion-match">{{option.match}}</small></span><small v-if="option.description" class="suggestion-kind">{{option.description}}</small></li>
   </AppPopupList>
 </template>
