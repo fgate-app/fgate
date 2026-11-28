@@ -55,6 +55,7 @@ scripts/*
 !scripts/seed-container-modules.py
 
 !scripts/build-lantern.py
+!scripts/build-with-progress.mjs
 
 !scripts/release-bundles.py
 # Installation builds or downloads binaries from their upstream sources.

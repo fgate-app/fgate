@@ -29,17 +29,25 @@ function readCurlResponse(bytes,maxBytes){
   return {status,headers,body};
  }
 }
-export function curlRequest(url,{gateway,signal,maxBytes,timeoutMs=25000,headers={},method,body},spawnProcess=spawn){
+export function curlRequest(url,{gateway,signal,maxBytes,timeoutMs=25000,headers={},method,body,onProgress,stallTimeoutMs=30000},spawnProcess=spawn){
  return new Promise((resolve,reject)=>{
-  const child=spawnProcess('curl',['--disable','--config','-','--silent','--show-error','--suppress-connect-headers','--dump-header','-','--output','-','--proto','=http,https','--connect-timeout','5','--max-time',String(Math.min(120000,Math.max(1000,timeoutMs))/1000),'--max-filesize',String(maxBytes),'--noproxy',gateway?'':'*'],{stdio:['pipe','pipe','pipe']});
-  const chunks=[];let size=0,done=false;
-  function finish(error,value){if(done)return;done=true;signal?.removeEventListener('abort',abort);error?reject(error):resolve(value);}
+  const child=spawnProcess('curl',['--disable','--no-buffer','--config','-','--silent','--show-error','--suppress-connect-headers','--dump-header','-','--output','-','--proto','=http,https','--connect-timeout','5','--max-time',String(Math.min(600000,Math.max(1000,timeoutMs))/1000),'--max-filesize',String(maxBytes),'--noproxy',gateway?'':'*'],{stdio:['pipe','pipe','pipe']});
+  const chunks=[];let size=0,done=false,offset=null,totalBytes=null,lastNotice=0;
+  const startedAt=Date.now();let lastProgressAt=startedAt;
+  const notify=state=>{if(!onProgress)return;try{onProgress({receivedBytes:Math.max(0,size-(offset??size)),totalBytes,startedAt,lastProgressAt,state});}catch{}};
+  const timer=onProgress?setInterval(()=>{const now=Date.now();notify(now-lastProgressAt>=5000?'waiting':'downloading');if(now-lastProgressAt>=stallTimeoutMs){child.kill('SIGKILL');finish(new PublicError('The download stalled while waiting for data.'));}},1000):null;timer?.unref();
+  notify('downloading');
+  function finish(error,value){if(done)return;done=true;clearInterval(timer);signal?.removeEventListener('abort',abort);error?reject(error):resolve(value);}
   function abort(){child.kill('SIGKILL');finish(new PublicError('Download cancelled.'));}
   child.on('error',()=>finish(new PublicError('The download transport is unavailable.')));child.stderr.on('data',()=>{});
-  child.stdout.on('data',chunk=>{size+=chunk.length;if(size>maxBytes+65536){child.kill('SIGKILL');finish(new PublicError('The downloaded file is too large.'));}else chunks.push(chunk);});
+  child.stdout.on('data',chunk=>{if(done)return;size+=chunk.length;if(size>maxBytes+65536){child.kill('SIGKILL');finish(new PublicError('The downloaded file is too large.'));}else {chunks.push(chunk);
+   if(offset===null && onProgress){try{const response=readCurlResponse(Buffer.concat(chunks),maxBytes);offset=size-response.body.length;const length=Number(response.headers.get('content-length'));totalBytes=Number.isSafeInteger(length)&&length>0?length:null;}catch{}}
+   if(offset!==null && size>offset)lastProgressAt=Date.now();
+   if(Date.now()-lastNotice>=500){lastNotice=Date.now();notify('downloading');}
+  }});
   child.once('close',code=>{
-   if(code!==0)return finish(new PublicError('Could not download the resource.'));
-   try{finish(null,readCurlResponse(Buffer.concat(chunks),maxBytes));}catch{finish(new PublicError('Invalid download response.'));}
+   if(code!==0)return finish(new PublicError(code===28?'The download timed out.':'Could not download the resource.'));
+   try{const response=readCurlResponse(Buffer.concat(chunks),maxBytes);notify('complete');finish(null,response);}catch{finish(new PublicError('Invalid download response.'));}
   });
   signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted){abort();return;}
   const config=[...(method?[`request = ${JSON.stringify(method)}`]:[]),...(body!==undefined?[`data = ${JSON.stringify(body)}`]:[]),`url = ${JSON.stringify(url)}`,`proxy = ${JSON.stringify(gateway?'http://127.0.0.1:'+gateway.port:'')}`,...(gateway?[`proxy-user = ${JSON.stringify('fg-geo:'+gateway.secret)}`]:[]),...Object.entries(headers).map(([key,value])=>`header = ${JSON.stringify(key+': '+value)}`)];
@@ -51,11 +59,12 @@ export function curlRequest(url,{gateway,signal,maxBytes,timeoutMs=25000,headers
 export function createResourceFetch({gateways=()=>[],request=curlRequest,maxBytes=128*1024*1024,allowDirect=true}={}){
  return async (input,options={})=>{
   const original=resourceUrl(String(input)),paths=[...(allowDirect?[null]:[]),...validDownloadGateways(await gateways())],limit=options.maxBytes ?? maxBytes;
+  let lastError;
   for(const gateway of paths){
    if(options.signal?.aborted)throw new PublicError('Download cancelled.');
    try{let url=original;
     for(let redirects=0;redirects<=5;redirects++){
-     const response=await request(url,{gateway,signal:options.signal,maxBytes:limit,timeoutMs:options.timeoutMs,method:options.method,body:options.body,headers:{'User-Agent':'FreedomGate',...options.headers}});
+     const response=await request(url,{gateway,signal:options.signal,maxBytes:limit,timeoutMs:options.timeoutMs,method:options.method,body:options.body,onProgress:options.onProgress?value=>options.onProgress({...value,downloadPath:gateway?'gateway':'direct'}):undefined,stallTimeoutMs:options.stallTimeoutMs,headers:{'User-Agent':'FreedomGate',...options.headers}});
      if([301,302,303,307,308].includes(response.status)){
       if(options.redirect==='error' || redirects===5)throw Error();const location=response.headers.get('location');if(!location)throw Error();const next=resourceUrl(new URL(location,url).href);if(url.startsWith('https:') && !next.startsWith('https:'))throw Error();url=next;continue;
      }
@@ -63,8 +72,9 @@ export function createResourceFetch({gateways=()=>[],request=curlRequest,maxByte
      await options.validate?.(response.body,response.headers);
      const result=new Response(response.body,{status:response.status,headers:response.headers});Object.defineProperty(result,'downloadPath',{value:gateway?.id || 'direct'});return result;
     }
-   }catch{if(options.signal?.aborted)throw new PublicError('Download cancelled.');}
+   }catch(error){lastError=error;if(options.signal?.aborted)throw new PublicError('Download cancelled.');}
   }
+  if(lastError instanceof PublicError && ['The download stalled while waiting for data.','The download timed out.'].includes(lastError.message))throw lastError;
   throw new PublicError('The resource is unavailable directly and through the available gateways.');
  };
 }

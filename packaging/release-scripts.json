@@ -4,6 +4,7 @@
   "build-lantern.py",
   "build-outline.sh",
   "build-pwa-icons.mjs",
+  "build-with-progress.mjs",
   "clone-instance.mjs",
   "configure-build-network.mjs",
   "container-entrypoint.sh",

@@ -26,6 +26,7 @@ def build_zapret(module, output, platform):
         work = pathlib.Path(work)
         archive = work / 'source.tar.gz'
         url = f"https://codeload.github.com/{module['repository']}/tar.gz/{module['commit']}"
+        module_stage('zapret','downloading',20)
         verified_download(url, archive, module['sourceSha256'])
         with tarfile.open(archive) as bundle:
             bundle.extractall(work / 'src', filter='data')

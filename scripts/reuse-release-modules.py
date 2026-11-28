@@ -19,7 +19,8 @@ def fingerprint(root,names):
                 data=file.read_bytes()
                 if str(relative)=='packaging/runtime.lock.json':data=json.dumps(json.loads(data).get('go'),sort_keys=True).encode()
                 if file.name in ['build-lantern.py','build-outline.sh']:
-                    text=data.decode();text='\n'.join(line for line in text.splitlines() if 'module_stage(' not in line and 'FG_MODULE_STAGE' not in line);data=text.replace(',module_stage','').encode()
+                    text=data.decode();text='\n'.join(line for line in text.splitlines() if 'module_stage(' not in line and 'FG_MODULE_STAGE' not in line);# Transparent progress wrapper does not change compiler inputs or flags.
+                    data=text.replace(',module_stage','').replace(',run_build','').replace('run_build(', 'subprocess.run(').encode()
                 digest.update(str(relative).encode()+b'\0');digest.update(data)
     return digest.hexdigest()
 

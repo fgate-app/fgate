@@ -109,3 +109,11 @@ test('native migration preflight detects conflicts without mutations before apt 
  const result=spawnSync('python3',['-m','unittest','discover','-s','tests','-p','test_install_preflight.py'],{encoding:'utf8'});assert.equal(result.status,0,result.stderr);
  const installer=readFileSync(new URL('../scripts/install.sh',import.meta.url),'utf8');assert.ok(installer.indexOf('scripts/install-preflight.py')<installer.indexOf('apt-get update'));assert.ok(installer.includes('fetch-access-modules.py --platform "linux-$arch"'));assert.ok(!installer.includes('fetch-access-modules.py --platform linux-arm64 --platform linux-amd64'));
 });
+
+test('installer waits for slow healthy startup and keeps a bounded rollback deadline',async()=>{
+ const {waitForInstallHealth}=await import('../scripts/install-health.mjs');let clock=0,checks=0;
+ assert.equal(await waitForInstallHealth({check:async()=>{checks++;return clock>=15000;},now:()=>clock,pause:async ms=>{clock+=ms;}}),true);
+ assert.equal(clock,15000);assert.equal(checks,16);
+ clock=0;assert.equal(await waitForInstallHealth({check:async()=>false,timeoutMs:2500,now:()=>clock,pause:async ms=>{clock+=ms;}}),false);assert.equal(clock,2500);
+ assert.match(readFileSync('scripts/install.sh','utf8'),/scripts\/install-health\.mjs --wait/);
+});

@@ -127,23 +127,25 @@ export async function readDomainArchive(archive){
  return sources;
 }
 const updates=new Map();
-export async function updateDomainLists({fetchImpl=fetch,ref=domainListsStatus().repository===REPOSITORY?domainListsStatus().ref:domainListRef(),sources=null}={}){
+export async function updateDomainLists({fetchImpl=fetch,ref=domainListsStatus().repository===REPOSITORY?domainListsStatus().ref:domainListRef(),sources=null,onProgress=()=>{},onStage=()=>{}}={}){
  const folder=dataDir();
  if(updates.has(folder))return updates.get(folder);
- const task=performUpdate(folder,fetchImpl,ref,sources);
+ const task=performUpdate(folder,fetchImpl,ref,sources,onProgress,onStage);
  updates.set(folder,task);
  try{return await task;}finally{updates.delete(folder);}
 }
-async function performUpdate(folder,fetchImpl,ref,sources){
+async function performUpdate(folder,fetchImpl,ref,sources,onProgress,onStage){
  if(!/^[a-zA-Z0-9._-]{1,80}$/.test(ref))throw new PublicError("Invalid domain lists version.");
  if(!sources){
-  const response=await fetchImpl(`https://codeload.github.com/${REPOSITORY}/tar.gz/${ref}`,{signal:AbortSignal.timeout(120000),redirect:'error',maxBytes:64*1024*1024,timeoutMs:120000,validate:bytes=>readDomainArchive(bytes)});
+  const response=await fetchImpl(`https://codeload.github.com/${REPOSITORY}/tar.gz/${ref}`,{signal:AbortSignal.timeout(600000),redirect:'error',maxBytes:64*1024*1024,timeoutMs:600000,onProgress,validate:bytes=>readDomainArchive(bytes)});
   if(!response.ok)throw new PublicError("Failed to download the catalog: HTTP "+response.status);
   const chunks=[];let size=0;
   if(response.body){for await(const chunk of response.body){size+=chunk.length;if(size>64*1024*1024)throw new PublicError("The domain lists archive is too large.");chunks.push(chunk);}}
   else{const bytes=Buffer.from(await response.arrayBuffer());if(bytes.length>64*1024*1024)throw new PublicError("The domain lists archive is too large.");chunks.push(bytes);}
+  onStage('verifying');
   sources=await readDomainArchive(Buffer.concat(chunks));
  }
+ onStage('installing');
  if(Object.keys(sources).some(id=>id.startsWith('geosite/')))return saveCatalog(folder,buildMetaCatalog(sources,{ref,labels:new Map(DOMAIN_PRESETS.map(p=>[p.id,p.label]))}));
  const ids=Object.keys(sources).sort();
  if(!ids.length || ids.length>10000 || ids.some(id=>!ID.test(id)))throw new PublicError("Invalid domain lists catalog.");

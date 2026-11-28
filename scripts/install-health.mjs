@@ -22,5 +22,14 @@ export async function installHealth({address=managedHttpAddress,fetchImpl=fetch}
   return session.ok && typeof (await session.json()).setupRequired==='boolean';
  }catch{return false;}
 }
+// Startup includes network and proxy initialization; an open HTTP port alone is insufficient.
+export async function waitForInstallHealth({check=installHealth,timeoutMs=120000,intervalMs=1000,now=()=>performance.now(),pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
+ const deadline=now()+timeoutMs;
+ while(true){
+  if(await check())return true;
+  const remaining=deadline-now();if(remaining<=0)return false;
+  await pause(Math.min(intervalMs,remaining));
+ }
+}
 let main=false;try{main=!!process.argv[1] && realpathSync(process.argv[1])===fileURLToPath(import.meta.url);}catch{}
-if(main)process.exit(await installHealth()?0:1);
+if(main)process.exit(await (process.argv.includes('--wait')?waitForInstallHealth():installHealth())?0:1);

@@ -1,8 +1,9 @@
+import {verifiedResource} from './verified-resource.js';
 import {PublicError,publicErrorMessage} from './public-error.js';
 import {readFileSync,existsSync} from 'node:fs';
 import {mkdir,writeFile,rename,readlink,symlink,rm,readdir,chmod,stat,chown,mkdtemp,readFile} from 'node:fs/promises';
 import {join,dirname} from 'node:path';
-import {createHash,randomUUID} from 'node:crypto';
+import {randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {installedModuleVersions} from './module-paths.js';
@@ -85,20 +86,16 @@ export class ModuleUpdates {
   const newer=!/^\d+\.\d+/.test(normalized(current)) || a.some((value,i)=>value>(b[i]||0) && a.slice(0,i).every((n,j)=>n===(b[j]||0)));
   await this.set(id,{state:newer?'available':'current',candidate,checkedAt:Date.now()});
  }
- async download(candidate,path){
-  const response=await this.fetchImpl(candidate.url,{headers:{'User-Agent':'FreedomGate'},signal:AbortSignal.timeout(120000),maxBytes:128*1024*1024,validate:bytes=>{if((candidate.size!==null && bytes.length!==candidate.size) || createHash('sha256').update(bytes).digest('hex')!==candidate.sha256)throw new PublicError('The update checksum does not match.');}});
-  if(!response.ok)throw new PublicError("Could not download the update.");
-  const chunks=[];let size=0;for await(const chunk of response.body){size+=chunk.length;if(size>128*1024*1024 || (candidate.size!==null && size>candidate.size))throw new PublicError("The update archive is too large.");chunks.push(chunk);}
-  const bytes=Buffer.concat(chunks);
-  if((candidate.size!==null && size!==candidate.size) || createHash('sha256').update(bytes).digest('hex')!==candidate.sha256)throw new PublicError("The update checksum does not match.");
-  await writeFile(path,bytes,{mode:0o600});
- }
+ async download(candidate,path,onProgress){return verifiedResource(this.fetchImpl,candidate,{destination:path,cacheDirectory:join(this.state,'downloads'),onProgress});}
+
  async stage(id,candidate){
   await mkdir(this.root,{recursive:true,mode:0o755});await chmod(this.root,0o755);
   const dir=join(this.root,id);await mkdir(dir,{recursive:true,mode:0o755});await chmod(dir,0o755);
   const stage=join(dir,'.stage-'+randomUUID());await mkdir(stage,{mode:0o755});await chmod(stage,0o755);
   try{
-   const archive=join(stage,'archive');await this.download(candidate,archive);await this.set(id,{state:'verifying'});
+   const archive=join(stage,'archive');let updates=Promise.resolve();
+   try{await this.download(candidate,archive,value=>{updates=updates.then(()=>this.set(id,{download:value}));});}finally{await updates;}
+   await this.set(id,{state:'verifying'});
    await this.execute('python3',[new URL('../scripts/extract-module.py',import.meta.url).pathname,id,candidate.version,archive,stage,this.arch],{timeout:30000});await rm(archive);
    const [binary,args]={mihomo:['mihomo',['-v']],xray:['xray',['version']],adguard:['AdGuardHome',['--version']],zapret:['nfqws2',['--version']],frp:['frpc',['--version']]}[id];
    await this.execute(join(stage,binary),args,{timeout:10000});
@@ -126,7 +123,7 @@ export class ModuleUpdates {
  }
  async link(id,target){const next=join(this.root,id,'current.next');await rm(next,{force:true});await symlink(target,next);await rename(next,join(this.root,id,'current'));}
  async update(id){
-  const candidate=this.rows[id].candidate;await this.set(id,{state:'downloading',error:null});
+  const candidate=this.rows[id].candidate;await this.set(id,{state:'downloading',error:null,download:null,startedAt:Date.now()});
   let previous=null,activated=false,configBackup=null,keepBackup=false;
   const configPath=id==='adguard'?join(process.env.FREEDOMGATE_STATE_DIR || '/var/lib/freedomgate','adguard/AdGuardHome.yaml'):null;
   try{

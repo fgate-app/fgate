@@ -2503,5 +2503,8 @@
   "Telegram chat detection conflicts with a webhook or another bot client. Use a dedicated bot or enter the chat ID manually.": "Поиску чатов мешает webhook или другой клиент бота. Используйте отдельного бота или введите ID чата вручную.",
   "Could not detect Telegram chats. Send /start to the bot and try again.": "Не удалось определить чаты Telegram. Отправьте боту /start и повторите попытку.",
   "Detecting Telegram chats": "Определение чатов Telegram",
-  "Telegram delivery failed; retry limit reached.": "Доставка в Telegram не удалась; попытки исчерпаны."
+  "Telegram delivery failed; retry limit reached.": "Доставка в Telegram не удалась; попытки исчерпаны.",
+  "Waiting for data: {seconds} s": "Ожидание данных: {seconds} с",
+  "The download stalled while waiting for data.": "Загрузка остановилась в ожидании данных.",
+  "The download timed out.": "Истекло время ожидания загрузки."
 }

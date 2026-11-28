@@ -2620,5 +2620,8 @@
   "Telegram chat detection conflicts with a webhook or another bot client. Use a dedicated bot or enter the chat ID manually.": "聊天识别与 webhook 或其他机器人客户端冲突。请使用专用机器人或手动输入聊天 ID。",
   "Could not detect Telegram chats. Send /start to the bot and try again.": "无法识别 Telegram 聊天。请向机器人发送 /start 后重试。",
   "Detecting Telegram chats": "识别 Telegram 聊天",
-  "Telegram delivery failed; retry limit reached.": "Telegram 发送失败，已达到重试上限。"
+  "Telegram delivery failed; retry limit reached.": "Telegram 发送失败，已达到重试上限。",
+  "Waiting for data: {seconds} s": "等待数据：{seconds} 秒",
+  "The download stalled while waiting for data.": "下载因等待数据而停止。",
+  "The download timed out.": "下载超时。"
 }

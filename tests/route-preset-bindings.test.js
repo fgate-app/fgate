@@ -40,8 +40,9 @@ test('module update refreshes bound routes and DNS policy; failed runtime applic
  const store=new Store(join(dir,'db'));let fail=false,applied=[],dnsRules=[];
  const supervisor={status:()=>({state:'running'}),setRoutes:(_devices,groups)=>{applied=groups;},reapply:async()=>{if(fail){fail=false;return {ok:false,error:'Fixture route rejected'};}return {ok:true};}};
  const filter={status:()=>({state:'running'}),userRules:async()=>dnsRules,reconcileUserRules:async(_previous,desired)=>{dnsRules=desired;}};
+ let releaseProgress;
  const realFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,json:async()=>({sha:next})});
- const server=createServer(store,{resourceFetch:async()=>({ok:true,json:async()=>({sha:next})}),supervisor,filter,modulesHelper:async()=>({ok:true,modules:[]}),domainListUpdate:options=>updateDomainLists({...options,ref:options?.ref || next,sources:{youtube:'new.example\n198.51.100.2'}})});globalThis.fetch=realFetch;
+ const server=createServer(store,{resourceFetch:async()=>({ok:true,json:async()=>({sha:next})}),supervisor,filter,modulesHelper:async()=>({ok:true,modules:[]}),domainListUpdate:async options=>{if(options.onProgress){options.onProgress({receivedBytes:2048,totalBytes:4096,state:'downloading'});await new Promise(resolve=>{releaseProgress=resolve;});}return updateDomainLists({...options,ref:options?.ref || next,sources:{youtube:'new.example\n198.51.100.2'}});}});globalThis.fetch=realFetch;
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  try{
   const base='http://127.0.0.1:'+server.address().port;const setup=await realFetch(base+'/api/auth/setup',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:'admin',password:'Fixture password 12345'})});const cookie=setup.headers.get('set-cookie').split(';')[0],auth=await setup.json();
@@ -51,7 +52,7 @@ test('module update refreshes bound routes and DNS policy; failed runtime applic
   assert.equal((await request('domain-lists/update',{})).status,502);assert.deepEqual(readFileSync(join(dir,'domain-lists/catalog.json')),previous);assert.ok(store.routeGroup(created.body.id).entries.includes('old.example'));assert.ok(applied.find(r=>r.id===created.body.id).entries.includes('old.example'));assert.ok(dnsRules.includes('||old.example^'));
   await request('modules',{id:'domain-lists',op:'check'});
   let status;for(let attempt=0;attempt<30;attempt++){status=(await request('modules')).body.modules.find(row=>row.id==='domain-lists');if(status.state==='available')break;await new Promise(r=>setTimeout(r,5));}assert.equal(status.state,'available');
-  await request('modules',{id:'domain-lists',op:'update',version:next});for(let attempt=0;attempt<30;attempt++){status=(await request('modules')).body.modules.find(row=>row.id==='domain-lists');if(status.state==='updated')break;await new Promise(r=>setTimeout(r,5));}assert.equal(status.state,'updated');
+  await request('modules',{id:'domain-lists',op:'update',version:next});status=(await request('modules')).body.modules.find(row=>row.id==='domain-lists');assert.equal(status.state,'downloading');assert.equal(status.download.receivedBytes,2048);assert.equal(status.download.totalBytes,4096);releaseProgress();for(let attempt=0;attempt<30;attempt++){status=(await request('modules')).body.modules.find(row=>row.id==='domain-lists');if(status.state==='updated')break;await new Promise(r=>setTimeout(r,5));}assert.equal(status.state,'updated');
   assert.deepEqual(store.routeGroup(created.body.id).entries,['manual.example','198.51.100.2','new.example']);assert.deepEqual(domainListDomains('youtube'),['198.51.100.2','new.example']);assert.ok(dnsRules.includes('||new.example^'));assert.ok(!dnsRules.includes('||old.example^'));assert.ok(applied.find(r=>r.id===created.body.id).entries.includes('198.51.100.2'));
  }finally{globalThis.fetch=realFetch;await new Promise(r=>server.close(r));await server.cleanup;store.close();}
 }));

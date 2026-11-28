@@ -27,11 +27,7 @@ rollback_install() {
 }
 
 wait_for_admin() {
- for attempt in 1 2 3 4 5 6 7 8 9 10;do
-  if "$node_dir/bin/node" scripts/install-health.mjs;then return 0;fi
-  sleep 1
- done
- return 1
+ "$node_dir/bin/node" scripts/install-health.mjs --wait
 }
 
 ensure_runtime() {
@@ -126,13 +122,15 @@ else
  TMPDIR="$build_cache/tmp"
  install -d -m 0700 "$TMPDIR"
 fi
+FREEDOMGATE_DOWNLOAD_CACHE="$build_cache/downloads";export FREEDOMGATE_DOWNLOAD_CACHE
 export GOPATH GOMODCACHE GOCACHE npm_config_cache GOMAXPROCS GOFLAGS TMPDIR
 go_dir=$(ensure_runtime go)
-PATH="$go_dir/bin:$PATH";export PATH
+node_dir=$(ensure_runtime node)
+PATH="$node_dir/bin:$go_dir/bin:$PATH";export PATH
+FREEDOMGATE_DOWNLOAD_PROGRESS=1;export FREEDOMGATE_DOWNLOAD_PROGRESS
 update_stage reuse
 if [ -n "${FREEDOMGATE_REUSE_RELEASE:-}" ];then python3 scripts/reuse-release-modules.py --source "$FREEDOMGATE_REUSE_RELEASE" --target "$ROOT" --platform "linux-$arch";fi
 python3 scripts/release-bundles.py --platform "linux-$arch" --prepare
-node_dir=$(ensure_runtime node)
 update_stage backup
 install_backup=$(python3 scripts/install-transaction.py snapshot)
 install_committed=0
@@ -140,10 +138,12 @@ activation_started=0
 trap rollback_install EXIT
 trap 'exit 130' INT
 trap 'exit 143' HUP TERM
-PATH="$node_dir/bin:$PATH";export PATH
 update_stage web
 if [ -n "${FREEDOMGATE_BUILD_PROXY:-}" ];then node scripts/configure-build-network.mjs prepare "$ROOT";fi
-if [ ! -f web/dist/index.html ] || [ ! -f node_modules/yaml/package.json ];then npm ci --ignore-scripts --no-audit --fund=false;fi
+if [ ! -f web/dist/index.html ] || [ ! -f node_modules/yaml/package.json ];then
+ if [ -z "${FREEDOMGATE_BUILD_PROXY:-}" ] && [ -z "${npm_config_registry:-}" ];then node scripts/build-with-progress.mjs system npm ci --ignore-scripts --no-audit --fund=false
+ else npm ci --ignore-scripts --no-audit --fund=false;fi
+fi
 if [ -n "${FREEDOMGATE_BUILD_PROXY:-}" ];then node scripts/configure-build-network.mjs restore "$ROOT";fi
 if [ ! -f web/dist/index.html ];then npm run build;fi
 update_stage frp

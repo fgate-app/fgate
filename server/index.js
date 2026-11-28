@@ -131,8 +131,8 @@ export function createServer(store, { supervisor = null, filter = null, interfac
     }).catch(error=>{if(snapshot!==undefined)restoreDomainListSnapshot(snapshot);throw error;}).finally(()=>{domainRefresh=null;});
     return domainRefresh;
   };
-  const domainUpdates=new DomainListUpdates({current:()=>{const value=domainListsStatus();return value.loaded && !value.partial && value.repository==='MetaCubeX/meta-rules-dat'?value.ref:null;},fetchImpl:resourceDownload,details:()=>{const value=domainListsStatus();return {loaded:value.loaded,updatedAt:value.updatedAt,presetCount:value.presets.length};},update:ref=>refreshDomainLists({ref})});
-  const diagnosticListUpdates=new DomainListUpdates({id:diagnosticBlocklistSource.id,repository:diagnosticBlocklistSource.repository,current:()=>diagnosticBlocklist.status().ref,details:()=>diagnosticBlocklist.status(),update:ref=>diagnosticBlocklist.update(ref),fetchImpl:diagnosticListFetch || resourceDownload});
+  const domainUpdates=new DomainListUpdates({current:()=>{const value=domainListsStatus();return value.loaded && !value.partial && value.repository==='MetaCubeX/meta-rules-dat'?value.ref:null;},fetchImpl:resourceDownload,details:()=>{const value=domainListsStatus();return {loaded:value.loaded,updatedAt:value.updatedAt,presetCount:value.presets.length};},update:(ref,progress)=>refreshDomainLists({ref,...progress})});
+  const diagnosticListUpdates=new DomainListUpdates({id:diagnosticBlocklistSource.id,repository:diagnosticBlocklistSource.repository,current:()=>diagnosticBlocklist.status().ref,details:()=>diagnosticBlocklist.status(),update:(ref,progress)=>diagnosticBlocklist.update(ref,progress),fetchImpl:diagnosticListFetch || resourceDownload});
   const updateChecksAvailable=()=>!maintenanceBusy && !diagnosticRunning && !domainUpdates.task && !diagnosticListUpdates.task && !domainRefresh;
   const checkUpdates=async()=>{
     const result=await modulesHelper('check',undefined,undefined,downloadGateways(store,supervisor));

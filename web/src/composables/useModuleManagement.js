@@ -1,3 +1,4 @@
+import {downloadFraction,downloadActive,downloadLabel} from '../lib/download-progress.js';
 import {isReleaseManagedModule} from '../../../shared/module-policy.js';
 import {usePolling} from './usePolling.js';
 import {ref,computed,watch,onUnmounted} from 'vue';
@@ -19,9 +20,23 @@ function moduleVersionError(row){if(releaseManaged(row.id))return '';return modu
 function moduleVersionNote(row){if(componentFor(row.id))return '';if(row.id==='system' && updateFor('system')?.supported===false)return t('System updates require a native Linux installation. Rebuild the Docker image externally.');if(releaseManaged(row.id))return ''; if(moduleActionErrors.value[row.id])return t('Update failed');const update=updateFor(row.id);return moduleStateLabels[update?.state]?t(moduleStateLabels[update.state])+(update.state==='available' && update.candidate?.version?' · '+(row.id==='system'?update.candidate.version.slice(0,7):update.candidate.version):''):'';}
 const systemStageLabels={source:'Downloading application source',archive:'Checking source archive',cache:'Checking installed modules',torDownload:'Downloading Tor through a gateway',dependencies:'Preparing system dependencies',runtime:'Preparing build tools',reuse:'Checking module reuse',tor:'Preparing Tor / Snowflake',lantern:'Preparing Lantern',outline:'Preparing Outline',backup:'Creating an installation backup',web:'Building the web interface',frp:'Preparing FRP',modules:'Preparing mihomo, Xray, AdGuard and zapret',package:'Preparing the new release',activate:'Activating the new release',restart:'Restarting services',health:'Checking system readiness'};
 function componentFor(id){const system=updateFor('system');return id!=='system'&&['downloading','verifying','installing','restarting'].includes(system?.state)?system.components?.[id]:null;}
-function moduleProgress(row){const component=componentFor(row.id);if(component)return component.progress??0;const update=updateFor(row.id);if(!['downloading','verifying','installing','restarting'].includes(update?.state))return -1;return row.id==='system'&&Number.isFinite(update.progress)?update.progress:['downloading','verifying','installing','restarting'].indexOf(update.state)*25;}
+function moduleProgress(row){const component=componentFor(row.id),update=updateFor(row.id);if(component){const fraction=component.stage==='downloading'?downloadFraction(component.download):null;return Math.max(component.progress??0,fraction===null?0:10+fraction*50);}if(!['downloading','verifying','installing','restarting'].includes(update?.state))return -1;if(row.id==='system'&&Number.isFinite(update.progress)){const fraction=update.download?.state!=='failed'?downloadFraction(update.download):null;return Math.min(99,update.progress+(fraction===null?0:fraction*3));}const fraction=downloadFraction(update.download);return update.state==='downloading'?(fraction===null?0:fraction*70):{verifying:75,installing:85,restarting:95}[update.state];}
+function moduleIndeterminate(row){const component=componentFor(row.id),update=component||updateFor(row.id);if(component?.stage==='building')return true;return !!(update && (component?['downloading','building'].includes(component.stage):update.state==='downloading' || row.id==='system' && downloadActive(update.download)) && downloadActive(update.download) && downloadFraction(update.download)===null);}
+
 const componentStageLabels={checking:'Checking module files',downloading:'Downloading component',building:'Building component',extracting:'Extracting component',verifying:'Checking component',packaging:'Packaging component',reuse:'Using verified installed files',complete:'Component is ready'};
-function moduleProgressDetail(row){const component=componentFor(row.id),update=component||updateFor(row.id);if((!component&&row.id!=='system')||moduleProgress(row)<0)return '';const moduleStages=['torDownload','tor','lantern','outline','frp','modules'];const label=component?t(componentStageLabels[component.stage]||'Preparing components'):t(moduleStages.includes(update.stage)?'Preparing components':systemStageLabels[update.stage]||moduleStateLabels[update.state]);const route=component?.downloadPath?t(component.downloadPath==='direct'?'Direct download':'Download through a gateway'):'';const elapsed=Math.max(0,Math.floor((updateClock.value-(update.startedAt||updateClock.value))/1000));return Math.round(moduleProgress(row))+'% · '+label+(route?' · '+route:'')+' · '+Math.floor(elapsed/60)+':'+String(elapsed%60).padStart(2,'0');}
+function moduleProgressDetail(row){
+ const component=componentFor(row.id),update=component||updateFor(row.id);
+ if(moduleProgress(row)<0 || !component && row.id!=='system' && !update.download)return '';
+ const downloading=component?component.stage==='downloading' || component.stage==='building' && downloadActive(component.download):update.state==='downloading' || row.id==='system' && downloadActive(update.download);
+ const transfer=downloading?downloadLabel(update.download,updateClock.value,t):'';
+ const moduleStages=['torDownload','tor','lantern','outline','frp','modules'];
+ const label=component?t(componentStageLabels[component.stage]||'Preparing components'):row.id==='system'?t(moduleStages.includes(update.stage)?'Preparing components':systemStageLabels[update.stage]||moduleStateLabels[update.state]):'';
+ const path=component?.download?.downloadPath || component?.downloadPath;
+ const route=path?t(path==='direct'?'Direct download':'Download through a gateway'):'';
+ const elapsed=Math.max(0,Math.floor((updateClock.value-(update.startedAt||update.download?.startedAt||updateClock.value))/1000));
+ return [moduleIndeterminate(row)?'':Math.round(moduleProgress(row))+'%',transfer,label,route,Math.floor(elapsed/60)+':'+String(elapsed%60).padStart(2,'0')].filter(Boolean).join(' · ');
+}
+
 function moduleStatus(row){return row.status;}
 
 const moduleRows = computed(() => {
@@ -138,5 +153,5 @@ function reset(){
  moduleServiceError.value='';moduleUpdateDialog.value=null;moduleActionErrors.value={};
 }
 watch(userId,reset);
-return {moduleProgressDetail,moduleProgress,moduleRows,moduleServiceError,moduleWorking,moduleUpdateDialog,updateFor,moduleStatus,moduleVersionNote,moduleVersionError,moduleActions,checkUpdates,onModuleAction,onModuleRow,installModule,loadModuleStatus,reset};
+return {moduleIndeterminate,moduleProgressDetail,moduleProgress,moduleRows,moduleServiceError,moduleWorking,moduleUpdateDialog,updateFor,moduleStatus,moduleVersionNote,moduleVersionError,moduleActions,checkUpdates,onModuleAction,onModuleRow,installModule,loadModuleStatus,reset};
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a pinned Lantern module; upstream's direct/proxyless paths are disabled."""
 import argparse,hashlib,json,os,pathlib,shutil,subprocess,tarfile,tempfile
-from install_support import elf_architecture,public_tree,module_stage
+from install_support import elf_architecture,public_tree,module_stage,run_build
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 
 def replace_once(path,old,new):
@@ -64,7 +64,7 @@ def build(platform,output,source_archive=None):
         with tempfile.TemporaryDirectory(prefix='.lantern-',dir=target.parent) as stage:
             stage=pathlib.Path(stage);binary=stage/'lantern-headless'
             module_stage('lantern','building',35)
-            subprocess.run(['go','build','-mod=readonly','-trimpath','-buildvcs=false','-ldflags','-s -w -X github.com/getlantern/lantern-headless-client/shared.ApplicationVersion='+lock['version'],'-o',str(binary),'.'],cwd=headless,env=env,check=True)
+            run_build(['go','build','-mod=readonly','-trimpath','-buildvcs=false','-ldflags','-s -w -X github.com/getlantern/lantern-headless-client/shared.ApplicationVersion='+lock['version'],'-o',str(binary),'.'],cwd=headless,env=env,check=True)
             module_stage('lantern','verifying',85)
             if elf_architecture(binary)!=platform:raise ValueError('Lantern binary has an unexpected architecture')
             shutil.copy2(headless/'LICENSE',stage/'COPYING.txt')

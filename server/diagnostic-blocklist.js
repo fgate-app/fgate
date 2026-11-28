@@ -50,14 +50,15 @@ export class DiagnosticBlocklist {
    return {...metadata,state:matchedDomain?'listed':'not-listed',matchedDomain,match:matchedDomain?(matchedDomain===name?'exact':'parent-domain'):null};
   };
  }
- update(ref){
+ update(ref,progress={}){
   if(!revision.test(ref || ''))return Promise.reject(new PublicError('Invalid diagnostic list revision.'));
   if(this.task)return Promise.reject(new PublicError('Wait for the current update to finish.'));
-  this.task=this.install(ref).finally(()=>{this.task=null;});return this.task;
+  this.task=this.install(ref,progress).finally(()=>{this.task=null;});return this.task;
  }
- async install(ref){
-  const response=await this.fetchImpl(`https://raw.githubusercontent.com/${diagnosticBlocklistSource.repository}/${ref}/${diagnosticBlocklistSource.file}`,{signal:AbortSignal.timeout(30000),redirect:'error',maxBytes:limits.bytes,validate:bytes=>parseDiagnosticBlocklist(bytes.toString('utf8'))});
+ async install(ref,{onProgress=()=>{},onStage=()=>{}}={}){
+  const response=await this.fetchImpl(`https://raw.githubusercontent.com/${diagnosticBlocklistSource.repository}/${ref}/${diagnosticBlocklistSource.file}`,{signal:AbortSignal.timeout(30000),redirect:'error',maxBytes:limits.bytes,onProgress,validate:bytes=>parseDiagnosticBlocklist(bytes.toString('utf8'))});
   if(!response.ok)throw new PublicError('Could not download the diagnostic domain list.');
+  onStage('verifying');
   const chunks=[];let size=0;
   if(response.body){for await(const chunk of response.body){size+=chunk.length;if(size>limits.bytes)throw new PublicError('The diagnostic domain list is too large.');chunks.push(Buffer.from(chunk));}}
   else {const data=Buffer.from(await response.text());if(data.length>limits.bytes)throw new PublicError('The diagnostic domain list is too large.');chunks.push(data);}
