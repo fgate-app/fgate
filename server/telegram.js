@@ -1,21 +1,22 @@
+import {telegramState,TELEGRAM_QUEUE_LIMIT as MAX_QUEUE,TELEGRAM_TTL as TTL} from './telegram-state.js';
 import {telegramChats} from './telegram-chats.js';
-import {normalizeTelegram} from './telegram-settings.js';
-import {telegramRepository,readTelegram,writeTelegram,publicTelegram} from './telegram-settings.js';
+import {telegramRepository,readTelegram,writeTelegram,publicTelegram,normalizeTelegram} from './telegram-settings.js';
 import {telegramMessage} from '../shared/telegram-messages.js';
 import {HttpError} from './http.js';
-const MAX_QUEUE=50,TTL=3600000,DEBOUNCE=15000,RATE=10000;
+const DEBOUNCE=15000,RATE=10000;
 export class TelegramNotifications{
  constructor(store,{fetchImpl,now=Date.now,stateDir}={}){
   this.store=store;this.repo=telegramRepository(store,stateDir);this.fetch=fetchImpl;this.now=now;this.closed=false;this.generation=0;
   store.db.exec('CREATE TABLE IF NOT EXISTS telegram_delivery(id INTEGER PRIMARY KEY CHECK(id=1),value TEXT NOT NULL)');
   const row=store.db.prepare('SELECT value FROM telegram_delivery WHERE id=1').get();
-  try{this.state=JSON.parse(row?.value);}catch{}
-  this.state ||= {cursor:Number(store.db.prepare('SELECT max(id) AS id FROM events').get().id)||0,queue:[],observations:{},enabledSince:this.now(),lastAttempt:0,lastDelivered:null,error:null};
+  let saved;try{saved=JSON.parse(row?.value);}catch{}
+  this.state=telegramState(saved,{cursor:Number(store.db.prepare('SELECT max(id) AS id FROM events').get().id)||0,now:this.now()});
+  this.persistedState=row?.value;
   this.persist();
  }
- persist(){const keys=Object.keys(this.state.observations);if(keys.length>1000)for(const key of keys.sort((a,b)=>this.state.observations[a].since-this.state.observations[b].since).slice(0,keys.length-1000))delete this.state.observations[key];this.store.db.prepare('INSERT INTO telegram_delivery VALUES(1,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value').run(JSON.stringify(this.state));}
+ persist(){const keys=Object.keys(this.state.observations);if(keys.length>1000)for(const key of keys.sort((a,b)=>this.state.observations[a].since-this.state.observations[b].since).slice(0,keys.length-1000))delete this.state.observations[key];const serialized=JSON.stringify(this.state);if(serialized===this.persistedState)return;this.store.db.prepare('INSERT INTO telegram_delivery VALUES(1,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value').run(serialized);this.persistedState=serialized;}
  status(){return {...publicTelegram(readTelegram(this.repo)),delivery:{pending:this.state.queue.length,lastDelivered:this.state.lastDelivered,error:this.state.error}};}
- configure(input){const old=readTelegram(this.repo);const cfg=writeTelegram(this.repo,{...old,...input,token:input.token || old.token});this.cancel();this.state.queue=[];this.state.observations={};this.state.error=null;this.state.enabledSince=this.now();this.state.cursor=Number(this.store.db.prepare('SELECT max(id) AS id FROM events').get().id)||0;this.persist();return this.status();}
+ configure(input){const old=readTelegram(this.repo);writeTelegram(this.repo,{...old,...input,token:input.token || old.token});this.cancel();this.state.queue=[];this.state.observations={};this.state.error=null;this.state.enabledSince=this.now();this.state.cursor=Number(this.store.db.prepare('SELECT max(id) AS id FROM events').get().id)||0;this.persist();return this.status();}
  cancel(){this.generation++;this.controller?.abort();this.testController?.abort();this.discoveryController?.abort();}
  stop(){this.closed=true;this.cancel();}
  enqueue(category,kind,component,key=component){const cfg=readTelegram(this.repo);if(!cfg.enabled || !cfg.categories.includes(category))return;
@@ -83,7 +84,7 @@ export class TelegramNotifications{
   if(!cfg.enabled || !this.state.queue.length || at-this.state.lastAttempt<RATE)return;
   const event=this.state.queue[0];if(event.nextAt>at)return;const generation=this.generation;this.controller=new AbortController();this.state.lastAttempt=at;this.persist();
   try{await this.send(cfg,event,this.controller.signal);if(generation!==this.generation || this.closed)return;this.state.queue.shift();this.state.lastDelivered=this.now();this.state.error=null;this.store.recordEvent('system','SYSTEM telegram-delivered',200);}
-  catch(error){if(generation!==this.generation || this.closed)return;event.attempts++;event.nextAt=this.now()+(error.retryAfter || Math.min(300,2**event.attempts*10))*1000;this.state.error=error.permanent?'Telegram rejected the notification.':'Telegram delivery is unavailable; retry scheduled.';if(error.permanent || event.attempts>=8)this.state.queue.shift();this.store.recordEvent('system','SYSTEM telegram-delivery-failed',503);}
+  catch(error){if(generation!==this.generation || this.closed)return;event.attempts++;event.nextAt=this.now()+(error.retryAfter || Math.min(300,2**event.attempts*10))*1000;this.state.error=error.permanent?'Telegram rejected the notification.':event.attempts>=8?'Telegram delivery failed; retry limit reached.':'Telegram delivery is unavailable; retry scheduled.';if(error.permanent || event.attempts>=8)this.state.queue.shift();this.store.recordEvent('system','SYSTEM telegram-delivery-failed',503);}
   finally{if(generation===this.generation && !this.closed)this.persist();}
  }
 }

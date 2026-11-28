@@ -98,10 +98,12 @@ if command -v docker >/dev/null && [ "$(docker -H unix:///var/run/docker.sock in
 for unit in freedomgate.service freedomgate-network.service;do
  case "$(systemctl is-enabled "$unit" 2>/dev/null || true)" in masked*) echo 'Unmask FreedomGate services before installation.' >&2;exit 1;;esac
 done
+PATH="/usr/sbin:/usr/bin:/sbin:/bin:$PATH";export PATH
+command -v python3 >/dev/null || { echo 'Read-only preflight requires python3. Install it and rerun --check.' >&2;exit 1; }
+python3 "$ROOT/scripts/install-preflight.py"
 [ "$check" = 1 ] && exit 0
 [ "$(id -u)" = 0 ] || { echo 'Run with sudo.' >&2;exit 1; }
 cd "$ROOT"
-PATH="/usr/sbin:/usr/bin:/sbin:/bin:$PATH";export PATH
 export DEBIAN_FRONTEND=noninteractive
 update_stage dependencies
 apt-get update
@@ -118,7 +120,13 @@ install -d -m 0700 "$build_cache" "$build_cache/go" "$build_cache/go-mod" "$buil
 # systemd jobs need explicit caches: a login HOME is not guaranteed.
 GOPATH="$build_cache/go";GOMODCACHE="$build_cache/go-mod";GOCACHE="$build_cache/go-build";npm_config_cache="$build_cache/npm"
 GOMAXPROCS=2;GOFLAGS='-p=2'
-export GOPATH GOMODCACHE GOCACHE npm_config_cache GOMAXPROCS GOFLAGS
+if [ -n "${TMPDIR:-}" ];then
+ [ -d "$TMPDIR" ] && [ -w "$TMPDIR" ] || { echo 'TMPDIR must be an existing writable directory.' >&2;exit 1; }
+else
+ TMPDIR="$build_cache/tmp"
+ install -d -m 0700 "$TMPDIR"
+fi
+export GOPATH GOMODCACHE GOCACHE npm_config_cache GOMAXPROCS GOFLAGS TMPDIR
 go_dir=$(ensure_runtime go)
 PATH="$go_dir/bin:$PATH";export PATH
 update_stage reuse
@@ -139,7 +147,7 @@ if [ ! -f web/dist/index.html ] || [ ! -f node_modules/yaml/package.json ];then 
 if [ -n "${FREEDOMGATE_BUILD_PROXY:-}" ];then node scripts/configure-build-network.mjs restore "$ROOT";fi
 if [ ! -f web/dist/index.html ];then npm run build;fi
 update_stage frp
-python3 scripts/fetch-access-modules.py --platform linux-arm64 --platform linux-amd64
+python3 scripts/fetch-access-modules.py --platform "linux-$arch"
 update_stage modules
 python3 scripts/prepare-modules.py --platform "linux-$arch" --output /opt/freedomgate/modules
 if ! id freedomgate >/dev/null 2>&1;then useradd --system --home-dir /var/lib/freedomgate --shell /usr/sbin/nologin freedomgate;fi

@@ -79,3 +79,18 @@ test('Telegram discovery handles empty updates, webhook conflict, malformed resp
  notifier.fetch=async()=>new Response('{"ok":true,"result":{}}');await assert.rejects(notifier.chats(),/Could not detect/);advance(5001);
  let release,signal;notifier.fetch=async(u,o)=>{signal=o.signal;await new Promise(r=>release=r);return new Response('{"ok":true,"result":[]}');};const pending=notifier.chats();await new Promise(r=>setImmediate(r));notifier.configure({enabled:false});assert.equal(signal.aborted,true);release();await assert.rejects(pending,/Could not detect/);
 }));
+test('Telegram tolerates incomplete or damaged delivery rows without replaying event history',()=>fixture(async({notifier,store,dir})=>{
+ store.recordEvent('system','SYSTEM service-failed',503);const cursor=store.db.prepare('SELECT max(id) AS id FROM events').get().id;
+ for(const value of ['null','[]','{}','{"queue":null,"observations":[]}','{broken']){
+  store.db.prepare('UPDATE telegram_delivery SET value=?').run(value);const recovered=new TelegramNotifications(store,{stateDir:dir,now:notifier.now,fetchImpl:notifier.fetch});assert.equal(recovered.state.cursor,cursor);assert.deepEqual(recovered.state.queue,[]);assert.equal(recovered.status().enabled,false);recovered.stop();
+ }
+}));
+test('Telegram normalizes older settings, fails closed on invalid ones and avoids unchanged SQLite writes',()=>fixture(async({notifier,store})=>{
+ notifier.repo.save({id:'settings',enabled:false,token,chatId:'-123456',language:'old-language'});const settings=notifier.status();assert.equal(settings.language,'en');assert.equal(settings.hasToken,true);assert.ok(settings.categories.includes('services'));assert.equal(settings.systemName,'FreedomGate');
+ notifier.repo.save({id:'settings',enabled:true,token:'invalid'});assert.equal(notifier.status().enabled,false);assert.equal(notifier.status().hasToken,false);
+ await notifier.tick();const before=store.db.prepare('SELECT total_changes() AS changes').get().changes;await notifier.tick();await notifier.tick();assert.equal(store.db.prepare('SELECT total_changes() AS changes').get().changes,before);
+}));
+test('Telegram discards invalid persisted events and reports exhausted retries without promising another attempt',()=>fixture(async({notifier,store,dir,advance})=>{
+ notifier.configure(config);notifier.enqueue('cloud','changed','Cloud access');notifier.persist();const state=JSON.parse(store.db.prepare('SELECT value FROM telegram_delivery').get().value);state.queue.push({category:'private',kind:'test',component:'PRIVATE RAW LOG'});store.db.prepare('UPDATE telegram_delivery SET value=?').run(JSON.stringify(state));const restarted=new TelegramNotifications(store,{stateDir:dir,now:notifier.now,fetchImpl:async()=>{throw Error('NETWORK_SECRET');}});
+ assert.equal(restarted.state.queue.length,1);for(let n=0;n<8;n++){advance(300001);await restarted.deliver();}assert.equal(restarted.state.queue.length,0);assert.equal(restarted.status().delivery.error,'Telegram delivery failed; retry limit reached.');assert.equal(JSON.stringify(restarted.status()).includes('NETWORK_SECRET'),false);restarted.stop();
+}));

@@ -2619,5 +2619,6 @@
   "Enter a bot token before detecting chats.": "识别聊天前请输入机器人令牌。",
   "Telegram chat detection conflicts with a webhook or another bot client. Use a dedicated bot or enter the chat ID manually.": "聊天识别与 webhook 或其他机器人客户端冲突。请使用专用机器人或手动输入聊天 ID。",
   "Could not detect Telegram chats. Send /start to the bot and try again.": "无法识别 Telegram 聊天。请向机器人发送 /start 后重试。",
-  "Detecting Telegram chats": "识别 Telegram 聊天"
+  "Detecting Telegram chats": "识别 Telegram 聊天",
+  "Telegram delivery failed; retry limit reached.": "Telegram 发送失败，已达到重试上限。"
 }

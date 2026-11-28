@@ -43,6 +43,7 @@ scripts/*
 !scripts/freedomgate-network-helper.sh
 !scripts/install-cloud-relay.sh
 !scripts/install-health.mjs
+!scripts/install-preflight.py
 !scripts/install-rpi.sh
 !scripts/install-transaction.py
 !scripts/install.sh

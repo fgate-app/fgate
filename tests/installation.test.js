@@ -105,3 +105,7 @@ test('native install prepares upstream modules with pinned Go before runtime act
  test('native installer configures persistent build caches without requiring a login HOME',()=>{
  const script=readFileSync('scripts/install.sh','utf8');for(const name of ['GOPATH','GOMODCACHE','GOCACHE','npm_config_cache'])assert.match(script,new RegExp(name+'='));assert.match(script,/export GOPATH GOMODCACHE GOCACHE npm_config_cache/);
  });
+test('native migration preflight detects conflicts without mutations before apt or downloads',()=>{
+ const result=spawnSync('python3',['-m','unittest','discover','-s','tests','-p','test_install_preflight.py'],{encoding:'utf8'});assert.equal(result.status,0,result.stderr);
+ const installer=readFileSync(new URL('../scripts/install.sh',import.meta.url),'utf8');assert.ok(installer.indexOf('scripts/install-preflight.py')<installer.indexOf('apt-get update'));assert.ok(installer.includes('fetch-access-modules.py --platform "linux-$arch"'));assert.ok(!installer.includes('fetch-access-modules.py --platform linux-arm64 --platform linux-amd64'));
+});

@@ -16,6 +16,13 @@ export function normalizeTelegram(input={}){
 export function telegramRepository(store,stateDir=process.env.FREEDOMGATE_STATE_DIR || dirname(process.env.FREEDOMGATE_DB || '.data/freedomgate.sqlite')){
  return new AccessPointRepository(store.db,{stateDir,table:'telegram_integrations',present:value=>value});
 }
-export function readTelegram(repo){return repo.all().find(x=>x.id==='settings') || {...telegramDefaults,token:''};}
+export function readTelegram(repo){
+ const saved=repo.all().find(x=>x.id==='settings');
+ if(!saved)return normalizeTelegram();
+ const language=['en','ru','zh'].includes(saved.language)?saved.language:'en';
+ const categories=Array.isArray(saved.categories)?saved.categories.filter(x=>telegramCategories.includes(x)):telegramCategories;
+ try{return normalizeTelegram({...saved,language,categories});}
+ catch{return normalizeTelegram();} // Invalid stored configuration must fail closed, not stop the host.
+}
 export function writeTelegram(repo,value){const normalized=normalizeTelegram(value);repo.save({id:'settings',...normalized});return normalized;}
 export function publicTelegram(value){const {token,...result}=value;delete result.id;return {...result,hasToken:!!token};}

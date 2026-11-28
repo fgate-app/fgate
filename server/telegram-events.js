@@ -34,8 +34,9 @@ export async function observeTelegramRuntime(notifier,{store,supervisor,filter,a
  let updates;try{updates=await modulesHelper('status');}catch{}if(!current())return;
  for(const row of updates?.modules || []){
   if(!['system','mihomo','xray','adguard','zapret','frp','domain-lists','diagnostic-blocklist'].includes(row.id))continue;
+  if(typeof row.state!=='string')continue;
   const key='update-'+row.id,previous=notifier.state.observations[key]?.value;
   if(previous!==row.state && previous && (row.state==='updated' || row.state==='error' && updateActive.has(previous)))notifier.enqueue('updates',row.state==='updated'?'updated':'updateFailed',row.id,key);
-  notifier.state.observations[key]={value:row.state,pending:row.state,since:notifier.now()};
+  if(previous!==row.state)notifier.state.observations[key]={value:row.state,pending:row.state,since:notifier.now()};
  }
 }

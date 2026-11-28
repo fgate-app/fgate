@@ -2502,5 +2502,6 @@
   "Enter a bot token before detecting chats.": "Перед поиском чатов укажите токен бота.",
   "Telegram chat detection conflicts with a webhook or another bot client. Use a dedicated bot or enter the chat ID manually.": "Поиску чатов мешает webhook или другой клиент бота. Используйте отдельного бота или введите ID чата вручную.",
   "Could not detect Telegram chats. Send /start to the bot and try again.": "Не удалось определить чаты Telegram. Отправьте боту /start и повторите попытку.",
-  "Detecting Telegram chats": "Определение чатов Telegram"
+  "Detecting Telegram chats": "Определение чатов Telegram",
+  "Telegram delivery failed; retry limit reached.": "Доставка в Telegram не удалась; попытки исчерпаны."
 }

@@ -19,6 +19,7 @@
   "freedomgate-network-helper.sh",
   "install-cloud-relay.sh",
   "install-health.mjs",
+  "install-preflight.py",
   "install-rpi.sh",
   "install-transaction.py",
   "install.sh",
