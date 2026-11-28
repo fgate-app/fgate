@@ -2623,5 +2623,15 @@
   "Telegram delivery failed; retry limit reached.": "Telegram 发送失败，已达到重试上限。",
   "Waiting for data: {seconds} s": "等待数据：{seconds} 秒",
   "The download stalled while waiting for data.": "下载因等待数据而停止。",
-  "The download timed out.": "下载超时。"
+  "The download timed out.": "下载超时。",
+  "Notification recipients": "接收聊天",
+  "Choose a chat or enter its numeric ID": "选择聊天或输入数字 ID",
+  "Select up to 20 chats using numeric Telegram chat IDs.": "请选择最多 20 个使用数字 Telegram ID 的聊天。",
+  "Invalid Telegram chat names.": "Telegram 聊天名称无效。",
+  "Send /start to your bot in the desired Telegram chat. Available chats appear in the suggestions. The token stays hidden after saving.": "在所需 Telegram 聊天中向机器人发送 /start。可用聊天将显示在建议中。保存后令牌保持隐藏。",
+  "No chats found. Send /start to your bot in Telegram, then focus the recipient field again.": "未找到聊天。请在 Telegram 中向机器人发送 /start，然后再次点击接收聊天字段。",
+  "Installed module files are present. The update check did not change them.": "已安装的模块文件仍然存在，更新检查未更改它们。",
+  "Module files were not found. Check for updates to install the module.": "未找到模块文件。请检查更新以安装模块。",
+  "Module files are incomplete or damaged. Install a verified update to repair the module.": "模块文件不完整或已损坏。请安装经过验证的更新以修复模块。",
+  "Local module files could not be checked.": "无法检查本机模块文件。"
 }

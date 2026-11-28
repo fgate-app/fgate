@@ -1,9 +1,10 @@
-import {readFile,writeFile,mkdir,rename,rm,readdir,lstat} from 'node:fs/promises';
+import {constants} from 'node:fs';
+import {writeFile,mkdir,rename,rm,readdir,lstat,open} from 'node:fs/promises';
 import {dirname,join} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {PublicError} from './public-error.js';
 async function trimCache(directory,keep){
- const files=[];for(const name of await readdir(directory)){if(!/^[a-f0-9]{64}$/.test(name))continue;const path=join(directory,name),info=await lstat(path);if(info.isFile()&&!info.isSymbolicLink())files.push({path,size:info.size,time:info.mtimeMs});}
+ const files=[];for(const name of await readdir(directory)){if(!/^[a-f0-9]{64}$/.test(name))continue;const path=join(directory,name);let info;try{info=await lstat(path);}catch(error){if(error.code==='ENOENT')continue;throw error;}if(info.isFile()&&!info.isSymbolicLink())files.push({path,size:info.size,time:info.mtimeMs});}
  let total=files.reduce((sum,file)=>sum+file.size,0);for(const file of files.sort((a,b)=>a.time-b.time)){if(total<=512*1024*1024)break;if(file.path===keep)continue;await rm(file.path,{force:true});total-=file.size;}
 }
 export async function verifiedResource(fetchImpl,candidate,{destination,cacheDirectory,onProgress}={}){
@@ -13,7 +14,14 @@ export async function verifiedResource(fetchImpl,candidate,{destination,cacheDir
  let transfer;const report=value=>{transfer={...value,totalBytes:value.totalBytes??candidate.size??null};try{onProgress?.(transfer);}catch{}};
  const notify=(state,size)=>report({receivedBytes:size,totalBytes:candidate.size??size,startedAt:transfer?.startedAt??startedAt,lastProgressAt:Date.now(),state,...(['direct','gateway'].includes(transfer?.downloadPath)?{downloadPath:transfer.downloadPath}:{})});
  let bytes;
- if(cached)try{const found=await readFile(cached);if(valid(found)){bytes=found;notify('reuse',bytes.length);}}catch{}
+ if(cached){
+  let file;try{
+   file=await open(cached,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);const info=await file.stat();
+   if(info.isFile() && info.size<=limit && (candidate.size==null || info.size===candidate.size)){
+    const found=await file.readFile();if(valid(found)){bytes=found;notify('reuse',bytes.length);}
+   }
+  }catch{}finally{await file?.close();}
+ }
  if(!bytes){
   const response=await fetchImpl(candidate.url,{headers:{'User-Agent':'FreedomGate'},timeoutMs:600000,signal:AbortSignal.timeout(600000),maxBytes:limit,onProgress:report,validate:value=>{if(!valid(value))throw new PublicError('The update checksum does not match.');}});
   if(!response.ok)throw new PublicError('Could not download the update.');

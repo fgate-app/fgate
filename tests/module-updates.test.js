@@ -65,7 +65,7 @@ test('service restart waits for systemd stop job before checking readiness',()=>
 test('module staging remains readable under a restrictive helper umask',()=>fixture(async(m,dir)=>{
  const {stat}=await import('node:fs/promises');const previous=process.umask(0o077);
  try{
-  m.download=async(_candidate,path)=>writeFile(path,'fixture');m.execute=async()=>{};
+  m.download=async(_candidate,path)=>writeFile(path,'fixture');m.execute=async(command,args)=>{if(command==='python3')await writeFile(join(args[4],'mihomo'),Buffer.from([127,69,76,70,1]),{mode:0o755});};
   const staged=await m.stage('mihomo',{version:'fixture',sha256:digest});
   for(const path of [m.root,join(m.root,'mihomo'),staged])assert.equal((await stat(path)).mode & 0o777,0o755);
   assert.equal((await stat(join(staged,'manifest.json'))).mode & 0o777,0o644);
@@ -108,3 +108,17 @@ test('module archive validation uses the shared download fallback before install
  const fetchImpl=createResourceFetch({gateways:()=>[{id:'working',port:28001,secret:'a'.repeat(64)}],request:async(url,{gateway})=>{paths.push(gateway?.id || 'direct');return {status:200,headers:new Headers(),body:gateway?bytes:Buffer.from('blocked HTTP 200')};}});
  await fixture(async(manager,dir)=>{const path=join(dir,'download');await manager.download({url:'https://github.com/fixture/archive',size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')},path);const {readFile}=await import('node:fs/promises');assert.deepEqual(await readFile(path),bytes);assert.deepEqual(paths,['direct','working']);},{fetchImpl});
 });
+
+test('local module evidence is independent of a failed source check and invalidates when files change',()=>fixture(async(m)=>{
+ const directory=join(m.root,'mihomo','current');await mkdir(directory,{recursive:true});const binary=Buffer.from([127,69,76,70,1,2,3,4]),binarySha256=createHash('sha256').update(binary).digest('hex');await writeFile(join(directory,'mihomo'),binary,{mode:0o755});await writeFile(join(directory,'manifest.json'),JSON.stringify({version:'v99.0.0',binarySha256}));
+ assert.equal(m.snapshot().find(row=>row.id==='mihomo').installation.verification,'checksum');m.fetchImpl=async()=>{throw Error('PRIVATE_SOURCE');};m.start('check','mihomo');await m.task;let row=m.snapshot().find(row=>row.id==='mihomo');assert.equal(row.state,'error');assert.equal(row.operation,'check');assert.equal(row.current,'v99.0.0');assert.equal(row.installation.state,'present');assert.equal(row.error,'Could not check for updates.');
+ await writeFile(join(directory,'mihomo'),Buffer.from([127,69,76,70,9,8,7,6]));row=m.snapshot().find(row=>row.id==='mihomo');assert.equal(row.installation.state,'damaged');assert.equal(row.current,'—');m.fetchImpl=async()=>({ok:true,json:async()=>release()});await m.check('mihomo');assert.equal(m.rows.mihomo.state,'available');
+ await rm(join(directory,'mihomo'));assert.equal(m.snapshot().find(row=>row.id==='mihomo').installation.state,'damaged');await rm(directory,{recursive:true});assert.equal(m.snapshot().find(row=>row.id==='mihomo').installation.state,'missing');
+}));
+test('an unavailable source cannot manufacture an installed version from the lock file',()=>fixture(async(m)=>{
+ m.fetchImpl=async()=>{throw Error('PRIVATE');};m.start('check','adguard');await m.task;const row=m.snapshot().find(row=>row.id==='adguard');assert.equal(row.current,'—');assert.equal(row.installation.state,'missing');assert.equal(row.state,'error');
+}));
+test('legacy module directories remain usable but are not described as checksum-verified without a digest',()=>fixture(async(m)=>{
+ const path=join(m.root,'mihomo','v1.19.33');await mkdir(path,{recursive:true});await writeFile(join(path,'mihomo'),Buffer.from([127,69,76,70,1]),{mode:0o755});await writeFile(join(path,'manifest.json'),JSON.stringify({version:'v1.19.33'}));
+ const row=m.snapshot().find(row=>row.id==='mihomo');assert.equal(row.current,'v1.19.33');assert.equal(row.installation.state,'present');assert.equal(row.installation.verification,'files');
+}));

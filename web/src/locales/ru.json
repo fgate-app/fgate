@@ -2506,5 +2506,15 @@
   "Telegram delivery failed; retry limit reached.": "Доставка в Telegram не удалась; попытки исчерпаны.",
   "Waiting for data: {seconds} s": "Ожидание данных: {seconds} с",
   "The download stalled while waiting for data.": "Загрузка остановилась в ожидании данных.",
-  "The download timed out.": "Истекло время ожидания загрузки."
+  "The download timed out.": "Истекло время ожидания загрузки.",
+  "Notification recipients": "Чаты получателей",
+  "Choose a chat or enter its numeric ID": "Выберите чат или введите его числовой ID",
+  "Select up to 20 chats using numeric Telegram chat IDs.": "Выберите не более 20 чатов с числовыми ID Telegram.",
+  "Invalid Telegram chat names.": "Некорректные названия чатов Telegram.",
+  "Send /start to your bot in the desired Telegram chat. Available chats appear in the suggestions. The token stays hidden after saving.": "Отправьте боту /start в нужном чате Telegram. Доступные чаты появятся в подсказках. После сохранения токен скрыт.",
+  "No chats found. Send /start to your bot in Telegram, then focus the recipient field again.": "Чаты не найдены. Отправьте боту /start в Telegram и снова нажмите на поле получателей.",
+  "Installed module files are present. The update check did not change them.": "Файлы установленного модуля на месте. Проверка обновлений их не изменила.",
+  "Module files were not found. Check for updates to install the module.": "Файлы модуля не найдены. Проверьте обновления, чтобы установить модуль.",
+  "Module files are incomplete or damaged. Install a verified update to repair the module.": "Комплект модуля неполон или повреждён. Для восстановления установите проверенное обновление.",
+  "Local module files could not be checked.": "Не удалось проверить файлы модуля на устройстве."
 }

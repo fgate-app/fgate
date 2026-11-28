@@ -94,3 +94,27 @@ test('Telegram discards invalid persisted events and reports exhausted retries w
  notifier.configure(config);notifier.enqueue('cloud','changed','Cloud access');notifier.persist();const state=JSON.parse(store.db.prepare('SELECT value FROM telegram_delivery').get().value);state.queue.push({category:'private',kind:'test',component:'PRIVATE RAW LOG'});store.db.prepare('UPDATE telegram_delivery SET value=?').run(JSON.stringify(state));const restarted=new TelegramNotifications(store,{stateDir:dir,now:notifier.now,fetchImpl:async()=>{throw Error('NETWORK_SECRET');}});
  assert.equal(restarted.state.queue.length,1);for(let n=0;n<8;n++){advance(300001);await restarted.deliver();}assert.equal(restarted.state.queue.length,0);assert.equal(restarted.status().delivery.error,'Telegram delivery failed; retry limit reached.');assert.equal(JSON.stringify(restarted.status()).includes('NETWORK_SECRET'),false);restarted.stop();
 }));
+
+test('Telegram migrates a single recipient, deduplicates tags and preserves explicit legacy edits',()=>fixture(async({notifier})=>{
+ notifier.configure(config);assert.deepEqual(notifier.status().chatIds,[config.chatId]);
+ notifier.configure({chatIds:['123','-456','123'],chatNames:{'123':'Anton','-456':'Home','999':'Unused'}});assert.deepEqual(notifier.status().chatIds,['123','-456']);assert.deepEqual(notifier.status().chatNames,{'123':'Anton','-456':'Home'});
+ assert.throws(()=>notifier.configure({chatIds:['@name']}));assert.throws(()=>notifier.configure({chatIds:Array.from({length:21},(_,i)=>String(i))}));assert.throws(()=>notifier.configure({chatIds:[]}));
+ notifier.configure({chatId:'789'});assert.deepEqual(notifier.status().chatIds,['789']);assert.deepEqual(notifier.status().chatNames,{});
+}));
+test('Telegram tracks each recipient separately across failure and restart without resending successes',()=>fixture(async({notifier,store,dir,advance})=>{
+ notifier.configure({...config,chatIds:['123','-456']});notifier.enqueue('cloud','changed','Cloud');notifier.enqueue('cloud','changed','Cloud');assert.equal(notifier.state.queue.length,2);const sent=[];let failed=true;
+ const fetchImpl=async(_url,options)=>{const id=JSON.parse(options.body).chat_id;sent.push(id);if(id==='123' && failed)throw Error('NETWORK_PRIVATE');return new Response('{"ok":true}');};notifier.fetch=fetchImpl;
+ await notifier.deliver();advance(10001);await notifier.deliver();assert.deepEqual(sent,['123','-456']);assert.equal(notifier.state.queue.length,1);
+ const restarted=new TelegramNotifications(store,{stateDir:dir,now:notifier.now,fetchImpl});assert.equal(restarted.state.queue[0].chatId,'123');failed=false;advance(10001);await restarted.deliver();assert.deepEqual(sent,['123','-456','123']);assert.equal(restarted.state.queue.length,0);restarted.stop();
+}));
+test('Telegram test delivery and portable backup keep all saved recipients and labels',()=>fixture(async({notifier,calls,store,dir})=>{
+ notifier.configure({...config,chatIds:['123','-456'],chatNames:{'123':'Anton','-456':'Home'}});await notifier.test();assert.deepEqual(calls.map(call=>JSON.parse(call.body).chat_id),['123','-456']);
+ await new Auth(store.db).create({username:'admin',password:'test multichat backup password'},true);const backups=new ConfigurationBackups(store,{stateDir:dir}),snapshot=backups.capture();backups.validate(snapshot);backups.apply(snapshot);
+ assert.equal(notifier.status().enabled,false);assert.deepEqual(notifier.status().chatIds,['123','-456']);assert.deepEqual(notifier.status().chatNames,{'123':'Anton','-456':'Home'});
+}));
+
+test('Telegram rate limit pauses every recipient until retry_after expires',()=>fixture(async({notifier,advance})=>{
+ notifier.configure({...config,chatIds:['123','-456']});notifier.enqueue('cloud','changed','Cloud');const sent=[];let limited=true;
+ notifier.fetch=async(_url,options)=>{sent.push(JSON.parse(options.body).chat_id);return new Response(limited?'{'+'"ok":false,"error_code":429,"parameters":{"retry_after":30}}':'{"ok":true}');};
+ await notifier.deliver();advance(10001);await notifier.deliver();assert.deepEqual(sent,['123']);limited=false;advance(19999);await notifier.deliver();assert.deepEqual(sent,['123','123']);advance(10000);await notifier.deliver();assert.deepEqual(sent,['123','123','-456']);
+}));

@@ -1,3 +1,4 @@
+import {installHealth,managedHttpAddress} from '../scripts/install-health.mjs';
 import {verifiedResource} from './verified-resource.js';
 // Runs in a separate systemd unit so restarting the application/helper cannot
 // terminate the update. No user-provided commands or repository URLs are used.
@@ -11,7 +12,7 @@ import {installerProgress,componentProgress} from './system-update-progress.js';
 import {startInstallerNetwork} from './installer-network.js';
 import {sourceCommit} from './system-updates.js';
 const exec=promisify(execFile);
-export async function runSystemUpdate({work,execute=exec,healthFetch=fetch,release='/opt/freedomgate/current',prepare=true,transaction=new URL('../scripts/install-transaction.py',import.meta.url).pathname}={}){
+export async function runSystemUpdate({work,execute=exec,healthFetch=fetch,healthAddress=managedHttpAddress,release='/opt/freedomgate/current',prepare=true,transaction=new URL('../scripts/install-transaction.py',import.meta.url).pathname}={}){
 const state=dirname(work),source=join(work,'source');
 async function set(patch){const row=JSON.parse(await readFile(join(state,'system.json'),'utf8'));if(patch.stage && patch.stage!==row.stage && !patch.download)patch.download=null;if(patch.module){const {id,...detail}=patch.module;const previous=row.components?.[id]||{};if(detail.stage && detail.stage!==previous.stage && !detail.download)detail.download=null;if(detail.progress!==undefined)detail.progress=Math.max(previous.progress||0,detail.progress);if(previous.stage==='reuse'&&previous.progress===100&&detail.stage==='complete')detail.stage='reuse';patch={components:{...row.components,[id]:{startedAt:previous.startedAt||Date.now(),...previous,...detail,state:(detail.progress??previous.progress)===100?'complete':'installing'}}};}const file=join(state,'system.worker.next');await writeFile(file,JSON.stringify({...row,...patch}),{mode:0o644});await rename(file,join(state,'system.json'));}
 let backup,network,progressWrites=Promise.resolve(),activeModule='system';
@@ -29,8 +30,7 @@ try{
  const installation=await pending;await progressWrites;
  await writeFile(join(backup,'web-update.log'),installation.stdout+'\n'+installation.stderr,{mode:0o600});
  await set({state:'restarting',stage:'health',progress:98,stageStartedAt:Date.now()});
- const response=await healthFetch('http://127.0.0.1/api/health',{signal:AbortSignal.timeout(10000)});
- if(!response.ok||!(await response.json()).ready)throw Error('Readiness failed');
+ if(!await installHealth({address:healthAddress,fetchImpl:healthFetch}))throw Error('Readiness failed');
  await writeFile(join(release,'system-release.json'),JSON.stringify({commit:job.commit,installedAt:new Date().toISOString()}),{mode:0o644});
  await set({state:'updated',stage:'complete',progress:100,installedVersion:job.commit,updatedAt:Date.now(),error:null,work:null});
 }catch(error){

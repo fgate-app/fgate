@@ -11,6 +11,7 @@ const props = defineProps({
   modelValue: { type: Array, default: () => [] },
   options: Array,
   suggest:Boolean,
+  suggestOnFocus:Boolean,
   suggestions:{type:Array,default:()=>[]},
   tagMeta: {type:Array,default:()=>[]},
   label: String,
@@ -21,13 +22,13 @@ const props = defineProps({
   disabled: Boolean,
   size: { type: String, default: 'm', validator: v => ['m', 's'].includes(v) },
 });
-const emit = defineEmits(['update:modelValue','search','suggestion']);
+const emit = defineEmits(['update:modelValue','search','suggestion','focus']);
 
 const text = ref('');
 const inputElement = ref(),rootElement=ref(),popupView=ref(),focused=ref(false),keyboardChoice=ref(false),active=ref(-1),position=ref({}),teleportTarget=ref('body');
 const listId=useId()+'-suggestions';
 const popup=computed(()=>popupView.value?.element);
-const shown=computed(()=>focused.value && !!text.value.trim() && !!props.suggestions.length && !props.disabled);
+const shown=computed(()=>focused.value && (props.suggestOnFocus || !!text.value.trim()) && !!props.suggestions.length && !props.disabled);
 const suggestionRows=computed(()=>props.suggestions);
 const {visible,ensure,onScroll}=useProgressiveList(suggestionRows);
 watch(text,value=>{keyboardChoice.value=false;active.value=-1;emit('search',value);});
@@ -36,7 +37,7 @@ watch(shown,()=>nextTick(place));
 function place(){if(shown.value && rootElement.value)position.value=popupPlacement(rootElement.value,Math.max(popup.value?.scrollHeight || 0,props.suggestions.reduce((height,option)=>height+(option.match?64:44),0)));}
 usePopupViewport(place);
 const keepPopup=usePopupBlur(()=>popup.value,event=>{if(!shown.value)return;if(event.key==='Escape'){event.preventDefault();event.stopPropagation();}focused.value=false;});
-function focus(){focused.value=true;teleportTarget.value=rootElement.value?.closest('dialog')?.querySelector('[data-popup-host]') || 'body';place();}
+function focus(){const wasFocused=focused.value;focused.value=true;if(!wasFocused)emit('focus');teleportTarget.value=rootElement.value?.closest('dialog')?.querySelector('[data-popup-host]') || 'body';place();}
 function chooseSuggestion(option){emit('suggestion',option);text.value='';focused.value=false;inputElement.value?.focus();}
 function outside(event){if(!rootElement.value?.contains(event.target) && !popup.value?.contains(event.target))focused.value=false;}
 onMounted(()=>{document.addEventListener('pointerdown',outside);});
@@ -44,7 +45,7 @@ onUnmounted(()=>{document.removeEventListener('pointerdown',outside);});
 const available=computed(()=>props.options?.filter(option=>!props.modelValue.includes(option.value)) || []);
 const tagInfo=tag=>props.tagMeta.find(option=>option.value===tag) || props.options?.find(option=>option.value===tag);
 const tagLabel=tag=>tagInfo(tag)?.label || tag;
-function focusInput(){const field=rootElement.value?.querySelector('input');if(!props.disabled && !field?.readOnly)field?.focus();}
+function focusInput(){const field=rootElement.value?.querySelector('input');if(!props.disabled && !field?.readOnly){field?.focus();if(!props.options)focus();}}
 function addOption(value){if(props.disabled || tags().length>=props.maxTags || !available.value.some(option=>option.value===value && !option.disabled))return;emit('update:modelValue',[...tags(),value]);}
 defineExpose({ focus: focusInput });
 

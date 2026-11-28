@@ -2506,5 +2506,15 @@
   "Telegram delivery failed; retry limit reached.": "Telegram delivery failed; retry limit reached.",
   "Waiting for data: {seconds} s": "Waiting for data: {seconds} s",
   "The download stalled while waiting for data.": "The download stalled while waiting for data.",
-  "The download timed out.": "The download timed out."
+  "The download timed out.": "The download timed out.",
+  "Notification recipients": "Notification recipients",
+  "Choose a chat or enter its numeric ID": "Choose a chat or enter its numeric ID",
+  "Select up to 20 chats using numeric Telegram chat IDs.": "Select up to 20 chats using numeric Telegram chat IDs.",
+  "Invalid Telegram chat names.": "Invalid Telegram chat names.",
+  "Send /start to your bot in the desired Telegram chat. Available chats appear in the suggestions. The token stays hidden after saving.": "Send /start to your bot in the desired Telegram chat. Available chats appear in the suggestions. The token stays hidden after saving.",
+  "No chats found. Send /start to your bot in Telegram, then focus the recipient field again.": "No chats found. Send /start to your bot in Telegram, then focus the recipient field again.",
+  "Installed module files are present. The update check did not change them.": "Installed module files are present. The update check did not change them.",
+  "Module files were not found. Check for updates to install the module.": "Module files were not found. Check for updates to install the module.",
+  "Module files are incomplete or damaged. Install a verified update to repair the module.": "Module files are incomplete or damaged. Install a verified update to repair the module.",
+  "Local module files could not be checked.": "Local module files could not be checked."
 }

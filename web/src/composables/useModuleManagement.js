@@ -16,8 +16,18 @@ const moduleWorking=computed(()=>moduleUpdates.value.some(row=>['checking','down
 const releaseManaged=id=>id!=='system' && isReleaseManagedModule(id);
 const updateFor=id=>moduleUpdates.value.find(row=>row.id===id);
 const moduleStateLabels={checking:'Проверка обновления…',available:'Доступно обновление',downloading:'Загрузка обновления…',verifying:'Проверка файлов…',installing:'Установка обновления…',restarting:'Перезапуск службы…',error:"Update failed"};
-function moduleVersionError(row){if(releaseManaged(row.id))return '';return moduleActionErrors.value[row.id] || updateFor(row.id)?.error;}
-function moduleVersionNote(row){if(componentFor(row.id))return '';if(row.id==='system' && updateFor('system')?.supported===false)return t('System updates require a native Linux installation. Rebuild the Docker image externally.');if(releaseManaged(row.id))return ''; if(moduleActionErrors.value[row.id])return t('Update failed');const update=updateFor(row.id);return moduleStateLabels[update?.state]?t(moduleStateLabels[update.state])+(update.state==='available' && update.candidate?.version?' · '+(row.id==='system'?update.candidate.version.slice(0,7):update.candidate.version):''):'';}
+function moduleVersionError(row){
+ if(releaseManaged(row.id))return '';
+ const update=updateFor(row.id),local=update?.installation;
+ if(moduleProgress(row)>=0)return '';
+ if(moduleActionErrors.value[row.id])return moduleActionErrors.value[row.id];
+ if(local?.state==='missing')return 'Module files were not found. Check for updates to install the module.';
+ if(local?.state==='damaged')return 'Module files are incomplete or damaged. Install a verified update to repair the module.';
+ if(local?.state==='unknown')return 'Local module files could not be checked.';
+ if(local?.state==='present' && update.state==='error' && update.operation==='check')return 'Installed module files are present. The update check did not change them.';
+ return update?.error;
+}
+function moduleVersionNote(row){if(componentFor(row.id))return '';if(row.id==='system' && updateFor('system')?.supported===false)return t('System updates require a native Linux installation. Rebuild the Docker image externally.');if(releaseManaged(row.id))return ''; if(moduleActionErrors.value[row.id])return t('Update failed');const update=updateFor(row.id);if(update?.state==='error' && update.operation==='check')return t('Could not check for updates.');return moduleStateLabels[update?.state]?t(moduleStateLabels[update.state])+(update.state==='available' && update.candidate?.version?' · '+(row.id==='system'?update.candidate.version.slice(0,7):update.candidate.version):''):'';}
 const systemStageLabels={source:'Downloading application source',archive:'Checking source archive',cache:'Checking installed modules',torDownload:'Downloading Tor through a gateway',dependencies:'Preparing system dependencies',runtime:'Preparing build tools',reuse:'Checking module reuse',tor:'Preparing Tor / Snowflake',lantern:'Preparing Lantern',outline:'Preparing Outline',backup:'Creating an installation backup',web:'Building the web interface',frp:'Preparing FRP',modules:'Preparing mihomo, Xray, AdGuard and zapret',package:'Preparing the new release',activate:'Activating the new release',restart:'Restarting services',health:'Checking system readiness'};
 function componentFor(id){const system=updateFor('system');return id!=='system'&&['downloading','verifying','installing','restarting'].includes(system?.state)?system.components?.[id]:null;}
 function moduleProgress(row){const component=componentFor(row.id),update=updateFor(row.id);if(component){const fraction=component.stage==='downloading'?downloadFraction(component.download):null;return Math.max(component.progress??0,fraction===null?0:10+fraction*50);}if(!['downloading','verifying','installing','restarting'].includes(update?.state))return -1;if(row.id==='system'&&Number.isFinite(update.progress)){const fraction=update.download?.state!=='failed'?downloadFraction(update.download):null;return Math.min(99,update.progress+(fraction===null?0:fraction*3));}const fraction=downloadFraction(update.download);return update.state==='downloading'?(fraction===null?0:fraction*70):{verifying:75,installing:85,restarting:95}[update.state];}
@@ -98,7 +108,7 @@ const moduleRows = computed(() => {
     name:t('Diagnostic domain list')+' · Re:filter',
     version:versions['diagnostic-blocklist'] || '—',
     status:!updateFor('diagnostic-blocklist')?t('Неизвестно'):t(updateFor('diagnostic-blocklist').loaded?'Работает':'Не загружен')
-  }];
+  }].map(row=>{const local=updateFor(row.id)?.installation;return local?{...row,version:local.state==='present'?local.version:'—'}:row;});
 });
 
 function moduleActions(module) {

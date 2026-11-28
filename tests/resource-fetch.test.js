@@ -28,3 +28,9 @@ test('curl consumes informational HTTP headers and returns only the final respon
  const server=createServer((req,res)=>{res.writeEarlyHints({link:'</style.css>; rel=preload; as=style'});res.setHeader('content-type','text/plain');res.end('fixture');});await new Promise(r=>server.listen(0,'127.0.0.1',r));
  try{const response=await curlRequest('http://127.0.0.1:'+server.address().port,{maxBytes:100});assert.equal(response.status,200);assert.equal(response.body.toString(),'fixture');assert.equal(response.headers.get('link'),null);assert.equal(response.headers.get('content-type'),'text/plain');}finally{await new Promise(r=>server.close(r));}
 });
+test('expired resource deadlines remain timeouts before a path starts and after failure',async()=>{
+ const signal=AbortSignal.abort(new DOMException('PRIVATE','TimeoutError'));let calls=0;
+ const before=createResourceFetch({request:async()=>{calls++;}});await assert.rejects(before('https://example.com',{signal}),{message:'The download timed out.'});assert.equal(calls,0);
+ const controller=new AbortController(),during=createResourceFetch({gateways:()=>gateways,request:async()=>{calls++;controller.abort(new DOMException('PRIVATE','TimeoutError'));throw Error('PRIVATE');}});
+ await assert.rejects(during('https://example.com',{signal:controller.signal}),{message:'The download timed out.'});assert.equal(calls,1);
+});

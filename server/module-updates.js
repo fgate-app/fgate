@@ -3,10 +3,10 @@ import {PublicError,publicErrorMessage} from './public-error.js';
 import {readFileSync,existsSync} from 'node:fs';
 import {mkdir,writeFile,rename,readlink,symlink,rm,readdir,chmod,stat,chown,mkdtemp,readFile} from 'node:fs/promises';
 import {join,dirname} from 'node:path';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {installedModuleVersions} from './module-paths.js';
+import {moduleInstallation} from './module-installation.js';
 const exec=promisify(execFile);
 const lock=JSON.parse(readFileSync(new URL('../packaging/modules.lock.json',import.meta.url),'utf8'));
 const fallback=Object.fromEntries(lock.modules.map(m=>[m.id,m.version]));
@@ -44,13 +44,14 @@ export async function checkAllModuleUpdates(system,modules){
  modules.start('check');await modules.task;
 }
 export class ModuleUpdates {
- constructor({root='/opt/freedomgate/modules',state='/opt/freedomgate/module-updates',fetchImpl=fetch,healthFetch=fetch,execute=exec,install=null,restart=null,platform=process.platform,arch=process.arch}={}){
+ constructor({root=process.env.FREEDOMGATE_MODULES_DIR || '/opt/freedomgate/modules',state='/opt/freedomgate/module-updates',fetchImpl=fetch,healthFetch=fetch,execute=exec,install=null,restart=null,platform=process.platform,arch=process.arch}={}){
   Object.assign(this,{root,state,fetchImpl,healthFetch,execute,platform,arch});this.install=install || this.stage.bind(this);this.restart=restart || this.restartService.bind(this);this.rows={};this.task=null;this.interrupted=[];
   try{this.rows=JSON.parse(readFileSync(join(state,'status.json'),'utf8'));}catch{}
   for(const id of ['system','outline','tor','lantern'])delete this.rows[id];
   for(const row of Object.values(this.rows))if(activeStates.includes(row.state) || row.rollbackPending){this.interrupted.push(row);row.state='error';row.error="Update interrupted. Check the version and try again.";}
  }
- snapshot(){return Object.entries(updateSources).map(([id])=>({id,current:installedModuleVersions(fallback)[id],supported:this.platform==='linux' && ['arm64','x64'].includes(this.arch),...this.rows[id]}));}
+ installation(id){return moduleInstallation(id,{root:this.root,platform:this.platform,legacyVersion:fallback[id],bundledDirectory:id==='frp'?new URL('./access-points/bin/'+this.platform+'-'+(this.arch==='x64'?'amd64':this.arch)+'/',import.meta.url).pathname:undefined});}
+ snapshot(){return Object.entries(updateSources).map(([id])=>{const installation=this.installation(id);return {...this.rows[id],id,current:installation.version || '—',installation,supported:this.platform==='linux' && ['arm64','x64'].includes(this.arch)};});}
  async recover(){
   for(const row of this.interrupted)if(row.id && Object.hasOwn(row,'previous')){
    if(row.id==='adguard' && row.configBackup && existsSync(row.configBackup))await restoreModuleConfig(row.configBackup,join(process.env.FREEDOMGATE_STATE_DIR || '/var/lib/freedomgate','adguard/AdGuardHome.yaml'));
@@ -70,16 +71,16 @@ export class ModuleUpdates {
   if(op==='update' && (!this.rows[id]?.candidate || this.rows[id].candidate.version!==version || this.rows[id].candidate.platform!==('linux-'+{arm64:'arm64',x64:'amd64'}[this.arch]) || this.rows[id].state!=='available'))throw failure(409,"Check for module updates first.");
   const ids=id?[id]:Object.keys(updateSources);
   this.task=Promise.resolve().then(async()=>{
-   for(const current of ids)try{if(op==='check')await this.check(current);else await this.update(current);}catch(error){await this.set(current,{state:'error',error:publicErrorMessage(error,"Could not update the module. The previous version has been preserved.")}).catch(()=>{});}
+   for(const current of ids)try{if(op==='check')await this.check(current);else await this.update(current);}catch(error){await this.set(current,{state:'error',operation:op,error:publicErrorMessage(error,op==='check'?'Could not check for updates.':'Could not update the module. The previous version has been preserved.')}).catch(()=>{});}
   }).finally(()=>{this.task=null;});
   return {ok:true,accepted:true};
  }
  async check(id){
-  await this.set(id,{state:'checking',error:null,candidate:null});
+  await this.set(id,{state:'checking',operation:'check',error:null,candidate:null});
 
   const response=await this.fetchImpl(`https://api.github.com/repos/${updateSources[id]}/releases/latest`,{headers:{'User-Agent':'FreedomGate','Accept':'application/vnd.github+json'},signal:AbortSignal.timeout(20000),redirect:'error',validate:bytes=>releaseAsset(id,JSON.parse(bytes.toString('utf8')),this.arch)});
   if(!response.ok)throw new PublicError("Could not check for updates.");
-  const candidate=releaseAsset(id,await response.json(),this.arch),current=installedModuleVersions(fallback)[id];
+  const candidate=releaseAsset(id,await response.json(),this.arch),current=this.installation(id).version || '—';
   const normalized=v=>String(v).replace(/^v/,'');
   // A pinned source commit (zapret) cannot be compared to release tags.
   const a=normalized(candidate.version).split('.').map(Number),b=normalized(current).split('.').map(Number);
@@ -100,7 +101,7 @@ export class ModuleUpdates {
    const [binary,args]={mihomo:['mihomo',['-v']],xray:['xray',['version']],adguard:['AdGuardHome',['--version']],zapret:['nfqws2',['--version']],frp:['frpc',['--version']]}[id];
    await this.execute(join(stage,binary),args,{timeout:10000});
    await this.validateConfig(id,join(stage,binary));
-   await writeFile(join(stage,'manifest.json'),JSON.stringify({version:candidate.version,sha256:candidate.sha256}),{mode:0o644});
+   await writeFile(join(stage,'manifest.json'),JSON.stringify({version:candidate.version,sha256:candidate.sha256,binarySha256:createHash('sha256').update(await readFile(join(stage,binary))).digest('hex')}),{mode:0o644});
    await chmod(join(stage,'manifest.json'),0o644);
    const target=join(dir,candidate.version+'-'+randomUUID());await rename(stage,target);return target;
   }finally{await rm(stage,{force:true,recursive:true});}
@@ -123,7 +124,7 @@ export class ModuleUpdates {
  }
  async link(id,target){const next=join(this.root,id,'current.next');await rm(next,{force:true});await symlink(target,next);await rename(next,join(this.root,id,'current'));}
  async update(id){
-  const candidate=this.rows[id].candidate;await this.set(id,{state:'downloading',error:null,download:null,startedAt:Date.now()});
+  const candidate=this.rows[id].candidate;await this.set(id,{state:'downloading',operation:'update',error:null,download:null,startedAt:Date.now()});
   let previous=null,activated=false,configBackup=null,keepBackup=false;
   const configPath=id==='adguard'?join(process.env.FREEDOMGATE_STATE_DIR || '/var/lib/freedomgate','adguard/AdGuardHome.yaml'):null;
   try{

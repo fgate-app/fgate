@@ -32,3 +32,34 @@ test('build resource adapter forwards byte progress while preserving original Go
  const {startInstallerNetwork}=await import('../server/installer-network.js');const values=[],bytes=Buffer.from('original build archive');const adapter=await startInstallerNetwork({onProgress:value=>values.push(value),fetchImpl:async(url,options)=>{options.onProgress({receivedBytes:4,totalBytes:bytes.length,startedAt:1,lastProgressAt:2,state:'downloading'});return new Response(bytes);}});
  try{const response=await fetch(adapter.environment.GOPROXY+'/fixture/@v/v1.zip');assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes);assert.equal(values[0].receivedBytes,4);assert.equal(JSON.stringify(values).includes('golang'),false);assert.ok(adapter.environment.GOSUMDB.startsWith('sum.golang.org '));}finally{await adapter.close();}
 });
+test('stalled curl is bounded even when no progress observer is attached',()=>local((req,res)=>{res.writeHead(200,{'Content-Length':'4'});res.write('a');},async url=>{
+ await assert.rejects(curlRequest(url,{maxBytes:100,stallTimeoutMs:100}),/stalled/);
+}));
+test('curl distinguishes timeout from cancellation and ignores a late successful close',async()=>{
+ await local((req,res)=>{res.writeHead(200,{'Content-Length':'4'});res.write('a');},async url=>{
+  await assert.rejects(curlRequest(url,{maxBytes:100,signal:AbortSignal.timeout(40)}),/timed out/);
+ });
+ const {EventEmitter}=await import('node:events'),{PassThrough}=await import('node:stream');const controller=new AbortController(),values=[];
+ const child=new EventEmitter();child.stdout=new PassThrough();child.stderr=new PassThrough();child.stdin=new PassThrough();child.kill=()=>{queueMicrotask(()=>child.emit('close',0));return true;};
+ const pending=curlRequest('https://example.com',{maxBytes:100,signal:controller.signal,onProgress:value=>values.push(value)},()=>child);
+ child.stdout.write('HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\na');controller.abort();
+ await assert.rejects(pending,/cancelled/);await new Promise(resolve=>setImmediate(resolve));assert.ok(!values.some(value=>value.state==='complete'));
+});
+test('verified archive cache rejects symbolic links, oversized files and named pipes before reuse',async()=>{
+ const {symlink,open}=await import('node:fs/promises');const directory=await mkdtemp(join(tmpdir(),'fg-cache-audit-'));
+ try{
+  const bytes=Buffer.from('fixture'),sha256=createHash('sha256').update(bytes).digest('hex'),outside=join(directory,'outside'),cached=join(directory,sha256);await writeFile(outside,bytes);await symlink(outside,cached);let calls=0;
+  const fetchImpl=async()=>{calls++;return new Response(bytes);},candidate={url:'https://example.com/archive',sha256};
+  await verifiedResource(fetchImpl,candidate,{cacheDirectory:directory});assert.equal(calls,1);assert.equal(await readFile(outside,'utf8'),'fixture');
+  const file=await open(cached,'r+');try{await file.truncate(128*1024*1024+1);}finally{await file.close();}
+  await verifiedResource(fetchImpl,candidate,{cacheDirectory:directory});assert.equal(calls,2);
+  const {execFile}=await import('node:child_process'),{promisify}=await import('node:util');await rm(cached);await promisify(execFile)('mkfifo',[cached]);
+  await verifiedResource(fetchImpl,candidate,{cacheDirectory:directory});assert.equal(calls,3);
+  await verifiedResource(fetchImpl,candidate,{cacheDirectory:directory});assert.equal(calls,3);
+ }finally{await rm(directory,{recursive:true,force:true});}
+});
+test('slow curl data keeps the stall deadline fresh without a progress observer',()=>local((req,res)=>{
+ res.writeHead(200,{'Content-Length':'4'});res.write('a');setTimeout(()=>res.write('b'),550);setTimeout(()=>res.end('cd'),1100);
+},async url=>{
+ const result=await curlRequest(url,{maxBytes:100,stallTimeoutMs:700});assert.equal(result.body.toString(),'abcd');
+}));

@@ -45,11 +45,11 @@ with tempfile.TemporaryDirectory() as tmp:
 
 test('independent system job records success and restores on failed post-install readiness',async()=>{
  const {runSystemUpdate}=await import('../server/system-update-job.js');
- for(const ready of [true,false])await fixture(async m=>{
+ for(const [ready,admin] of [[true,true],[false,true],[true,false]])await fixture(async m=>{
   const work=join(m.state,'system-work-fixture'),backup=join(m.state,'backup');await mkdir(join(work,'source'),{recursive:true});await mkdir(backup);await mkdir(m.release);
   await writeFile(join(work,'job.json'),JSON.stringify({commit}));await m.set({state:'installing'});const commands=[];
-  await runSystemUpdate({work,prepare:false,release:m.release,execute:async(command,args)=>{commands.push([command,...args]);return {stdout:args.includes('snapshot')?backup:'installer output',stderr:''};},healthFetch:async()=>new Response(JSON.stringify({ready}))});
-  assert.equal(m.snapshot().state,ready?'updated':'error');assert.equal(commands.some(args=>args.includes('restore')),!ready);if(ready)assert.equal(m.snapshot().current,commit.slice(0,7));
+  await runSystemUpdate({work,prepare:false,release:m.release,execute:async(command,args)=>{commands.push([command,...args]);return {stdout:args.includes('snapshot')?backup:'installer output',stderr:''};},healthAddress:()=> 'http://127.0.0.1:8088',healthFetch:async url=>{assert.ok(url.startsWith('http://127.0.0.1:8088/'));return new Response(JSON.stringify(url.endsWith('/api/health')?{ready}:admin?{setupRequired:false}:{}));}});
+  assert.equal(m.snapshot().state,ready&&admin?'updated':'error');assert.equal(commands.some(args=>args.includes('restore')),!(ready&&admin));if(ready&&admin)assert.equal(m.snapshot().current,commit.slice(0,7));
  });
 });
 
