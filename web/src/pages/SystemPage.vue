@@ -1,5 +1,6 @@
 <script setup>
 import {ref,onMounted,watch} from 'vue';
+import {downloadJson} from '../lib/download-json.js';
 import {usePreferences} from '../preferences.js';
 import AppDataCard from '../components/AppDataCard.vue';
 import AppTable from '../components/AppTable.vue';
@@ -23,14 +24,14 @@ const post=(path,body={})=>props.api('configuration/'+path,{method:'POST',body:J
 async function load(){loading.value=true;try{rows.value=await props.api('configuration/backups');}finally{loading.value=false;}}
 function close(){if(pending.value)return;mode.value='';secret.value='';file.value=null;summary.value=null;selected.value=null;error.value='';}
 async function open(next,row=null){secret.value='';saved.value=false;file.value=null;summary.value=null;selected.value=row;resetText.value='';error.value='';mode.value=next;if(next==='export')await perform(async()=>{secret.value=(await post('secret')).secret;});if(next==='restore'&&row)await preview();}
-function download(value){const url=URL.createObjectURL(new Blob([JSON.stringify(value)],{type:'application/json'}));const anchor=document.createElement('a');anchor.href=url;anchor.download='freedomgate-'+new Date().toISOString().replace(/[:.]/g,'-')+'.fgconfig';anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+function download(value){downloadJson(value,{filename:'freedomgate-'+new Date().toISOString().replace(/[:.]/g,'-')+'.fgconfig'});}
 async function exportFile(){await perform(async()=>{const result=await post('backups/'+selected.value.id+'/export',{secret:secret.value});download(result.file);mode.value='';secret.value='';});}
 async function create(){await perform(async()=>{await post('backups');await load();});}
 async function importBody(){if(selected.value)return {backupId:selected.value.id};if(!file.value)throw Error(t('Choose a configuration file.'));if(file.value.size>90*1024*1024)throw Error(t('Configuration file is too large.'));let parsed;try{parsed=JSON.parse(await file.value.text());}catch{throw Error(t('Invalid configuration file.'));}return {file:parsed,secret:secret.value};}
 async function preview(){await perform(async()=>{summary.value=await post('preview',await importBody());restoreNetwork.value=summary.value.missingInterfaces.length===0;});}
 async function replace(){await perform(async()=>{const path=mode.value==='reset'?'reset':selected.value?'backups/'+selected.value.id+'/restore':'restore';const body=mode.value==='reset'?{}:await importBody();await post(path,{...body,confirm:true,restoreNetwork:restoreNetwork.value,acknowledgeCloudReset:summary.value?.cloudAccess?.reset===true});mode.value='';secret.value='';file.value=null;restarting.value=true;});}
 async function deleteBackup(){await perform(async()=>{await props.api('configuration/backups/'+remove.value.id,{method:'DELETE'});remove.value=null;await load();});}
-watch([file,secret],()=>{summary.value=null;});
+watch([file,secret],()=>{summary.value=null;saved.value=false;});
 onMounted(()=>{if(props.can('users:write'))perform(load);});
 </script>
 <template>

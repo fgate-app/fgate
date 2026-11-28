@@ -1,3 +1,4 @@
+import {recoverConfigurationFiles} from './configuration-files.js';
 import {expandConnectionGroup} from '../shared/connection-groups.js';
 import {readRoutePresets,bindRoutePresets,expandRoutePresets,presentRoutePresets} from './route-presets.js';
 import {normalizeTorSettings} from '../shared/tor.js';
@@ -32,6 +33,7 @@ export class Store {
   constructor(path) {
     if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     this.db = new DatabaseSync(path);
+    if(path!==':memory:')try{recoverConfigurationFiles(this.db,process.env.FREEDOMGATE_STATE_DIR || dirname(path));}catch(error){this.db.close();throw error;}
     this.db.exec(`PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, protocol TEXT NOT NULL, created_at TEXT NOT NULL, engine TEXT, builtin INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL);`);
     this.db.exec(`CREATE TABLE IF NOT EXISTS profile_configs (profile_id TEXT PRIMARY KEY, engine TEXT NOT NULL, config TEXT NOT NULL);`);
     this.db.exec(`CREATE TABLE IF NOT EXISTS dns_settings (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL);`);

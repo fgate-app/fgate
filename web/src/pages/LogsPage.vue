@@ -1,4 +1,5 @@
 <script setup>
+import {downloadJson} from '../lib/download-json.js';
 import AppButton from '../components/AppButton.vue';
 import AppIcon from '../components/AppIcon.vue';
 import AppTableValue from '../components/AppTableValue.vue';
@@ -30,8 +31,7 @@ const filtered=computed(()=>events.value.filter(event=>(!filter.value.type || ev
 function eventTitle(event){const value=presentEvent(event),parameters={...value.parameters};for(const key of ['module','component'])if(parameters[key])parameters[key]=t(parameters[key]);return t(value.key,parameters);}
 function exportLog(){
  const data={exportedAt:new Date().toISOString(),locale:locale.value,filters:{...filter.value},events:filtered.value.map(event=>({...event,title:eventTitle(event),type:eventType(event),initiator:actor(event),result:t(eventResult(event.status))}))};
- const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
- const link=document.createElement('a');link.href=url;link.download='freedomgate-events-'+data.exportedAt.replace(/[:.]/g,'-')+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ downloadJson(data,{filename:'freedomgate-events-'+data.exportedAt.replace(/[:.]/g,'-')+'.json',pretty:true});
 }
 function timestamp(value){const date=new Date(value);return Number.isFinite(date.getTime())?date.toLocaleString(locale.value):'—';}
 function actor(event){return eventType(event)==='system'?t('Система'):!event.actor?t('Без сессии'):event.actorDeleted?t('Удалённый пользователь'):event.actor;}

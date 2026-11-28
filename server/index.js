@@ -1,3 +1,4 @@
+import {recoverConfigurationFiles} from './configuration-files.js';
 import {TelegramNotifications} from './telegram.js';
 import {observeTelegramRuntime} from './telegram-events.js';
 import {inspectRestoreCloud,detachRestoreCloud} from './cloud-restore.js';
@@ -76,6 +77,7 @@ moduleVersions['domain-lists'] = modulesLock.sourceModules?.find(module => modul
 export function createServer(store, { supervisor = null, filter = null, interfaces = listInterfaces, zapretProbe = null, zapretApply = applyZapret, networkApply = applyNetwork, domainListUpdate = updateDomainLists, accessPoints = null, gatewayDeployments = null, inlineDelay = 5000, modulesHelper = moduleCommand, networkTraffic = null, diagnosticUplink = probeUplink, diagnosticEndpoint = probeGatewayEndpoint, diagnosticEndpointDns = probeEndpointDns, diagnosticDns = probeDnsMatrix, diagnosticSni = probeSni, diagnosticStrategies = diagnoseProxyStrategies, diagnosticRoute = probeEndpointRoute, diagnosticMtu = probeMtu, diagnosticComparison = compareProxyPaths, diagnosticBlocklist = null, diagnosticListFetch = null,resourceFetch = null, maintenanceRuntime = null, cloudRestoreCheck = null, telegramOptions = {} } = {}) {
   let maintenanceBusy=false,activeWrites=0;
   const backups=new ConfigurationBackups(store);
+  recoverConfigurationFiles(store.db,backups.stateDir);
   const root = resolve('web/dist');
   let diagnosticRunning=false;
   accessPoints ||= new AccessPointService(store,{gateways:()=>downloadGateways(store,supervisor),prepare:async (hosts,users)=>{if(!supervisor || (!supervisor.remoteAccessEnabled && !hosts.length))return;supervisor.accessPointHosts=hosts;supervisor.remoteAccessUsers=users;supervisor.remoteAccessEnabled=hosts.length>0;await applyRoutesIfReady(store,supervisor);}});
@@ -221,7 +223,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
           if(!maintenanceRuntime)return send(503,{error:'Configuration replacement is unavailable in this runtime.'});
           let snapshot=factory?backups.factory():key==='POST /api/configuration/restore'?backups.validate(await decryptConfiguration(body.file,body.secret)):await backups.read(id);
           if(!factory){
-            if(body.restoreNetwork===false){snapshot.tables.network_settings=backups.capture().tables.network_settings;snapshot.tables.static_leases=backups.capture().tables.static_leases;}
+            if(body.restoreNetwork===false){Object.assign(snapshot.tables,backups.networkSnapshot());}
             else if(snapshot.tables.network_settings[0]){
               try{validateNetworkSetup(JSON.parse(snapshot.tables.network_settings[0].value),interfaces());}catch{throw new HttpError(400,'The saved network settings do not match this device. Restore without network settings and configure the network separately.');}
             }

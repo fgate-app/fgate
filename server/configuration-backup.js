@@ -1,9 +1,10 @@
+import {replaceConfigurationFile,beginConfigurationFiles,commitConfigurationFiles,finishConfigurationFiles,recoverConfigurationFiles,CONFIGURATION_FILES} from './configuration-files.js';
 import {telegramRepository,readTelegram,writeTelegram,normalizeTelegram} from './telegram-settings.js';
 import {expandConnectionGroup} from '../shared/connection-groups.js';
 import {CATALOG_FILE,configurationCatalog,compactConfigurationCatalog,mergeConfigurationCatalog} from './configuration-catalog.js';
 import {randomBytes,randomUUID,scrypt as derive,createCipheriv,createDecipheriv} from 'node:crypto';
 import {promisify} from 'node:util';
-import {mkdirSync,readFileSync,writeFileSync,renameSync,readdirSync,unlinkSync,lstatSync,statfsSync} from 'node:fs';
+import {mkdirSync,readFileSync,writeFileSync,readdirSync,unlinkSync,lstatSync,statfsSync} from 'node:fs';
 import {join,dirname} from 'node:path';
 import {Store} from './store.js';
 import {Auth} from './auth.js';
@@ -14,7 +15,7 @@ import {HttpError} from './http.js';
 const scrypt=promisify(derive);
 const TABLES=['profiles','settings','profile_configs','dns_settings','zapret_settings','filter_rule_state','network_settings','route_groups','device_routes','local_routes','adguard_settings','static_leases','connection_groups','users'];
 const SECRET_TABLES=['access_points','gateway_deployments','gateway_subscriptions'];
-const FILES=['adguard/AdGuardHome.yaml','domain-lists/catalog.json'];
+const FILES=CONFIGURATION_FILES;
 export const BACKUP_LIMIT=64*1024*1024;
 const fail=(message,status=400)=>new HttpError(status,message);
 export const generateBackupSecret=()=>randomBytes(32).toString('base64url');
@@ -41,11 +42,13 @@ export async function decryptConfiguration(file,secret){
  catch{throw fail('The encryption secret is incorrect or the configuration file is damaged.');}finally{key.fill(0);plain?.fill(0);}
 }
 const existsTable=(db,table)=>!!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table);
+const readTables=(db,tables)=>Object.fromEntries(tables.map(table=>[table,existsTable(db,table)?db.prepare(`SELECT * FROM ${table}`).all().map(row=>({...row})):[]]));
 export class ConfigurationBackups{
  constructor(store,{stateDir=process.env.FREEDOMGATE_STATE_DIR||dirname(process.env.FREEDOMGATE_DB||'.data/freedomgate.sqlite')}={}){this.store=store;this.stateDir=stateDir;this.folder=join(stateDir,'configuration-backups');}
  repository(table){return new AccessPointRepository(this.store.db,{stateDir:this.stateDir,table,present:value=>value});}
+ networkSnapshot(){return readTables(this.store.db,['network_settings','static_leases']);}
  capture(){
-  const tables=Object.fromEntries(TABLES.map(table=>[table,existsTable(this.store.db,table)?this.store.db.prepare(`SELECT * FROM ${table}`).all().map(row=>({...row})):[]]));
+  const tables=readTables(this.store.db,TABLES);
   const repositories=Object.fromEntries(SECRET_TABLES.map(table=>[table,existsTable(this.store.db,table)?this.repository(table).all():[]]));
   const files={};for(const file of FILES){try{const path=join(this.stateDir,file);if(!lstatSync(path).isFile())throw fail('Invalid configuration state.',500);if(lstatSync(path).size>BACKUP_LIMIT)throw fail('Configuration file is too large.',413);files[file]=readFileSync(path).toString('base64');}catch(error){if(error.code!=='ENOENT')throw error;}}
   return this.portable({format:'freedomgate-snapshot',version:2,createdAt:new Date().toISOString(),tables,repositories,files,telegram:readTelegram(telegramRepository(this.store,this.stateDir))});
@@ -71,7 +74,11 @@ export class ConfigurationBackups{
     for(const row of rows)if(!row||typeof row!=='object'||Array.isArray(row)||Object.keys(row).some(c=>!columns.includes(c))||Object.values(row).some(v=>v!==null&&!['string','number'].includes(typeof v)))throw fail('Invalid configuration file.');
    }
    const jsonFields={settings:['value'],dns_settings:['value'],zapret_settings:['value'],filter_rule_state:['value'],network_settings:['value'],route_groups:['entries','dns_policy','domain_presets'],adguard_settings:['value'],connection_groups:['members']};
-   for(const [table,fields]of Object.entries(jsonFields))for(const row of snapshot.tables[table])for(const field of fields)if(row[field]!==undefined)JSON.parse(row[field]);
+   if(snapshot.tables.settings.length!==1)throw fail('Invalid configuration file.');
+   for(const [table,fields]of Object.entries(jsonFields))for(const row of snapshot.tables[table])for(const field of fields)if(row[field]!==undefined){
+    const parsed=JSON.parse(row[field]),array=['entries','domain_presets','members'].includes(field);
+    if(array?!Array.isArray(parsed):!parsed || typeof parsed!=='object' || Array.isArray(parsed))throw fail('Invalid configuration file.');
+   }
    for(const row of snapshot.tables.route_groups){
     const refs=JSON.parse(row.domain_presets || '[]');
     if(!Array.isArray(refs)||refs.length>64||readRoutePresets(row.domain_presets).length!==refs.length||new Set(refs.map(ref=>ref.id)).size!==refs.length)throw fail('Invalid configuration file.');
@@ -94,9 +101,12 @@ export class ConfigurationBackups{
  }
  writeTables(db,tables){for(const table of [...TABLES].reverse())db.exec(`DELETE FROM ${table}`);for(const table of TABLES)for(const row of tables[table]){const columns=Object.keys(row);db.prepare(`INSERT INTO ${table} (${columns.join(',')}) VALUES (${columns.map(()=>'?').join(',')})`).run(...columns.map(c=>row[c]));}}
  apply(snapshot){
+  recoverConfigurationFiles(this.store.db,this.stateDir);
   const telegramRepo=telegramRepository(this.store,this.stateDir);
   const previous={};for(const file of FILES){try{previous[file]=readFileSync(join(this.stateDir,file));}catch(error){if(error.code!=='ENOENT')throw error;previous[file]=null;}}
-  const writeFile=(file,bytes)=>{const path=join(this.stateDir,file);if(bytes===null){try{unlinkSync(path);}catch(error){if(error.code!=='ENOENT')throw error;}return;}mkdirSync(dirname(path),{recursive:true,mode:0o700});const pending=path+'.restore-'+randomUUID();writeFileSync(pending,bytes,{mode:0o600,flag:'wx'});renameSync(pending,path);};
+  const journal=beginConfigurationFiles(this.store.db,this.stateDir,previous);
+  const changed=[];
+  const writeFile=(file,bytes)=>{changed.push(file);replaceConfigurationFile(join(this.stateDir,file),bytes);};
   try{transaction(this.store.db,()=>{this.writeTables(this.store.db,snapshot.tables);writeTelegram(telegramRepo,{...(snapshot.telegram || {}),enabled:false});if(existsTable(this.store.db,'telegram_delivery'))this.store.db.exec('DELETE FROM telegram_delivery');for(const table of SECRET_TABLES){const repo=this.repository(table);this.store.db.exec(`DELETE FROM ${table}`);for(const row of snapshot.repositories[table])repo.save(row);}this.store.db.exec('DELETE FROM sessions');for(const table of ['access_point_traffic','events','system_journal_state'])if(existsTable(this.store.db,table))this.store.db.exec(`DELETE FROM ${table}`);for(const file of FILES){
      // The catalogue is module data: keep the target installation and add missing saved lists.
      if(file==='domain-lists/catalog.json'){
@@ -110,14 +120,27 @@ export class ConfigurationBackups{
       continue;
      }
      writeFile(file,snapshot.files[file]===undefined?null:base64(snapshot.files[file]));
-    }this.store.refreshDomainPresets();});}
-  catch(error){for(const [file,bytes]of Object.entries(previous))writeFile(file,bytes);throw error;}
+    }this.store.refreshDomainPresets();commitConfigurationFiles(this.store.db,journal);});}
+  catch(error){
+   let rollbackFailed=false;for(const file of [...new Set(changed)].reverse())try{replaceConfigurationFile(join(this.stateDir,file),previous[file]);}catch{rollbackFailed=true;}
+   if(!rollbackFailed)try{finishConfigurationFiles(this.stateDir);}catch{rollbackFailed=true;}
+   if(rollbackFailed)throw fail('Configuration restore failed and some files could not be rolled back. Use the safety backup to recover.',500);
+   throw error;
+  }
+  try{finishConfigurationFiles(this.stateDir);}catch{} // A committed marker makes cleanup safe to retry at startup.
  }
  factory(){const temp=new Store(':memory:');new Auth(temp.db);try{const snapshot={format:'freedomgate-snapshot',version:1,createdAt:new Date().toISOString(),tables:Object.fromEntries(TABLES.map(t=>[t,temp.db.prepare(`SELECT * FROM ${t}`).all()])),repositories:Object.fromEntries(SECRET_TABLES.map(t=>[t,[]])),files:{}};return this.validate(snapshot,{factory:true});}finally{temp.close();}}
- localSecret(){mkdirSync(this.folder,{recursive:true,mode:0o700});const path=join(this.folder,'backup.key');try{writeFileSync(path,generateBackupSecret(),{mode:0o600,flag:'wx'});}catch(error){if(error.code!=='EEXIST')throw error;}if(!lstatSync(path).isFile()||lstatSync(path).size!==43)throw fail('Invalid backup file.');return readFileSync(path,'utf8');}
+ localSecret({create=false}={}){
+  const path=join(this.folder,'backup.key');
+  try{const info=lstatSync(path);if(!info.isFile() || info.size!==43)throw fail('Invalid backup file.');const secret=readFileSync(path,'utf8');if(!/^[A-Za-z0-9_-]{43}$/.test(secret))throw fail('Invalid backup file.');return secret;}
+  catch(error){if(error.code!=='ENOENT')throw error;}
+  if(!create || this.list().length)throw fail('The local backup key is missing. Recover the key or delete unreadable local copies before trying again.',503);
+  mkdirSync(this.folder,{recursive:true,mode:0o700});try{writeFileSync(path,generateBackupSecret(),{mode:0o600,flag:'wx'});}catch(error){if(error.code!=='EEXIST')throw error;}
+  return this.localSecret();
+ }
  path(id){if(!/^[a-f0-9-]{36}$/.test(id))throw fail('Backup not found.',404);return join(this.folder,id+'.fgbackup');}
  list(){try{return readdirSync(this.folder).filter(f=>/^[a-f0-9-]{36}\.fgbackup$/.test(f)).map(file=>{const stat=lstatSync(join(this.folder,file));if(!stat.isFile())throw fail('Invalid backup file.');return {id:file.slice(0,-9),createdAt:stat.mtime.toISOString(),size:stat.size};}).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));}catch(error){if(error.code==='ENOENT')return [];throw error;}}
- async create(){if(this.list().length>=20)throw fail('The backup limit has been reached. Delete an old backup first.',409);const id=randomUUID(),file=await encryptConfiguration(this.capture(),this.localSecret());const data=JSON.stringify(file),space=statfsSync(this.folder);if(space.bavail*space.bsize<Buffer.byteLength(data)+16*1024*1024)throw fail('Not enough space to save a configuration backup.',507);const pending=this.path(id)+'.pending';try{writeFileSync(pending,data,{mode:0o600,flag:'wx',flush:true});renameSync(pending,this.path(id));}finally{try{unlinkSync(pending);}catch(error){if(error.code!=='ENOENT')throw error;}}return this.list().find(row=>row.id===id);}
- async read(id){let file;try{const path=this.path(id);if(!lstatSync(path).isFile()||lstatSync(path).size>90*1024*1024)throw fail('Invalid backup file.');file=JSON.parse(readFileSync(path,'utf8'));}catch(error){if(error.code==='ENOENT')throw fail('Backup not found.',404);throw error;}return this.validate(await decryptConfiguration(file,this.localSecret()));}
+ async create(){if(this.list().length>=20)throw fail('The backup limit has been reached. Delete an old backup first.',409);const id=randomUUID(),file=await encryptConfiguration(this.capture(),this.localSecret({create:true}));const data=JSON.stringify(file),space=statfsSync(this.folder);if(space.bavail*space.bsize<Buffer.byteLength(data)+16*1024*1024)throw fail('Not enough space to save a configuration backup.',507);replaceConfigurationFile(this.path(id),data);return this.list().find(row=>row.id===id);}
+ async read(id){let file;try{const path=this.path(id);if(!lstatSync(path).isFile()||lstatSync(path).size>90*1024*1024)throw fail('Invalid backup file.');file=JSON.parse(readFileSync(path,'utf8'));}catch(error){if(error.code==='ENOENT')throw fail('Backup not found.',404);if(error instanceof SyntaxError)throw fail('Invalid backup file.');throw error;}return this.validate(await decryptConfiguration(file,this.localSecret()));}
  remove(id){try{unlinkSync(this.path(id));}catch(error){if(error.code==='ENOENT')throw fail('Backup not found.',404);throw error;}}
 }

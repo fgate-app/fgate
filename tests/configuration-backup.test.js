@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync,readFileSync,writeFileSync,mkdirSync,statSync} from 'node:fs';
+import {mkdtempSync,rmSync,readFileSync,writeFileSync,mkdirSync,statSync,unlinkSync,readdirSync,existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {updateDomainLists,domainListsStatus} from '../server/domain-lists.js';
@@ -23,7 +23,7 @@ test('portable encrypted configuration restores every configuration table and se
 test('wrong secrets, damaged files, foreign versions and invalid rows never replace the current configuration',()=>fixture(async({store,backups})=>{
  const before=backups.capture(),secret=generateBackupSecret(),file=await encryptConfiguration(before,secret);
  await assert.rejects(decryptConfiguration(file,generateBackupSecret()),/incorrect/);await assert.rejects(decryptConfiguration({...file,tag:Buffer.alloc(16).toString('base64')},secret),/damaged/);await assert.rejects(decryptConfiguration({...file,version:2},secret),/version/);await assert.rejects(decryptConfiguration({...file,salt:'?bad'},secret),/Invalid/);
- for(const mutate of [s=>s.tables.users=[],s=>s.tables.profiles[0].untrusted_column='bad',s=>s.files['../../outside']='eA==',s=>s.tables.profiles[0].gateway_id='missing']){const invalid=structuredClone(before);mutate(invalid);assert.throws(()=>backups.validate(invalid));}
+ for(const mutate of [s=>s.tables.users=[],s=>s.tables.settings=[],s=>s.tables.settings[0].value='null',s=>s.tables.settings[0].value='[]',s=>s.tables.profiles[0].untrusted_column='bad',s=>s.files['../../outside']='eA==',s=>s.tables.profiles[0].gateway_id='missing']){const invalid=structuredClone(before);mutate(invalid);assert.throws(()=>backups.validate(invalid));}
  assert.deepEqual(backups.capture().tables,before.tables);
 }));
 test('local backups are encrypted, private, removable, and factory reset removes users and custom configuration',()=>fixture(async({dir,store,auth,backups})=>{
@@ -37,6 +37,7 @@ test('configuration API protects all secrets with administrator role and CSRF; p
  assert.equal((await req('configuration/export','POST',{},'')).status,403);assert.equal((await req('configuration/backups','GET',undefined,'','')).status,401);
  await req('users','POST',{username:'viewer',password:'Viewer fixture password',role:'viewer'});const login=await fetch(base+'/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:'viewer',password:'Viewer fixture password'})});const viewer=login.headers.get('set-cookie').split(';')[0];assert.equal((await req('configuration/backups','GET',undefined,'',viewer)).status,403);
  const secret=(await(await req('configuration/secret','POST',{})).json()).secret;const exported=await(await req('configuration/export','POST',{secret})).json();assert.ok(exported.file);assert.equal((await req('configuration/preview','POST',{file:exported.file,secret:'incorrect secret here'})).status,400);let preview=await(await req('configuration/preview','POST',{file:exported.file,secret})).json();assert.equal(preview.users,2);
+ const invalidSnapshot=await decryptConfiguration(exported.file,secret);invalidSnapshot.tables.settings[0].value='null';const invalidFile=await encryptConfiguration(invalidSnapshot,secret);assert.equal((await req('configuration/restore','POST',{file:invalidFile,secret,confirm:true})).status,400);assert.equal(prepared,0);assert.equal(stopped,0);
  const saved=await(await req('configuration/backups','POST',{})).json();const later=store.importProfile({value:'socks5://later.example.com:1080#Later'});
  const savedExport=await req('configuration/backups/'+saved.id+'/export','POST',{secret});assert.equal(savedExport.status,200);const savedFile=(await savedExport.json()).file;const savedSnapshot=await decryptConfiguration(savedFile,secret);assert.ok(!savedSnapshot.tables.profiles.some(row=>row.id===later.id),'export uses the selected backup, not the current state');assert.ok(store.profiles().some(row=>row.id===later.id));assert.equal((await req('configuration/backups/'+saved.id+'/export','POST',{secret},'')).status,403);await req('configuration/backups/'+saved.id,'DELETE');
  assert.equal((await req('configuration/restore','POST',{file:exported.file,secret})).status,400);assert.equal(prepared,0);
@@ -108,4 +109,55 @@ test('portable backup preserves nested group references and rejects recursive re
  const profile=store.importProfile({value:'socks5://192.0.2.11:1080'}),child=store.saveConnectionGroup(null,{name:'Europa',members:[profile.id]}),parent=store.saveConnectionGroup(null,{name:'VPN',members:[child.id]});
  const snapshot=backups.capture(),valid=backups.validate(snapshot);assert.deepEqual(valid.tables.connection_groups.find(row=>row.id===parent.id).members,JSON.stringify([child.id]));backups.apply(valid);assert.deepEqual(store.connectionGroups().find(row=>row.id===parent.id).members,[child.id]);
  const cyclic=structuredClone(snapshot);cyclic.tables.connection_groups.find(row=>row.id===child.id).members=JSON.stringify([parent.id]);assert.throws(()=>backups.validate(cyclic),/Invalid configuration/);assert.deepEqual(store.connectionGroups().find(row=>row.id===child.id).members,[profile.id]);
+}));
+
+test('lost local backup keys are never regenerated while existing copies remain',()=>fixture(async({dir,backups})=>{
+ const copy=await backups.create(),key=join(dir,'configuration-backups/backup.key'),bytes=readFileSync(backups.path(copy.id));unlinkSync(key);
+ await assert.rejects(backups.read(copy.id),error=>error.status===503 && /key is missing/.test(error.message));assert.equal(existsSync(key),false);
+ await assert.rejects(backups.create(),error=>error.status===503);assert.equal(existsSync(key),false);assert.deepEqual(readFileSync(backups.path(copy.id)),bytes);assert.equal(backups.list().length,1);
+ backups.remove(copy.id);const fresh=await backups.create();assert.ok(existsSync(key));assert.ok(await backups.read(fresh.id));
+}));
+test('malformed local backup JSON is a safe invalid-file error without altering copies',()=>fixture(async({backups})=>{
+ const copy=await backups.create();writeFileSync(backups.path(copy.id),'PRIVATE invalid JSON');await assert.rejects(backups.read(copy.id),error=>error.status===400 && error.message==='Invalid backup file.');assert.equal(backups.list().length,1);
+}));
+test('atomic configuration writes remove private pending files when rename fails',()=>fixture(async({dir})=>{
+ const {replaceConfigurationFile}=await import('../server/configuration-files.js');const path=join(dir,'config');writeFileSync(path,'original');
+ assert.throws(()=>replaceConfigurationFile(path,Buffer.from('new private configuration'),{rename:pending=>{assert.equal(statSync(pending).mode&0o777,0o600);throw Error('injected rename failure');}}),/injected rename/);
+ assert.equal(readFileSync(path,'utf8'),'original');assert.ok(!readdirSync(dir).some(name=>name.includes('.pending-')));
+}));
+test('restore failure rolls back SQL and changed files without rewriting untouched files',()=>fixture(async({dir,store,backups})=>{
+ mkdirSync(join(dir,'adguard'));const path=join(dir,'adguard/AdGuardHome.yaml');writeFileSync(path,'original private configuration');const before=backups.capture(),invalid=structuredClone(before),inode=statSync(path).ino;invalid.tables.users.push({...invalid.tables.users[0]});assert.throws(()=>backups.apply(invalid));assert.equal(statSync(path).ino,inode);
+ const desired=structuredClone(before);desired.tables.settings[0].value=JSON.stringify({...store.settings(),failurePolicy:'block'});desired.files['adguard/AdGuardHome.yaml']=Buffer.from('replacement private configuration').toString('base64');const refresh=store.refreshDomainPresets;store.refreshDomainPresets=()=>{throw Error('injected route refresh failure');};
+ try{assert.throws(()=>backups.apply(backups.validate(desired)),/injected route refresh/);}finally{store.refreshDomainPresets=refresh;}
+ assert.deepEqual(backups.capture().tables,before.tables);assert.equal(readFileSync(path,'utf8'),'original private configuration');assert.ok(!readdirSync(join(dir,'adguard')).some(name=>name.includes('.pending-')));
+}));
+
+test('restore journal recovers a terminated process before commit and preserves a completed commit',async()=>{
+ const {spawnSync}=await import('node:child_process'),{recoverConfigurationFiles}=await import('../server/configuration-files.js');
+ for(const stage of ['before','after']){
+  const dir=mkdtempSync(join(tmpdir(),'fg-restore-crash-')),path=join(dir,'db.sqlite'),previousState=process.env.FREEDOMGATE_STATE_DIR;process.env.FREEDOMGATE_STATE_DIR=dir;let store=new Store(path);await new Auth(store.db).create({username:'admin',password:'Crash fixture password'},true);mkdirSync(join(dir,'adguard'));writeFileSync(join(dir,'adguard/AdGuardHome.yaml'),'original');mkdirSync(join(dir,'domain-lists'));const catalog={version:5,repository:'MetaCubeX/meta-rules-dat',ref:'a'.repeat(40),updatedAt:new Date().toISOString(),presets:[{id:'youtube',label:'YouTube'}],lists:{youtube:['old.example']}};writeFileSync(join(dir,'domain-lists/catalog.json'),JSON.stringify(catalog));store.addRouteGroup({name:'Video',routeId:'block',entries:[],presetIds:['youtube']});writeFileSync(join(dir,'domain-lists/catalog.json'),JSON.stringify({...catalog,presets:[{id:'other',label:'Other'}],lists:{other:['other.example']}}));store.close();
+  try{
+   const script=`import {Store} from './server/store.js';import {ConfigurationBackups} from './server/configuration-backup.js';const [path,dir,stage]=process.argv.slice(1),store=new Store(path),backups=new ConfigurationBackups(store,{stateDir:dir}),snapshot=backups.capture();snapshot.tables.settings[0].value=JSON.stringify({...store.settings(),failurePolicy:'block'});snapshot.files['adguard/AdGuardHome.yaml']=Buffer.from('replacement').toString('base64');const catalog=JSON.parse(Buffer.from(snapshot.files['domain-lists/catalog.json'],'base64'));catalog.lists.youtube=['new.example'];catalog.ref='b'.repeat(40);snapshot.files['domain-lists/catalog.json']=Buffer.from(JSON.stringify(catalog)).toString('base64');const validated=backups.validate(snapshot);if(stage==='before')store.refreshDomainPresets=()=>process.exit(17);else{const execute=store.db.exec.bind(store.db);store.db.exec=sql=>{const result=execute(sql);if(sql==='COMMIT')process.exit(18);return result;};}backups.apply(validated);process.exit(99);`;
+   const result=spawnSync(process.execPath,['--input-type=module','-e',script,path,dir,stage],{encoding:'utf8'});assert.equal(result.status,stage==='before'?17:18,result.stderr);assert.equal(readFileSync(join(dir,'adguard/AdGuardHome.yaml'),'utf8'),'replacement');assert.ok(existsSync(join(dir,'configuration-restore/journal.json')));
+   store=new Store(path);recoverConfigurationFiles(store.db,dir);assert.equal(store.settings().failurePolicy,stage==='before'?'direct':'block');assert.equal(readFileSync(join(dir,'adguard/AdGuardHome.yaml'),'utf8'),stage==='before'?'original':'replacement');assert.equal(existsSync(join(dir,'configuration-restore')),false);assert.deepEqual(store.routeGroups()[0].entries,[stage==='before'?'old.example':'new.example']);recoverConfigurationFiles(store.db,dir);
+  }finally{try{store.close();}catch{}if(previousState===undefined)delete process.env.FREEDOMGATE_STATE_DIR;else process.env.FREEDOMGATE_STATE_DIR=previousState;rmSync(dir,{recursive:true,force:true});}
+ }
+});
+test('corrupted restore journal data fails closed before replacing any file',()=>fixture(async({dir,store})=>{
+ const {beginConfigurationFiles,recoverConfigurationFiles}=await import('../server/configuration-files.js');mkdirSync(join(dir,'adguard'));const path=join(dir,'adguard/AdGuardHome.yaml');writeFileSync(path,'current');beginConfigurationFiles(store.db,dir,{'adguard/AdGuardHome.yaml':Buffer.from('previous'),'domain-lists/catalog.json':null});writeFileSync(join(dir,'configuration-restore/0'),'corrupted');assert.throws(()=>recoverConfigurationFiles(store.db,dir),/could not be recovered/);assert.equal(readFileSync(path,'utf8'),'current');assert.ok(existsSync(join(dir,'configuration-restore/journal.json')));
+}));
+
+test('restore without network preserves current interfaces and leases while capturing a single safety backup',()=>fixture(async({dir,store,backups})=>{
+ const previous=process.env.FREEDOMGATE_STATE_DIR;process.env.FREEDOMGATE_STATE_DIR=dir;
+ store.db.prepare('INSERT INTO network_settings VALUES(1,?)').run(JSON.stringify({uplink:{interface:'source0'}}));store.db.prepare('INSERT INTO static_leases VALUES(?,?,?,?)').run('02:00:00:00:00:01','192.0.2.10','source',new Date().toISOString());const secret=generateBackupSecret(),file=await encryptConfiguration(backups.capture(),secret);
+ const network={uplink:{interface:'target0'},client:{interface:'target1'}};store.db.prepare('UPDATE network_settings SET value=?').run(JSON.stringify(network));store.db.exec('DELETE FROM static_leases');store.db.prepare('INSERT INTO static_leases VALUES(?,?,?,?)').run('02:00:00:00:00:02','198.51.100.20','target',new Date().toISOString());const leases=backups.networkSnapshot().static_leases;
+ const server=createServer(store,{maintenanceRuntime:{prepare:async()=>{},stop:async()=>{},restart:async()=>{}}});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const capture=ConfigurationBackups.prototype.capture;let captures=0;
+ try{
+  const base='http://127.0.0.1:'+server.address().port,login=await fetch(base+'/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:'admin',password:'Backup fixture password'})}),cookie=login.headers.get('set-cookie').split(';')[0],auth=await login.json();ConfigurationBackups.prototype.capture=function(){captures++;return capture.call(this);};
+  const response=await fetch(base+'/api/configuration/restore',{method:'POST',headers:{cookie,'x-csrf-token':auth.csrf,'content-type':'application/json'},body:JSON.stringify({file,secret,confirm:true,restoreNetwork:false})});assert.equal(response.status,200,await response.text());assert.equal(captures,1);assert.deepEqual(JSON.parse(store.db.prepare('SELECT value FROM network_settings').get().value),network);assert.deepEqual(backups.networkSnapshot().static_leases,leases);assert.equal(backups.list().length,1);
+ }finally{ConfigurationBackups.prototype.capture=capture;await new Promise(resolve=>server.close(resolve));await server.cleanup;if(previous===undefined)delete process.env.FREEDOMGATE_STATE_DIR;else process.env.FREEDOMGATE_STATE_DIR=previous;}
+}));
+
+test('backup capture never replaces a missing master key while reading stored secrets',()=>fixture(async({dir,store,backups})=>{
+ const repo=new AccessPointRepository(store.db,{stateDir:dir,present:value=>value});repo.save({id:'source',secrets:{password:'PRIVATE'}});const before=store.db.prepare('SELECT value FROM access_points').get().value;unlinkSync(join(dir,'access-points.key'));assert.throws(()=>backups.capture(),error=>error.status===503 && error.message==='The stored secrets encryption key is missing.');assert.equal(existsSync(join(dir,'access-points.key')),false);assert.equal(store.db.prepare('SELECT value FROM access_points').get().value,before);
 }));
