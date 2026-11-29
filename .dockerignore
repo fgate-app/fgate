@@ -59,6 +59,7 @@ scripts/*
 
 !scripts/release-bundles.py
 !scripts/release-retention.py
+!scripts/release_artifacts.py
 # Installation builds or downloads binaries from their upstream sources.
 server/outline/bin
 server/lantern/bin

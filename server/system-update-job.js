@@ -1,3 +1,4 @@
+import {recordInstalledRelease} from './system-release.js';
 import {installHealth,managedHttpAddress} from '../scripts/install-health.mjs';
 import {verifiedResource} from './verified-resource.js';
 // Runs in a separate systemd unit so restarting the application/helper cannot
@@ -22,7 +23,7 @@ try{
  const result=await execute('python3',[transaction,'snapshot'],{timeout:30000});backup=result.stdout.trim();
  await set({state:'installing',backup,error:null});
  if(prepare)await prepareSystemModules({source,release,execute,gateways:job.gateways||[],downloadCache:join(state,'downloads'),progress:async patch=>{await set(patch);}});
- await writeFile(join(source,'system-release.json'),JSON.stringify({commit:job.commit,installedAt:new Date().toISOString()}),{mode:0o644});
+ // extract-system records the pinned revision and source manifest before preparation.
  // The native installer creates its own state backup and rollback transaction.
  network=await startInstallerNetwork({gateways:job.gateways||[],onProgress:download=>{const id=activeModule;progressWrites=progressWrites.then(()=>set(id==='system'?{download}:{module:{id,download}})).catch(()=>{});}});
  const pending=execute('sh',[join(source,'install.sh')],{cwd:source,timeout:45*60*1000,maxBuffer:8*1024*1024,env:{...process.env,...network.environment,DEBIAN_FRONTEND:'noninteractive',FREEDOMGATE_DEFER_RETENTION:'1',FREEDOMGATE_REUSE_RELEASE:release,FREEDOMGATE_RESOURCE_JOB:join(work,'job.json'),FREEDOMGATE_RESOURCE_NODE:process.execPath,FREEDOMGATE_RESOURCE_SCRIPT:new URL('../scripts/fetch-update-resource.mjs',import.meta.url).pathname}});
@@ -31,7 +32,7 @@ try{
  await writeFile(join(backup,'web-update.log'),installation.stdout+'\n'+installation.stderr,{mode:0o600});
  await set({state:'restarting',stage:'health',progress:98,stageStartedAt:Date.now()});
  if(!await installHealth({address:healthAddress,fetchImpl:healthFetch}))throw Error('Readiness failed');
- await writeFile(join(release,'system-release.json'),JSON.stringify({commit:job.commit,installedAt:new Date().toISOString()}),{mode:0o644});
+ recordInstalledRelease(release,job.commit);
  await set({state:'updated',stage:'complete',progress:100,installedVersion:job.commit,updatedAt:Date.now(),error:null,work:null});
  // Cleanup follows both installer and outer readiness, after the update is committed.
  try{await execute('python3',[join(release,'scripts/release-retention.py'),'--complete-backup',backup,'--apply','--prune-snapshots'],{timeout:120000});}catch{console.error('FreedomGate: release cleanup deferred after successful update.');}

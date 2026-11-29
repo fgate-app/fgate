@@ -4,6 +4,7 @@ import StatCard from './StatCard.vue';
 import DashboardChartCard from './DashboardChartCard.vue';
 import AdGuardStatisticsCards from './AdGuardStatisticsCards.vue';
 import DashboardChart from './DashboardChart.vue';
+import TrafficChart from './TrafficChart.vue';
 import TopProxyCard from './TopProxyCard.vue';
 import NetworkArchitectureCard from './NetworkArchitectureCard.vue';
 const emit=defineEmits(['node-action','create']);
@@ -15,7 +16,7 @@ const count=value=>Number.isFinite(value)?new Intl.NumberFormat(locale.value).fo
   <NetworkArchitectureCard :graph="architectureGraph" :create-actions="createActions" @create="emit('create',$event)" :node-actions="nodeActions" :actions-busy="actionsBusy" @node-action="emit('node-action',$event)"/>
   <div class="overview-charts">
    <DashboardChartCard :title="t('Трафик')" icon="traffic" class="overview-traffic">
-    <DashboardChart :samples="samples" :label="t('Трафик')" :series="[{key:'download',label:t('Входящий'),color:'primary'},{key:'upload',label:t('Исходящий'),color:'secondary'}]"/>
+    <TrafficChart :samples="samples"/>
    </DashboardChartCard>
    <TopProxyCard :traffic="metrics?.traffic"/>
    <DashboardChartCard :title="t('Загрузка CPU')" icon="cpu">

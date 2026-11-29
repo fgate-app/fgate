@@ -375,3 +375,7 @@ label:has(.control-m),.app-check.control-m,.app-switch.control-m,.app-radio.cont
  .data-table>tbody>tr>td.toggle-cell:first-child+td,
  .data-table>tbody>tr>td.key-toggle-col:first-child+td{min-width:150px}
 }
+
+.shell>aside>.aside-bottom{display:grid;gap:var(--space-3)}
+
+.sidebar-collapsed>aside .traffic-rates{display:none}

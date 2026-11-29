@@ -2,11 +2,11 @@ import {mkdirSync,writeFileSync,renameSync,unlinkSync,openSync,closeSync,fsyncSy
 import {dirname,join} from 'node:path';
 import {randomUUID,createHash} from 'node:crypto';
 
-// Private state must never be exposed through a partial destination file.
-export function replaceConfigurationFile(path,bytes,{rename=renameSync}={}){
+// Atomic publication defaults to private permissions for configuration state.
+export function replaceConfigurationFile(path,bytes,{rename=renameSync,mode=0o600}={}){
  if(bytes===null){try{unlinkSync(path);syncDirectory(dirname(path));}catch(error){if(error.code!=='ENOENT')throw error;}return;}
  mkdirSync(dirname(path),{recursive:true,mode:0o700});const pending=path+'.pending-'+randomUUID();
- try{writeFileSync(pending,bytes,{mode:0o600,flag:'wx',flush:true});rename(pending,path);syncDirectory(dirname(path));}
+ try{writeFileSync(pending,bytes,{mode,flag:'wx',flush:true});rename(pending,path);syncDirectory(dirname(path));}
  finally{try{unlinkSync(pending);}catch(error){if(error.code!=='ENOENT')throw error;}}
 }
 

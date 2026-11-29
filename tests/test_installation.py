@@ -94,9 +94,13 @@ class Installation(unittest.TestCase):
         (runtime/'package.json').write_text(json.dumps({'version':'2.9.1'}));(runtime/'dist/index.js').write_text('public');(runtime/'LICENSE').write_text('public')
         (source/'package-lock.json').write_text(json.dumps({'packages':{'node_modules/yaml':{'version':'2.9.1'}}}))
         private=source/'node_modules/not-runtime';private.mkdir();(private/'private').write_text('PRIVATE-FIXTURE')
+        for folder in [source/'server',source/'web/src',source/'web/public']:
+            (folder/'._local').write_text('PRIVATE-FIXTURE');(folder/'.DS_Store').write_text('PRIVATE-FIXTURE');(folder/'server.key').write_text('PRIVATE-FIXTURE')
         # A fresh Git checkout has no ignored Markdown documentation.
         shutil.rmtree(source/'docs')
         package.assemble(source,target)
+        self.assertTrue((target/'system-release.json').is_file());self.assertTrue((target/'release-manifest.json').is_file());self.assertIsNone(json.loads((target/'system-release.json').read_text())['commit']);self.assertTrue(json.loads((target/'system-release.json').read_text())['localChanges'])
+        self.assertFalse(any(path.name.startswith('._') or path.name=='.DS_Store' or path.suffix=='.key' for path in target.rglob('*')))
         self.assertEqual((target/'LICENSE').read_text(),'public');self.assertTrue((target/'node_modules/yaml/dist/index.js').exists());self.assertTrue((target/'node_modules/yaml/LICENSE').exists())
         self.assertFalse((target/'node_modules/not-runtime').exists())
         for module in ['outline','access-points','lantern','tor']:
@@ -109,6 +113,9 @@ class Installation(unittest.TestCase):
         for module in ['outline','access-points','lantern','tor']:self.assertFalse((installer/'server'/module/'bin').exists())
         self.assertTrue((installer/'server/outline').is_dir());self.assertTrue((installer/'server/lantern/source/modified.tar.gz').is_file())
         self.assertTrue((installer/'docs/licenses/GPL.txt').is_file());self.assertFalse((installer/'docs/test-reports').exists());self.assertFalse((installer/'packaging/release-bundles').exists())
+        outside=self.root/'private-key';outside.write_text('PRIVATE-FIXTURE');(source/'LICENSE').unlink();(source/'LICENSE').symlink_to(outside)
+        with self.assertRaisesRegex(ValueError,'escapes'):package.assemble(source,self.root/'escaped-release')
+        self.assertFalse((self.root/'escaped-release').exists());(source/'LICENSE').unlink();(source/'LICENSE').write_text('public')
         (runtime/'package.json').write_text(json.dumps({'version':'wrong'}))
         with self.assertRaisesRegex(ValueError,'package-lock'):package.assemble(source,self.root/'mismatch-release')
         (runtime/'dist/index.js').unlink()

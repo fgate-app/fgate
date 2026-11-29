@@ -1,4 +1,5 @@
 <script setup>
+import TrafficChart from './components/TrafficChart.vue';
 import {gatewayActions as sharedGatewayActions,routeActions as sharedRouteActions,clientActions as sharedClientActions,connectionGroupActions,moduleArchitectureActions,moduleConfigTypes,architectureCreateActions,architectureToggleActions} from './lib/entity-actions.js';
 import {architectureClientId} from './lib/network-architecture.js';
 import TorGatewayDialog from './components/TorGatewayDialog.vue';
@@ -919,6 +920,7 @@ onMounted(() => run(loadAuth));
       </AppButton>
       <AppNavigation :pages="pages" v-model="page" @update:model-value="notice='';error=''" />
       <div class="aside-bottom">
+        <TrafficChart compact :samples="metricSamples" data-testid="sidebar-traffic" />
         <UserMenu :user="auth.user" :role-label="t(roleNames[auth.user.role])" :disabled="busy" :can-system="can('settings:write')" @logout="logout" @system="systemDialog=true" />
       </div>
     </aside>
@@ -927,7 +929,7 @@ onMounted(() => run(loadAuth));
       <a class="mobile-brand" href="/overview" aria-label="FreedomGate" @click.prevent="page='Обзор'"><BrandLogo /><span>FreedomGate</span></a>
       <UserMenu compact :user="auth.user" :role-label="t(roleNames[auth.user.role])" :disabled="busy" :can-system="can('settings:write')" @logout="logout" @system="systemDialog=true" />
     </header>
-    <MobileNavigation :open="mobileNavigationOpen" :pages="pages" :page="page" :user="auth.user" :role-label="t(roleNames[auth.user.role])" :can-system="can('settings:write')" :disabled="busy" @close="mobileNavigationOpen=false" @navigate="navigateMobile" @logout="logout" @system="systemDialog=true" />
+    <MobileNavigation :samples="metricSamples" :open="mobileNavigationOpen" :pages="pages" :page="page" :user="auth.user" :role-label="t(roleNames[auth.user.role])" :can-system="can('settings:write')" :disabled="busy" @close="mobileNavigationOpen=false" @navigate="navigateMobile" @logout="logout" @system="systemDialog=true" />
     <main>
       <header>
         <div>

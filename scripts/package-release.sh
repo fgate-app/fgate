@@ -10,5 +10,6 @@ npm run build
 package_root=$(mktemp -d)
 trap 'rm -rf "$package_root"' EXIT
 python3 "$(dirname "$0")/package-tree.py" --source "$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)" --target "$package_root/release" --installer
+python3 scripts/package-tree.py --source "$package_root/release" --verify
 COPYFILE_DISABLE=1 tar --no-xattrs -czf "$release_output" -C "$package_root/release" .
 printf 'Release: %s\n' "$release_output"

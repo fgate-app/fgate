@@ -31,6 +31,7 @@
   "prepare-modules.py",
   "release-bundles.py",
   "release-retention.py",
+  "release_artifacts.py",
   "reuse-release-modules.py",
   "seed-container-modules.py",
   "system-update-worker.mjs"

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,writeFile,readFile,stat,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {SystemUpdates,sourceCommit} from '../server/system-updates.js';
@@ -9,7 +9,7 @@ async function fixture(run){const state=await mkdtemp(join(tmpdir(),'fg-system-'
 test('system update pins the official commit and compares the installed manifest',()=>fixture(async m=>{
  const calls=[];m.fetchImpl=async(url,options)=>{calls.push(url);options.validate(Buffer.from(JSON.stringify({sha:commit})));return new Response(JSON.stringify({sha:commit}));};
  m.start('check');assert.throws(()=>m.start('check'),/Wait/);await m.task;assert.equal(m.snapshot().state,'available');assert.equal(m.snapshot().candidate.commit,commit);assert.equal(calls[0],'https://api.github.com/repos/fgate-app/fgate/commits/main');
- await mkdir(m.release);await writeFile(join(m.release,'system-release.json'),JSON.stringify({commit}));await m.check();assert.equal(m.snapshot().state,'current');assert.equal(m.snapshot().current,commit.slice(0,7));
+ await mkdir(m.release);await writeFile(join(m.release,'system-release.json'),JSON.stringify({commit,localChanges:false}));await m.check();assert.equal(m.snapshot().state,'current');assert.equal(m.snapshot().current,commit.slice(0,7));
 }));
 test('system update rejects unsupported deployments, malformed revisions and stale selections',()=>fixture(async m=>{
  for(const value of ['main','../other','a'.repeat(39),null])assert.throws(()=>sourceCommit(value),/revision/);
@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory() as tmp:
 test('independent system job records success and restores on failed post-install readiness',async()=>{
  const {runSystemUpdate}=await import('../server/system-update-job.js');
  for(const [ready,admin,cleanupFails] of [[true,true,false],[false,true,false],[true,false,false],[true,true,true]])await fixture(async m=>{
-  const work=join(m.state,'system-work-fixture'),backup=join(m.state,'backup');await mkdir(join(work,'source'),{recursive:true});await mkdir(backup);await mkdir(m.release);
+  const work=join(m.state,'system-work-fixture'),backup=join(m.state,'backup');await mkdir(join(work,'source'),{recursive:true});await mkdir(backup);await mkdir(m.release);await writeFile(join(m.release,'system-release.json'),JSON.stringify({commit,localChanges:false}));
   await writeFile(join(work,'job.json'),JSON.stringify({commit}));await m.set({state:'installing'});const commands=[];
   await runSystemUpdate({work,prepare:false,release:m.release,execute:async(command,args,options)=>{commands.push([command,...args]);if(command==='sh')assert.equal(options.env.FREEDOMGATE_DEFER_RETENTION,'1');if(args.includes('--prune-snapshots') && cleanupFails)throw Error('Cleanup fixture');return {stdout:args.includes('snapshot')?backup:'installer output',stderr:''};},healthAddress:()=> 'http://127.0.0.1:8088',healthFetch:async url=>{assert.ok(url.startsWith('http://127.0.0.1:8088/'));return new Response(JSON.stringify(url.endsWith('/api/health')?{ready}:admin?{setupRequired:false}:{}));}});
   assert.equal(m.snapshot().state,ready&&admin?'updated':'error');assert.equal(commands.some(args=>args.includes('restore')),!(ready&&admin));assert.equal(commands.some(args=>args.includes('--prune-snapshots')),ready&&admin);if(ready&&admin)assert.equal(m.snapshot().current,commit.slice(0,7));
@@ -107,4 +107,22 @@ test('global update check skips unsupported system and still checks modules afte
  const {checkAllModuleUpdates}=await import('../server/module-updates.js');let checks=0;const modules={start(){checks++;this.task=Promise.resolve();}};
  m.supported=false;await checkAllModuleUpdates(m,modules);assert.equal(checks,1);
  m.supported=true;m.fetchImpl=async()=>{throw Error('Unavailable source');};await checkAllModuleUpdates(m,modules);assert.equal(checks,2);assert.equal(m.snapshot().state,'error');assert.equal(m.busy,false);
+}));
+
+test('offline release metadata displays known local revision and unknown local builds explicitly',()=>fixture(async m=>{
+ await mkdir(m.release);
+ for(const [metadata,expected] of [[{commit,localChanges:true},commit.slice(0,7)+'+local'],[{commit:null,localChanges:true},'local'],[{commit:'invented',localChanges:false},'local']]){
+  await writeFile(join(m.release,'system-release.json'),JSON.stringify(metadata));assert.equal(m.snapshot().current,expected);
+ }
+}));
+
+test('persisted update state cannot override installed version and local changes remain updateable',()=>fixture(async m=>{
+ await mkdir(m.release);await writeFile(join(m.release,'system-release.json'),JSON.stringify({commit,localChanges:true}));await m.set({current:'stale',state:'available'});
+ assert.equal(m.snapshot().current,commit.slice(0,7)+'+local');await m.check();assert.equal(m.snapshot().state,'available');
+}));
+test('installed revision is checked before atomic metadata stamping',()=>fixture(async m=>{
+ const {recordInstalledRelease}=await import('../server/system-release.js');await mkdir(m.release);const path=join(m.release,'system-release.json');
+ const original=JSON.stringify({commit,localChanges:true,source:'archive'});await writeFile(path,original);
+ assert.throws(()=>recordInstalledRelease(m.release,'b'.repeat(40)),/revision/);assert.equal(await readFile(path,'utf8'),original);
+ recordInstalledRelease(m.release,commit);const row=JSON.parse(await readFile(path,'utf8'));assert.equal(row.source,'archive');assert.equal(row.localChanges,true);assert.ok(row.installedAt);assert.equal((await stat(path)).mode&0o777,0o644);
 }));

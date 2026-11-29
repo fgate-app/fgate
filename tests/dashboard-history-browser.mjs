@@ -25,7 +25,7 @@ try{
  await page.getByTestId('mobile-navigation-toggle').click();await page.getByRole('dialog',{name:'Navigation',exact:true}).getByRole('button',{name:'Overview',exact:true}).click();
  assert.ok((await chart.getAttribute('d')).includes('C'),'return keeps chart history');
  await page.reload({waitUntil:'networkidle'});assert.ok((await chart.getAttribute('d')).includes('C'),'reload keeps chart history');
- const charts=page.locator('.dashboard-chart');
+ const charts=page.locator('.overview-dashboard .dashboard-chart');
  for(let index=0;index<3;index++){
   const svg=charts.nth(index).locator('svg');await svg.scrollIntoViewIfNeeded();const rect=await svg.boundingBox();
   await page.mouse.move(rect.x+rect.width-14,rect.y+60);

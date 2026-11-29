@@ -96,6 +96,7 @@ for unit in freedomgate.service freedomgate-network.service;do
 done
 PATH="/usr/sbin:/usr/bin:/sbin:/bin:$PATH";export PATH
 command -v python3 >/dev/null || { echo 'Read-only preflight requires python3. Install it and rerun --check.' >&2;exit 1; }
+if [ -f "$ROOT/release-manifest.json" ];then python3 "$ROOT/scripts/package-tree.py" --source "$ROOT" --verify --inputs-only;fi
 python3 "$ROOT/scripts/install-preflight.py"
 [ "$check" = 1 ] && exit 0
 [ "$(id -u)" = 0 ] || { echo 'Run with sudo.' >&2;exit 1; }
