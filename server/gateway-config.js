@@ -1,3 +1,4 @@
+import {amneziaWgFields,normalizeAmneziaWg} from '../shared/amnezia-wg.js';
 import {normalizeHysteria2} from '../shared/hysteria2.js';
 import {isIP} from 'node:net';
 const fail=message=>{throw new Error(message);};
@@ -15,7 +16,9 @@ export function normalizeNativeProxy(input) {
   if((p.ip && isIP(p.ip)!==4) || (p.ipv6 && isIP(p.ipv6)!==6))fail("Invalid WireGuard interface address.");
   if(!isIP(p.ip || '') && !isIP(p.ipv6 || ''))fail("Specify the WireGuard interface address.");
   if(p['allowed-ips'] && (!Array.isArray(p['allowed-ips']) || p['allowed-ips'].some(c=>{const [ip,n,...rest]=String(c).split('/');return rest.length || !isIP(ip) || n===undefined || !/^\d+$/.test(n) || Number(n)>(isIP(ip)===4?32:128);})))fail("Invalid AllowedIPs.");
-  allowed=['private-key','public-key','pre-shared-key','ip','ipv6','allowed-ips','mtu'];
+  if(p['persistent-keepalive']!==undefined && (!Number.isInteger(p['persistent-keepalive']) || p['persistent-keepalive']<0 || p['persistent-keepalive']>65535))fail('Invalid WireGuard keepalive interval.');
+  if(p['amnezia-wg-option']!==undefined)p['amnezia-wg-option']=normalizeAmneziaWg(p['amnezia-wg-option']);
+  allowed=['private-key','public-key','pre-shared-key','ip','ipv6','allowed-ips','mtu','persistent-keepalive','amnezia-wg-option'];
  }else{
   if(!['udp','tcp'].includes(p.proto))fail("Specify the OpenVPN protocol: UDP or TCP.");
   for(const f of ['ca','cert','key','tls-auth','tls-crypt','tls-crypt-v2'])if(p[f] && !String(p[f]).includes('-----BEGIN '))fail("OpenVPN requires embedded certificates and keys.");
@@ -25,18 +28,34 @@ export function normalizeNativeProxy(input) {
  }
  return Object.fromEntries([...common,...allowed].filter(k=>p[k]!==undefined && p[k]!=='').map(k=>[k,p[k]]));
 }
-export function parseWireGuard(value){
- const sections={}; let current;
+export function parseWireGuard(value,metadata={}){
+ const sections=Object.create(null); let current;
  for(const raw of value.split(/\r?\n/)){
   const line=raw.replace(/\s*[#;].*$/, '').trim();if(!line)continue;
   const section=/^\[(\w+)\]$/.exec(line);
-  if(section){if(sections[section[1]])fail("Only one WireGuard peer is supported.");current=sections[section[1]]={};continue;}
-  const entry=/^([\w]+)\s*=\s*(.*)$/.exec(line);if(!current || !entry)fail("Invalid WireGuard configuration.");current[entry[1]]=entry[2];
+  if(section){if(!['Interface','Peer'].includes(section[1]))fail('Invalid WireGuard section.');if(sections[section[1]])fail("Only one WireGuard peer is supported.");current=sections[section[1]]=Object.create(null);continue;}
+  const entry=/^([\w]+)\s*=\s*(.*)$/.exec(line);if(!current || !entry)fail("Invalid WireGuard configuration.");if(Object.hasOwn(current,entry[1]))fail('Duplicate WireGuard parameter.');current[entry[1]]=entry[2];
  }
  const i=sections.Interface || {},p=sections.Peer || {},endpoint=/^(?:\[([^\]]+)\]|([^:]+)):(\d+)$/.exec(p.Endpoint || '');
  if(!endpoint)fail("Specify a WireGuard endpoint with a port.");
+ const wgOptions={};
+ for(const [source,target] of Object.entries(amneziaWgFields)){
+  const inConfig=i[source],inJson=metadata[source];
+  if(inConfig!==undefined && inJson!==undefined && String(inConfig)!==String(inJson))fail('Conflicting AmneziaWG parameters.');
+  if(inConfig!==undefined || inJson!==undefined)wgOptions[target]=inConfig ?? inJson;
+ }
+ const version=metadata.protocol_version ?? metadata.protocolVersion ?? i.Version ?? (Object.hasOwn(wgOptions,'header-protection-key')?'3':undefined);
+ if(version!==undefined){
+  const match=/^(1(?:\.[05])?|2(?:\.0)?|3(?:\.[01])?)$/.exec(String(version));
+  if(!match)fail('Unsupported AmneziaWG version.');wgOptions.version=Number(match[1].split('.')[0]);
+ }
+ // Unknown connection directives must not turn an AWG profile into plain WG.
+ const known=new Set(['PrivateKey','Address','DNS','MTU','ListenPort',...Object.keys(amneziaWgFields),'Version']);
+ if(Object.keys(i).some(k=>!known.has(k)) || Object.keys(p).some(k=>!['PublicKey','PresharedKey','AllowedIPs','Endpoint','PersistentKeepalive'].includes(k)))fail('Unsupported WireGuard configuration parameter.');
+ if(i.MTU===undefined && metadata.mtu!==undefined)i.MTU=metadata.mtu;
+ if(p.PersistentKeepalive===undefined && metadata.persistent_keep_alive!==undefined)p.PersistentKeepalive=metadata.persistent_keep_alive;
  const addresses=(i.Address || '').split(',').map(a=>a.trim().split('/')[0]);
- return normalizeNativeProxy({type:'wireguard',server:endpoint[1] || endpoint[2],port:Number(endpoint[3]),'private-key':i.PrivateKey,'public-key':p.PublicKey,'pre-shared-key':p.PresharedKey,ip:addresses.find(a=>isIP(a)===4),ipv6:addresses.find(a=>isIP(a)===6),'allowed-ips':(p.AllowedIPs || '0.0.0.0/0,::/0').split(',').map(a=>a.trim()),...(i.MTU?{mtu:Number(i.MTU)}:{}),udp:true});
+ return normalizeNativeProxy({type:'wireguard',server:endpoint[1] || endpoint[2],port:Number(endpoint[3]),'private-key':i.PrivateKey,'public-key':p.PublicKey,'pre-shared-key':p.PresharedKey,ip:addresses.find(a=>isIP(a)===4),ipv6:addresses.find(a=>isIP(a)===6),'allowed-ips':(p.AllowedIPs || '0.0.0.0/0,::/0').split(',').map(a=>a.trim()),...(i.MTU?{mtu:Number(i.MTU)}:{}),...(p.PersistentKeepalive!==undefined?{'persistent-keepalive':Number(p.PersistentKeepalive)}:{}),...(Object.keys(wgOptions).length?{'amnezia-wg-option':wgOptions}:{}),udp:true});
 }
 export function parseOpenVPN(value,credentials={}){
  const p={type:'openvpn',proto:'udp',port:1194,udp:true};

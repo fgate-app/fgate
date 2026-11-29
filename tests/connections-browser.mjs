@@ -87,6 +87,17 @@ try {
   await edited.getByRole('switch').waitFor();assert.equal(await edited.getByRole('switch').isChecked(),false);
   await edited.locator('label.app-switch').click();
   await page.waitForFunction(()=>document.querySelector('[data-testid="exit-row"]:has(.name-cell) input[aria-label="Enabled: Renamed fixture"]')?.checked);
+  // AWG uses the same public import dialog as Xray; parameters are tested end-to-end in amnezia-import.test.js.
+  const wgKey=number=>Buffer.alloc(32,number).toString('base64');
+  const awgConfig=`[Interface]\nPrivateKey = ${wgKey(1)}\nAddress = 10.2.0.2/32\nJc = 4\nJmin = 40\nJmax = 70\nS1 = 15\nS2 = 20\nH1 = 12345\nH2 = 23456\nH3 = 34567\nH4 = 45678\n[Peer]\nPublicKey = ${wgKey(2)}\nAllowedIPs = 0.0.0.0/0\nEndpoint = 192.0.2.4:51820\nPersistentKeepalive = 25`;
+  const awgRaw=Buffer.from(JSON.stringify({defaultContainer:'amnezia-awg',containers:[{container:'amnezia-awg',awg:{last_config:JSON.stringify({config:awgConfig})}}]})),awgSize=Buffer.alloc(4);awgSize.writeUInt32BE(awgRaw.length);
+  await page.getByTestId('add-exit').click();await page.getByRole('menuitem',{name:/^(Add config|Добавить конфиг|添加配置)$/}).click();
+  await importDialog.getByLabel('Name',{exact:true}).fill('AWG fixture');
+  await importDialog.getByLabel('Link or configuration').fill('vpn://'+Buffer.concat([awgSize,deflateSync(awgRaw)]).toString('base64url'));
+  await importDialog.getByTestId('dialog-add-exit').click();await importDialog.waitFor({state:'hidden'});
+  await page.getByTestId('exit-row').filter({hasText:'AWG fixture'}).waitFor();
+  const awgImported=(await (await page.request.get(base+'/api/profiles')).json()).find(row=>row.name==='AWG fixture');
+  assert.equal(awgImported.engine,'mihomo');assert.equal(awgImported.protocol,'wireguard');
   await page.getByRole('tab',{name:'Groups',exact:true}).click();
   assert.match(page.url(),/\/connections\/groups$/);
   await page.getByTestId('add-connection-group').click();

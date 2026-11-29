@@ -1,3 +1,4 @@
+import {normalizeAmneziaWg} from './amnezia-wg.js';
 import {parseDocument} from 'yaml';
 import {mihomoSchema} from './mihomo-schema.js';
 export const mihomoTypes=Object.keys(mihomoSchema);
@@ -48,6 +49,7 @@ export function normalizeMihomoProxy(input){
  if(p.type==='masque' && p.network!=='h3-l4proxy' && !p.ip && !p.ipv6)throw Error('Specify the MASQUE interface address.');
  if(p.type==='hysteria2' && p['hop-interval'] && !/^\d+(?:-\d+)?$/.test(p['hop-interval']))throw Error('Invalid mihomo proxy option: hop-interval');
  if(p.type==='wireguard'){
+  if(p['amnezia-wg-option']!==undefined)p['amnezia-wg-option']=normalizeAmneziaWg(p['amnezia-wg-option']);
   const validKey=value=>typeof value==='string' && /^[A-Za-z0-9+/]{43}=$/.test(value);
   if(!validKey(p['private-key']) || (p.peers?.length?p.peers.some(peer=>!validKey(peer['public-key']) || peer['pre-shared-key'] && !validKey(peer['pre-shared-key'])):!validKey(p['public-key'])) || p['pre-shared-key'] && !validKey(p['pre-shared-key']))throw Error('Invalid WireGuard keys.');
   if(!p.ip && !p.ipv6)throw Error('Specify the WireGuard interface address.');

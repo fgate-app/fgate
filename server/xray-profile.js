@@ -21,6 +21,14 @@ export function decodeAmnezia(value){
  }catch{throw invalid();}
 }
 
+export function selectAmneziaContainer(root){
+ if(!root || typeof root!=='object' || !Array.isArray(root.containers) || !root.containers.length || root.containers.some(row=>!row || typeof row!=='object' || typeof row.container!=='string'))throw new Error('Invalid Amnezia configuration.');
+ const selected=root.defaultContainer;
+ const candidates=selected?root.containers.filter(row=>row.container===selected):root.containers;
+ if(candidates.length!==1)throw new Error('The Amnezia configuration must select exactly one protocol.');
+ return candidates[0];
+}
+
 export function normalizeXrayProfile(input){
  let root=input;
  if(typeof root==='string'){
@@ -28,13 +36,13 @@ export function normalizeXrayProfile(input){
   else if(root.startsWith('vless://'))root=vlessLink(root);
   else {try{root=JSON.parse(root);}catch{throw invalid();}}
  }
- if(root?.containers){
-  const container=root.containers.find(item=>item.container===root.defaultContainer) || (root.containers.length===1?root.containers[0]:null);
+ if(root && typeof root==='object' && Object.hasOwn(root,'containers')){
+  const container=selectAmneziaContainer(root);
   if(container?.container!=='amnezia-xray' || !container.xray?.last_config)throw new Error("The Amnezia link does not contain the selected Xray profile.");
   root=container.xray.last_config;
   if(typeof root==='string'){try{root=JSON.parse(root);}catch{throw invalid();}}
  }
- const outbounds=root?.outbounds?.filter(item=>item?.protocol==='vless');
+ const outbounds=Array.isArray(root?.outbounds)?root.outbounds.filter(item=>item?.protocol==='vless'):null;
  if(outbounds?.length!==1)throw invalid();
  const source=outbounds[0], peers=source.settings?.vnext;
  const peer=peers?.[0];

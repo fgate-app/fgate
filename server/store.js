@@ -1,3 +1,4 @@
+import {parseAmneziaProfile} from './amnezia-profile.js';
 import {recoverConfigurationFiles} from './configuration-files.js';
 import {expandConnectionGroup} from '../shared/connection-groups.js';
 import {readRoutePresets,bindRoutePresets,expandRoutePresets,presentRoutePresets} from './route-presets.js';
@@ -17,7 +18,7 @@ import {configRecords,configKind} from '../shared/gateway-config.js';
 import {normalizeSsProfile} from './ss-profile.js';
 import {normalizeRouteEntries} from './route-entries.js';
 import {profileLinkName,normalizeImportedName} from '../shared/profile-name.js';
-import { decodeAmnezia, normalizeXrayProfile } from './xray-profile.js';
+import { normalizeXrayProfile } from './xray-profile.js';
 import { normalizeZapretStrategy, ZAPRET_PRESETS } from '../shared/zapret.js';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
@@ -144,9 +145,12 @@ export class Store {
     if(nativeLinkPattern.test(value))return this.importMihomoProfile(input,parseMihomoLink(value));
     const explicitName = typeof input.name === 'string' ? input.name.trim() : '';
     let name = explicitName || profileLinkName(value);
-    if (!name && value.startsWith('vpn://')) {
-      const metadata=decodeAmnezia(value);
-      name=normalizeImportedName(metadata.description) || normalizeImportedName(metadata.name);
+    let amneziaRoot;
+    if(!value.startsWith('vpn://')){try{const root=JSON.parse(value);if(root && Object.hasOwn(root,'containers'))amneziaRoot=root;}catch{/* Other formats are handled below. */}}
+    if(value.startsWith('vpn://') || amneziaRoot){
+      const parsed=parseAmneziaProfile(amneziaRoot || value,input);
+      name ||= normalizeImportedName(parsed.metadata.description) || normalizeImportedName(parsed.metadata.name);
+      return parsed.engine==='xray'?this.importXrayProfile({...input,name:name || 'Amnezia'},parsed.config):this.importNativeProfile({...input,name:name || 'Amnezia'},parsed.config);
     }
     if(configKind(value)==='Hysteria 2')return this.importNativeProfile({...input,name:name || 'Hysteria 2'},parseHysteria2(value));
     if(configKind(value)==='WireGuard')return this.importNativeProfile(input,parseWireGuard(value));
@@ -155,7 +159,6 @@ export class Store {
     if (value.startsWith('ss://')) { normalizeSsProfile(value); engine = 'outline'; protocol = 'ss'; label = 'Outline'; }
     else if (/^socks5?:\/\//i.test(value)) { engine = 'socks5'; protocol = 'socks5'; label = 'SOCKS5'; }
     else if (value.startsWith('vless://')) { engine = 'xray'; protocol = 'vless'; label = 'VLESS'; }
-    else if (value.startsWith('vpn://')) { engine = 'xray'; protocol = 'vless'; label = 'Amnezia'; }
     else {
       let config;
       try { config = JSON.parse(value); } catch { throw new Error("Unknown format. Supported: proxy links, OpenVPN, WireGuard and Xray JSON."); }
