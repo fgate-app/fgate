@@ -30,6 +30,7 @@
   "platform-support.sh",
   "prepare-modules.py",
   "release-bundles.py",
+  "release-retention.py",
   "reuse-release-modules.py",
   "seed-container-modules.py",
   "system-update-worker.mjs"

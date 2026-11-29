@@ -132,6 +132,8 @@ update_stage reuse
 if [ -n "${FREEDOMGATE_REUSE_RELEASE:-}" ];then python3 scripts/reuse-release-modules.py --source "$FREEDOMGATE_REUSE_RELEASE" --target "$ROOT" --platform "linux-$arch";fi
 python3 scripts/release-bundles.py --platform "linux-$arch" --prepare
 update_stage backup
+previous_release=''
+if [ -e /opt/freedomgate/current ];then previous_release=$(readlink -f /opt/freedomgate/current);fi
 install_backup=$(python3 scripts/install-transaction.py snapshot)
 install_committed=0
 activation_started=0
@@ -198,5 +200,11 @@ if ! wait_for_admin;then
 fi
 install_committed=1
 trap - EXIT HUP INT TERM
+# Retention is post-commit housekeeping; failure must never roll back a healthy install.
+if python3 scripts/release-retention.py --mark-ready --previous "$previous_release" --backup "$install_backup";then
+ if [ "${FREEDOMGATE_DEFER_RETENTION:-0}" != 1 ];then
+  python3 scripts/release-retention.py --apply --prune-snapshots || echo 'Release cleanup deferred; inspect the retention report and retry.' >&2
+ fi
+else echo 'Release readiness record could not be saved; cleanup skipped.' >&2;fi
 printf 'Installer backup: %s\n' "$install_backup"
 printf 'Installed %s. Open http://<host-LAN-IP>/ and create the administrator.\n' "$release_dir"

@@ -74,7 +74,7 @@ export const Countdown={
  render:()=>({components:{AppToast,AppButton},setup(){
   clearToasts();let id,timer;
   onUnmounted(()=>{clearTimeout(timer);clearToasts();});
-  function queue(){clearTimeout(timer);if(!id)id=notify("Changes will apply in",'info',0);updateToast(id,{message:"Changes will apply in",type:'info',deadline:Date.now()+5000});timer=setTimeout(()=>updateToast(id,{message:"Changes applied.",type:'success',deadline:null}),5000);}
+  function queue(){clearTimeout(timer);if(!id)id=notify("Changes will apply in",'info',0);updateToast(id,{message:"Changes will apply in",type:'info',deadline:performance.now()+5000});timer=setTimeout(()=>updateToast(id,{message:"Changes applied.",type:'success',deadline:null}),5000);}
   return {queue};
  },template:'<AppButton @click="queue">Изменить настройку</AppButton><AppToast />'})
 };

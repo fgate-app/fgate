@@ -10,7 +10,7 @@ export function useInlineChanges(api,state,user){
   lastState=key;
   if(value.state==='applied' && !id){lastTerminal=key;return;}
   clearTimeout(dismissTimer);
-  const patch={message:message(value),type:value.state==='error'?'error':value.state==='applied'?'success':'info',deadline:value.state==='pending'?value.deadline:null};
+  const patch={message:message(value),type:value.state==='error'?'error':value.state==='applied'?'success':'info',deadline:value.state==='pending'?performance.now()+(Number.isFinite(value.remainingMs)?Math.max(0,value.remainingMs):Math.max(0,value.deadline-Date.now())):null};
   if(!id || !updateToast(id,patch)){id=notify(patch.message,patch.type,0);updateToast(id,patch);}
   if(terminal){lastTerminal=key;if(value.state==='applied'){const previous=id;dismissTimer=setTimeout(()=>{dismiss(previous);if(id===previous)id=null;},3000);}}
  }

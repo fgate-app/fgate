@@ -58,6 +58,7 @@ scripts/*
 !scripts/build-with-progress.mjs
 
 !scripts/release-bundles.py
+!scripts/release-retention.py
 # Installation builds or downloads binaries from their upstream sources.
 server/outline/bin
 server/lantern/bin

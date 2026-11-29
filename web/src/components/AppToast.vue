@@ -5,8 +5,8 @@ import { usePreferences } from '../preferences.js';
 import AppIcon from './AppIcon.vue';
 
 const { t } = usePreferences();
-const now=ref(Date.now());let countdownTimer;
-watch(()=>toasts.filter(toast=>toast.deadline).map(toast=>toast.id+':'+toast.deadline).join(','),active=>{clearInterval(countdownTimer);now.value=Date.now();if(active)countdownTimer=setInterval(()=>{now.value=Date.now();},250);},{immediate:true});
+const now=ref(performance.now());let countdownTimer;
+watch(()=>toasts.filter(toast=>toast.deadline).map(toast=>toast.id+':'+toast.deadline).join(','),active=>{clearInterval(countdownTimer);now.value=performance.now();if(active)countdownTimer=setInterval(()=>{now.value=performance.now();},250);},{immediate:true});
 onUnmounted(()=>clearInterval(countdownTimer));
 const stack = ref();
 const target = ref('body');

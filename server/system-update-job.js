@@ -25,7 +25,7 @@ try{
  await writeFile(join(source,'system-release.json'),JSON.stringify({commit:job.commit,installedAt:new Date().toISOString()}),{mode:0o644});
  // The native installer creates its own state backup and rollback transaction.
  network=await startInstallerNetwork({gateways:job.gateways||[],onProgress:download=>{const id=activeModule;progressWrites=progressWrites.then(()=>set(id==='system'?{download}:{module:{id,download}})).catch(()=>{});}});
- const pending=execute('sh',[join(source,'install.sh')],{cwd:source,timeout:45*60*1000,maxBuffer:8*1024*1024,env:{...process.env,...network.environment,DEBIAN_FRONTEND:'noninteractive',FREEDOMGATE_REUSE_RELEASE:release,FREEDOMGATE_RESOURCE_JOB:join(work,'job.json'),FREEDOMGATE_RESOURCE_NODE:process.execPath,FREEDOMGATE_RESOURCE_SCRIPT:new URL('../scripts/fetch-update-resource.mjs',import.meta.url).pathname}});
+ const pending=execute('sh',[join(source,'install.sh')],{cwd:source,timeout:45*60*1000,maxBuffer:8*1024*1024,env:{...process.env,...network.environment,DEBIAN_FRONTEND:'noninteractive',FREEDOMGATE_DEFER_RETENTION:'1',FREEDOMGATE_REUSE_RELEASE:release,FREEDOMGATE_RESOURCE_JOB:join(work,'job.json'),FREEDOMGATE_RESOURCE_NODE:process.execPath,FREEDOMGATE_RESOURCE_SCRIPT:new URL('../scripts/fetch-update-resource.mjs',import.meta.url).pathname}});
  let pendingLine='';pending.child?.stdout?.on('data',chunk=>{pendingLine+=chunk.toString();let end;while((end=pendingLine.indexOf('\n'))>=0){progress(pendingLine.slice(0,end).trim());pendingLine=pendingLine.slice(end+1);}if(pendingLine.length>8192)pendingLine='';});
  const installation=await pending;await progressWrites;
  await writeFile(join(backup,'web-update.log'),installation.stdout+'\n'+installation.stderr,{mode:0o600});
@@ -33,6 +33,8 @@ try{
  if(!await installHealth({address:healthAddress,fetchImpl:healthFetch}))throw Error('Readiness failed');
  await writeFile(join(release,'system-release.json'),JSON.stringify({commit:job.commit,installedAt:new Date().toISOString()}),{mode:0o644});
  await set({state:'updated',stage:'complete',progress:100,installedVersion:job.commit,updatedAt:Date.now(),error:null,work:null});
+ // Cleanup follows both installer and outer readiness, after the update is committed.
+ try{await execute('python3',[join(release,'scripts/release-retention.py'),'--complete-backup',backup,'--apply','--prune-snapshots'],{timeout:120000});}catch{console.error('FreedomGate: release cleanup deferred after successful update.');}
 }catch(error){
  await progressWrites.catch(()=>{});
  if(backup)await writeFile(join(backup,'web-update.log'),String(error.stdout||'')+'\n'+String(error.stderr||error.message||'Update failed'),{mode:0o600}).catch(()=>{});

@@ -9,6 +9,7 @@ const server=createServer(store,{supervisor,filter});await new Promise(r=>server
 try{
  browser=await chromium.launch({channel:'chrome',headless:true});const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(base,{waitUntil:'networkidle'});await page.getByLabel('Username').fill('admin');await page.getByLabel('Password',{exact:true}).fill('test password 12345');await page.getByRole('button',{name:'Create administrator'}).click();await page.getByTestId('overview-dashboard').waitFor();
+ await page.addInitScript(()=>{const original=Date.now;Date.now=()=>original()+3600000;});
  await page.goto(base+'/connections',{waitUntil:'networkidle'});const row=page.getByTestId('exit-row').filter({hasText:'Fixture proxy'}),toggle=row.getByRole('switch');
  await expect(row.locator('.toggle-cell')).toHaveCSS('padding-right','0px');await expect(row.locator('.latency-series').first()).toHaveCSS('gap','8px');
  assert.ok(await row.locator('.toggle-cell').evaluate(el=>el===el.parentElement.firstElementChild));await expect(page.getByTestId('exit-row').filter({hasText:'Direct'}).getByRole('switch')).toHaveCount(0);await expect(row.locator('.app-switch')).toHaveClass(/control-s/);
@@ -17,6 +18,7 @@ try{
  for(const theme of ['dark','light']){await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);await expect(row.locator('.switch-track>span')).toHaveCSS('background-color',theme==='light'?'rgb(255, 255, 255)':'rgb(22, 26, 32)');}
  await page.evaluate(()=>document.documentElement.dataset.theme='dark');await row.locator('.app-switch').click();await expect(toggle).toBeChecked();assert.equal(applies,before);
  await page.goto(base+'/routes',{waitUntil:'networkidle'});const groupRow=page.getByTestId('route-group-row').filter({hasText:'Fixture rule'});await expect(groupRow.locator('.app-switch')).toHaveClass(/control-s/);assert.equal(await groupRow.locator('td').first().getAttribute('class'),'toggle-cell');await groupRow.locator('.app-switch').click();await expect(groupRow.getByRole('switch')).not.toBeChecked();assert.equal(store.routeGroup(group.id).enabled,false);assert.equal(applies,before);assert.equal(await page.locator('dialog[open]').count(),0);
+ await expect(page.locator('.toast')).toContainText(/Changes will apply in [123] s/,{timeout:4500});
  await page.screenshot({path:'/tmp/fg-inline-switches-desktop.png',animations:'disabled'});
  await expect(page.locator('.toast')).toContainText('Changes applied.',{timeout:10000});assert.equal(applies,before+1);assert.ok(!dns.includes('||blocked.example^'));
  await page.getByRole('tab',{name:'Devices',exact:true}).click();const deviceRow=page.getByTestId('route-device-row');await expect(deviceRow.locator('.app-switch')).toHaveClass(/control-s/);assert.equal(await deviceRow.locator('td').first().getAttribute('class'),'toggle-cell');await deviceRow.locator('.app-switch').click();await expect(deviceRow.getByRole('switch')).not.toBeChecked();assert.equal(store.deviceRoutes().find(r=>r.id===device.id).enabled,false);
