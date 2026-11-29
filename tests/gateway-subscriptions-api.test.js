@@ -6,6 +6,13 @@ test('subscription API reuses batch selection, exposes membership not URL tokens
  assert.equal((await req('gateway-subscriptions/preview','POST',{},cookie,'')).status,403);
  const previewResponse=await req('gateway-subscriptions/preview','POST',{name:'Source',url:'https://example.com/SECRET_TOKEN'});assert.equal(previewResponse.status,200);const preview=await previewResponse.json();assert.equal(preview.records.length,2);const created=await(await req('gateway-subscriptions','POST',{token:preview.token,selected:[preview.records[0].key]})).json();assert.equal(created.count,1);
  let profiles=await(await req('profiles')).json(),member=profiles.find(p=>p.subscriptionId===created.id);assert.ok(member);assert.equal(member.enabled,false);assert.equal(member.subscriptionName,'Source');assert.ok(!JSON.stringify(profiles).includes('SECRET_TOKEN'));assert.ok(!JSON.stringify(await(await req('gateway-subscriptions')).json()).includes('SECRET_TOKEN'));assert.equal((await(await req('gateway-subscriptions/'+created.id)).json()).url,'https://example.com/SECRET_TOKEN');
+ const beforeName=store.profileSnapshot(member.id).profile.name;
+ assert.equal((await req('profiles/'+member.id,'PUT',{name:'User rename'})).status,409);
+ assert.equal(store.profileSnapshot(member.id).profile.name,beforeName);
+ assert.equal((await req('profiles/'+member.id,'PUT',{name:beforeName,enabled:false})).status,200,'unchanged labels from older clients are compatible');
+ const wrapper=store.importProfile({value:'socks5://wrapper.example.com:1080#Wrapper'});
+ assert.equal((await req('profiles/'+member.id,'PUT',{gatewayId:wrapper.id})).status,200);
+ assert.equal(store.profileSnapshot(member.id).profile.gateway_id,wrapper.id);
  data='socks5://user:changed@one.example.com:1080#One';assert.equal((await req('gateway-subscriptions/'+created.id+'/refresh','POST',{profileId:member.id})).status,200);assert.ok(store.profileSnapshot(member.id).config.config.includes('changed'));
  await req('users','POST',{username:'viewer',password:'Fixture password 12345',role:'viewer'});const login=await fetch(base+'/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:'viewer',password:'Fixture password 12345'})}),viewer=login.headers.get('set-cookie').split(';')[0];assert.equal((await req('gateway-subscriptions','GET',null,viewer)).status,403);
  assert.equal((await req('gateway-subscriptions/'+created.id,'DELETE')).status,200);assert.ok(store.profileSnapshot(member.id));profiles=await(await req('profiles')).json();assert.ok(!profiles.find(p=>p.id===member.id).subscriptionId);

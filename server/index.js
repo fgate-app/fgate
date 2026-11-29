@@ -602,7 +602,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
         const id=url.pathname.split('/').pop(),previous=store.profileSnapshot(id);
         if(gatewaySubscriptions.isBusy(id))return send(409,{error:'This subscription is already updating.'});
         if(!previous)return send(404,{error:"Connection not found."});
-        if(gatewaySubscriptions.membership().has(id) && ['value','editor','username','password','fields','settings'].some(key=>Object.hasOwn(body,key)))return send(409,{error:'Connection parameters are managed by the subscription.'});
+        if(gatewaySubscriptions.membership().has(id) && (['value','editor','username','password','fields','settings'].some(key=>Object.hasOwn(body,key)) || Object.hasOwn(body,'name') && body.name!==previous.profile.name))return send(409,{error:'Connection parameters are managed by the subscription.'});
         if(previous.profile.engine==='lantern' && body.enabled===true){try{verifyLantern(lanternBinary());}catch(error){return send(400,{error:error.message});}}
         if(Object.keys(body).length===1 && Object.hasOwn(body,'enabled')){
           try{if(body.enabled!==false)await assertNoResolvedAccessPointGateway(store.previewGatewayChange(body,id),()=>accessPoints.repository.all());const updated=await inlineChanges.change(()=>store.updateProfile(id,body));return send(200,{...updated,apply:inlineChanges.status()});}

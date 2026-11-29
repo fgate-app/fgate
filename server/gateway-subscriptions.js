@@ -11,6 +11,16 @@ import {transaction} from './database.js';
 const fail=(message,status=400)=>{throw Object.assign(new PublicError(message),{status});};
 function settings(input){if(!input || typeof input!=='object' || input.enabled!==undefined && typeof input.enabled!=='boolean')fail('Select a valid subscription update interval.');const name=String(input.name || '').trim(),intervalHours=Number(input.intervalHours ?? 6);if(!name || name.length>100)fail('Enter a subscription name up to 100 characters.');if(![1,6,12,24].includes(intervalHours))fail('Select a valid subscription update interval.');return {name,intervalHours,enabled:input.enabled!==false};}
 const publicRow=row=>({id:row.id,name:row.name,origin:new URL(row.secrets.url).origin,intervalHours:row.intervalHours || 6,enabled:row.enabled!==false,updatedAt:row.updatedAt || null,nextAt:row.nextAt || null,error:row.error || null,count:row.members.length,configCount:Array.isArray(row.secrets.records)?row.secrets.records.length:row.members.length,missing:row.members.filter(m=>m.missing).length});
+// Compare normalized connection data without the provider's display label.
+// Sorting object keys makes JSON/YAML key order irrelevant; arrays retain order.
+function connectionSignature(snapshot){
+ const stable=value=>Array.isArray(value)?value.map(stable):value && typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,stable(value[key])])):value;
+ const {engine,config}=snapshot.config;
+ let data;
+ if(['xray','mihomo'].includes(engine))data=JSON.parse(config);
+ else {const uri=new URL(config);uri.hash='';data=uri.toString();}
+ return createHash('sha256').update(JSON.stringify([engine,stable(data)])).digest('hex');
+}
 export class GatewaySubscriptions{
  constructor(store,{fetchImpl,validate=async()=>{},apply=async()=>{},serialize=action=>action(),stateDir=process.env.FREEDOMGATE_STATE_DIR || dirname(process.env.FREEDOMGATE_DB || '.data/freedomgate.sqlite')}={}){
   Object.assign(this,{store,fetchImpl,validate,apply,serialize});this.controller=new AbortController();this.previews=new Map();this.busy=new Set();this.tasks=new Set();this.closed=false;
@@ -24,17 +34,20 @@ export class GatewaySubscriptions{
  list(){return this.repository.list();}
  membership(){return new Map(this.repository.all().flatMap(row=>row.members.map(m=>[m.profileId,{subscriptionId:row.id,subscriptionName:row.name,subscriptionMissing:!!m.missing}])));}
  reconcileRecords(source,records){
-  // Addresses, ports and transport paths are mutable provider settings. Reuse
-  // the selected profile only when provider label + editor type is unique on
-  // both sides; exact keys always win and ambiguous labels remain missing.
+  // Prefer existing provider keys, then identical connection data after a
+  // rename, then a unique unchanged label/type for endpoint rotation.
   const identity=(label,type)=>JSON.stringify([label,type]);
-  const old=source.members.flatMap(member=>{const snapshot=this.store.profileSnapshot(member.profileId);if(!snapshot?.config)return [];try{return [{member,identity:identity(member.providerName || snapshot.profile.name,gatewayEditor(snapshot).type)}];}catch{return [];}});
-  const incoming=records.map(record=>({record,identity:identity(record.label,record.type)}));
-  const counts=list=>{const map=new Map();for(const item of list)map.set(item.identity,(map.get(item.identity) || 0)+1);return map;};
-  const oldCounts=counts(old),newCounts=counts(incoming),present=new Set(records.map(record=>record.key));
-  const candidates=new Map(old.filter(item=>!present.has(item.member.key) && oldCounts.get(item.identity)===1 && newCounts.get(item.identity)===1).map(item=>[item.identity,item.member.key]));
-  const memberKeys=new Set(source.members.map(member=>member.key));
-  return incoming.map(({record,identity})=>memberKeys.has(record.key) || !candidates.has(identity)?record:{...record,key:candidates.get(identity)});
+  const old=source.members.flatMap(member=>{const snapshot=this.store.profileSnapshot(member.profileId);if(!snapshot?.config)return [];try{return [{member,identity:identity(member.providerName || snapshot.profile.name,gatewayEditor(snapshot).type),signature:connectionSignature(snapshot)}];}catch{return [];}});
+  const incoming=records.map(record=>({record,identity:identity(record.label,record.type),signature:connectionSignature(record.snapshot)}));
+  const counts=(list,field)=>{const map=new Map();for(const item of list)map.set(item[field],(map.get(item[field]) || 0)+1);return map;};
+  const used=new Set(),matches=new Map(),byKey=new Map(old.map(item=>[item.member.key,item]));
+  for(const item of incoming)if(byKey.has(item.record.key)){matches.set(item,item.record.key);used.add(item.record.key);}
+  for(const field of ['signature','identity']){
+   const oldCounts=counts(old,field),newCounts=counts(incoming,field);
+   const candidates=new Map(old.filter(item=>!used.has(item.member.key) && oldCounts.get(item[field])===1 && newCounts.get(item[field])===1).map(item=>[item[field],item.member.key]));
+   for(const item of incoming){const key=candidates.get(item[field]);if(!matches.has(item) && key && !used.has(key)){matches.set(item,key);used.add(key);}}
+  }
+  return incoming.map(item=>matches.has(item)?{...item.record,key:matches.get(item)}:item.record);
  }
  cachedRecords(row){const records=Array.isArray(row.secrets.records)?row.secrets.records:row.members.flatMap(member=>{const snapshot=this.store.profileSnapshot(member.profileId);return snapshot?.config?[{key:member.key,label:member.providerName || snapshot.profile.name,type:gatewayEditor(snapshot).type,snapshot}]:[];});return this.reconcileRecords(row,records);}
 

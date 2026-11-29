@@ -67,3 +67,31 @@ test('rotation apply failure restores old configs and subscription membership',(
  const p=await preview(service),source=await service.save(null,{token:p.token,selected:p.selected}),before=service.repository.get(source.id),snapshots=before.members.map(m=>store.profileSnapshot(m.profileId));
  set(vless().replace('proxy.example.com','rotated.example.com')+'\n'+socks);service.apply=async()=>{throw Error('apply failed');};await assert.rejects(service.refresh(source.id));assert.deepEqual(before.members,service.repository.get(source.id).members);assert.deepEqual(snapshots,before.members.map(m=>store.profileSnapshot(m.profileId)));
 }));
+test('provider rename and reorder retain gateway IDs, nested groups, routes, wrapping and enabled state',()=>fixture(async({store,service,set})=>{
+ const p=await preview(service),source=await service.save(null,{token:p.token,selected:p.selected}),before=service.repository.get(source.id),id=before.members[0].profileId,other=before.members[1].profileId;
+ store.updateProfile(id,{enabled:true,gatewayId:other});const child=store.saveConnectionGroup(null,{name:'Europe',members:[id]}),parent=store.saveConnectionGroup(null,{name:'VPN',members:[child.id]});const route=store.addRouteGroup({name:'Sites',entries:['example.org'],routeId:parent.id}),device=store.addDeviceRoute({name:'Phone',identifier:'192.0.2.20',routeId:id});
+ set(socks.replace('#Other','#New%20other')+'\n'+vless().replace('#Xray','#New%20Xray'));
+ await service.refresh(source.id);
+ const current=store.profileSnapshot(id).profile;assert.equal(current.name,'New Xray');assert.equal(current.enabled,1);assert.equal(current.gateway_id,other);assert.equal(store.profileSnapshot(other).profile.name,'New other');
+ assert.deepEqual(store.connectionGroups().find(g=>g.id===child.id).members,[id]);assert.deepEqual(store.connectionGroups().find(g=>g.id===parent.id).members,[child.id]);assert.equal(store.routeGroup(route.id).routeId,parent.id);assert.equal(store.deviceRoutes().find(d=>d.id===device.id).routeId,id);
+ assert.deepEqual(service.repository.get(source.id).members.map(m=>m.profileId),before.members.map(m=>m.profileId));assert.ok(service.repository.get(source.id).members.every(m=>!m.missing));
+ // Repeated download and later credential rotation still use the renamed identity.
+ set(vless('00000000-0000-4000-8000-000000000002').replace('#Xray','#New%20Xray')+'\n'+socks.replace('#Other','#New%20other'));await service.refresh(source.id);assert.ok(store.profileSnapshot(id).config.config.includes('000000000002'));assert.equal(service.repository.get(source.id).members.length,2);
+}));
+test('rename matching compares complete credentials and transport, never guesses ambiguous connections',()=>fixture(async({store,service,set})=>{
+ set(socks);const p=await preview(service),source=await service.save(null,{token:p.token,selected:p.selected}),id=service.repository.get(source.id).members[0].profileId;
+ for(const body of [socks.replace('pass','changed').replace('#Other','#Renamed'),socks.replace('1080','1081').replace('#Other','#Renamed'),socks.replace('#Other','#First')+'\n'+socks.replace('#Other','#Second')]){
+  set(body);await service.refresh(source.id);assert.equal(service.membership().get(id).subscriptionMissing,true);assert.equal(store.profileSnapshot(id).profile.name,'Other');
+ }
+ set(socks.replace('#Other','#Renamed'));await service.refresh(source.id);assert.equal(service.membership().get(id).subscriptionMissing,false);assert.equal(store.profileSnapshot(id).profile.name,'Renamed');assert.equal(store.profileSnapshot(id).profile.enabled,0);
+}));
+test('identical aliases remain ambiguous after renaming; exact matches reserve their profile IDs',()=>fixture(async({store,service,set})=>{
+ set(socks+'\n'+socks.replace('#Other','#Alias'));const p=await preview(service),source=await service.save(null,{token:p.token,selected:p.selected}),before=service.repository.get(source.id),ids=before.members.map(m=>m.profileId);
+ set(socks+'\n'+socks.replace('#Other','#Renamed%20alias'));await service.refresh(source.id);
+ assert.equal(service.membership().get(ids[0]).subscriptionMissing,false);assert.equal(service.membership().get(ids[1]).subscriptionMissing,true);
+ assert.equal(store.profileSnapshot(ids[0]).profile.name,'Other');assert.equal(store.profileSnapshot(ids[1]).profile.name,'Alias');
+}));
+test('renamed native JSON is compared independent of object key order',()=>fixture(async({store,service,set})=>{
+ set(JSON.stringify({proxies:[{name:'Old',type:'socks5',server:'proxy.example.com',port:1080,username:'user',password:'secret'}]}));const p=await preview(service),source=await service.save(null,{token:p.token,selected:p.selected}),id=service.repository.get(source.id).members[0].profileId;
+ set(JSON.stringify({proxies:[{password:'secret',port:1080,name:'New',server:'proxy.example.com',username:'user',type:'socks5'}]}));await service.refresh(source.id);assert.equal(store.profileSnapshot(id).profile.name,'New');assert.equal(service.membership().get(id).subscriptionMissing,false);
+}));

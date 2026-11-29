@@ -79,7 +79,7 @@ async function readFile(file){
 function submit(){
  try{
   if(props.disabled || loading.value)return;
-  if(props.profile && mode.value==='manual'){if(!props.profile.builtin && !loaded.value)throw new Error("Could not load configuration.");emit('add',{name:name.value.trim(),enabled:enabled.value,...wrapSettings(),...((type.value==='ss' || props.profile.engine==='outline')?{dpiBypass:dpiBypass.value}:{}),...(!props.profile.builtin && !subscriptionManaged.value?{editor:{type:type.value,fields:{...draft.value}}}:{})});return;}
+  if(props.profile && mode.value==='manual'){if(!props.profile.builtin && !loaded.value)throw new Error("Could not load configuration.");emit('add',{...(!subscriptionManaged.value?{name:name.value.trim()}:{}),enabled:enabled.value,...wrapSettings(),...((type.value==='ss' || props.profile.engine==='outline')?{dpiBypass:dpiBypass.value}:{}),...(!props.profile.builtin && !subscriptionManaged.value?{editor:{type:type.value,fields:{...draft.value}}}:{})});return;}
   const config=mode.value==='manual'?manualConfig(type.value,draft.value):mode.value==='file'?fileValue.value.trim():value.value.trim();
   if(!config && !props.profile)throw new Error("Paste a configuration or link.");
   const rows=config?configRecords(config):[];
@@ -92,7 +92,7 @@ function addSelected(){try{if(props.disabled || !selected.value.length)return;co
 <template>
  <AppDialog :form-session="open" :form-state="loading?undefined:[enabled,name,value,dpiBypass,wrapEnabled,gatewayId,type,draft,fileValue]" :open="open && !picking" :title="t(profile?'Изменить подключение':'Новая точка выхода')" @close="emit('close')">
   <div class="form-section gateway-form">
-   <label>{{t('Название')}}<AppInput :model-value="name" :disabled="!!profile?.builtin" maxlength="100" :placeholder="t('Необязательно')" @update:model-value="editName" /></label>
+   <label>{{t('Название')}}<AppInput :model-value="name" :disabled="!!profile?.builtin || subscriptionManaged" maxlength="100" :placeholder="t('Необязательно')" @update:model-value="editName" /></label>
    <AppSwitch v-if="profile" v-model="enabled" :label="t('Включено')" />
    <AppSwitch v-if="profile?.engine==='outline' && loaded" v-model="dpiBypass" :label="t('Обход DPI')" :disabled="disabled" data-testid="ss-dpi-bypass" />
    <AppSwitch v-if="wrapping && loaded" v-model="wrapEnabled" :label="t('Завернуть в шлюз')" :disabled="disabled" data-testid="gateway-wrap" />
