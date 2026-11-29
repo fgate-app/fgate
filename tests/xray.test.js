@@ -59,6 +59,6 @@ test('failed runtime import removes newly added profile and keeps the previous r
   const response=await fetch(base+'/api/auth/setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'admin',password:'test password 12345'})});
   const session=await response.json(),cookie=response.headers.get('set-cookie').split(';')[0];
   const imported=await fetch(base+'/api/profiles/import',{method:'POST',headers:{'Content-Type':'application/json',Cookie:cookie,'X-CSRF-Token':session.csrf},body:JSON.stringify({value:link(root)})});
-  assert.equal(imported.status,400);assert.equal(store.profiles().length,4);assert.ok(!snapshot.some(row=>row.engine==='xray'));
+  assert.equal(imported.status,400);assert.equal(store.profiles().length,5);assert.ok(!snapshot.some(row=>row.engine==='xray'));
  }finally{await new Promise(resolve=>server.close(resolve));store.close();}
 });

@@ -97,7 +97,7 @@ export function eventResult(status) {
   return 'Результат неизвестен';
 }
 
-const moduleNames={system:'FreedomGate',mihomo:'mihomo',xray:'Xray',outline:'Shadowsocks Outline SDK',adguard:'AdGuard Home',zapret:'zapret2',frp:'frp',tor:'Tor / Snowflake',lantern:'Lantern','domain-lists':'Domain presets','diagnostic-blocklist':'Diagnostic domain list'};
+const moduleNames={system:'FreedomGate',mihomo:'mihomo',xray:'Xray',outline:'Shadowsocks Outline SDK',adguard:'AdGuard Home',zapret:'zapret2',frp:'frp',tor:'Tor / Snowflake',lantern:'Lantern',geph:'Geph','domain-lists':'Domain presets','diagnostic-blocklist':'Diagnostic domain list'};
 export function moduleAuditDetail(body){
  if(!['check','update'].includes(body?.op))return '';
  const id=Object.hasOwn(moduleNames,body.id)?body.id:null;

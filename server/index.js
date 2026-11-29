@@ -1,3 +1,4 @@
+import {gephBinary,verifyGeph} from './geph/runtime.js';
 import {recoverConfigurationFiles} from './configuration-files.js';
 import {TelegramNotifications} from './telegram.js';
 import {observeTelegramRuntime} from './telegram-events.js';
@@ -64,11 +65,12 @@ import { buildNetworkPlan, listInterfaces, NetworkError, validateNetworkSetup } 
 import { moduleCommand, applyLeases, applyNetwork, applyZapret, NetworkHelperError, networkStatus, stopNetwork, systemAction, zapretStatus } from './network-helper.js';
 import { searchDomainPresets,domainListSnapshot,restoreDomainListSnapshot,domainListsStatus, domainListDomains, updateDomainLists } from './domain-lists.js';
 export const modules = [
-  ['mihomo','TUN и маршрутизация'], ['xray','VLESS / REALITY'], ['outline','Shadowsocks с prefix'], ['zapret','Обход DPI'], ['adguard','Фильтрация DNS'], ['domain-lists','Пресеты доменов'], ['diagnostic-blocklist','Diagnostic domain list'], ['frp','Обратный туннель VPS'],['lantern','Lantern proxy network']
+  ['mihomo','TUN и маршрутизация'], ['xray','VLESS / REALITY'], ['outline','Shadowsocks с prefix'], ['zapret','Обход DPI'], ['adguard','Фильтрация DNS'], ['domain-lists','Пресеты доменов'], ['diagnostic-blocklist','Diagnostic domain list'], ['frp','Обратный туннель VPS'],['lantern','Lantern proxy network'],['geph','Geph proxy network']
 ].map(([id,description]) => ({id, description, status:'unknown'}));
 const modulesLock = JSON.parse(readFileSync(new URL('../packaging/modules.lock.json', import.meta.url), 'utf8'));
 const moduleVersions = Object.fromEntries(modulesLock.modules.map(module => [module.id, module.version]));
 moduleVersions.lantern='—';
+moduleVersions.geph=JSON.parse(readFileSync(new URL('../packaging/geph.lock.json',import.meta.url))).version;
 moduleVersions.tor=JSON.parse(readFileSync(new URL('../packaging/tor.lock.json',import.meta.url),'utf8')).version;
 moduleVersions.frp=JSON.parse(readFileSync(new URL('./access-points/assets.json',import.meta.url),'utf8')).version;
 moduleVersions.outline = modulesLock.bundledModules?.find(module=>module.id==='outline')?.version || '—';
@@ -417,11 +419,11 @@ export function createServer(store, { supervisor = null, filter = null, interfac
           }catch(error){return send(400,{error:error.message});}
           const controller=new AbortController(),abort=()=>controller.abort();
           const streaming=req.headers.accept==='application/x-ndjson';
-          const checks={https:true,endpoint:!localDiagnostic && !['tor','lantern'].includes(diagnosticProfile.engine) && body.endpoint===true,uplink:!localDiagnostic && body.uplink===true,dns:body.dns===true,sni:body.sni===true,transfer:body.transfer===true,tlsVersions:body.tlsVersions===true,http3:body.http3===true && !gatewayUsesTcpOnly(store.profiles(),id),mtu:!localDiagnostic && !['tor','lantern'].includes(diagnosticProfile.engine) && body.endpoint===true && body.mtu===true,pairedTransfer:!localDiagnostic && body.pairedTransfer===true,speedtest:body.speedtest===true,protocols:body.protocols===true};
+          const checks={https:true,endpoint:!localDiagnostic && !['tor','lantern','geph'].includes(diagnosticProfile.engine) && body.endpoint===true,uplink:!localDiagnostic && body.uplink===true,dns:body.dns===true,sni:body.sni===true,transfer:body.transfer===true,tlsVersions:body.tlsVersions===true,http3:body.http3===true && !gatewayUsesTcpOnly(store.profiles(),id),mtu:!localDiagnostic && !['tor','lantern','geph'].includes(diagnosticProfile.engine) && body.endpoint===true && body.mtu===true,pairedTransfer:!localDiagnostic && body.pairedTransfer===true,speedtest:body.speedtest===true,protocols:body.protocols===true};
           const parameters={domains,...(checks.tlsVersions || checks.http3?{protocolDns:{provider:providers[0],family:4}}:{}),...(checks.dns?{dns:{providers,family:dnsFamily}}:{}),...(checks.endpoint?{endpoint:{...endpointDns,providers:[...new Set([endpointDns.provider,...(body.dnsProviders?providers:[])])].slice(0,2),tcpCapture:body.tcpCapture===true}}:{})};
           const startedAt=new Date().toISOString();let environment;
           const identity=()=>{let value;try{value=supervisor.gatewayLocations?.get(diagnosticProfile);}catch{}return {state:value?.status==='ok'?'available':'unavailable',observation:'cached-gateway-location',...(value?.status==='ok'?Object.fromEntries(['ip','country','countryCode','city','provider','asn','source','checkedAt'].map(key=>[key,value[key] ?? null])):{})};};
-          const decorate=(report,finishedAt=null)=>diagnosticMetadata(report,{environment,startedAt,finishedAt,checks,parameters:(report.torConnection && report.torConnection.outcome!=='ok' || report.lanternConnection && report.lanternConnection.outcome!=='ok')?Object.fromEntries(Object.entries(parameters).filter(([key])=>key!=='domains')):parameters});
+          const decorate=(report,finishedAt=null)=>diagnosticMetadata(report,{environment,startedAt,finishedAt,checks,parameters:(report.torConnection && report.torConnection.outcome!=='ok' || report.lanternConnection && report.lanternConnection.outcome!=='ok' || report.gephConnection && report.gephConnection.outcome!=='ok')?Object.fromEntries(Object.entries(parameters).filter(([key])=>key!=='domains')):parameters});
           const event=value=>{if(streaming && !res.destroyed)res.write(JSON.stringify(value)+'\n');};
           res.once('close',abort);diagnosticRunning=true;let releaseGateway;
           try{
@@ -434,6 +436,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
             const result=await diagnoseDomains({domains,checks,...(diagnosticProfile.engine==='tor'?{budgetMs:420000}:{}),profile:diagnosticProfile,local:localDiagnostic,signal:controller.signal,
               onProgress:value=>event({...value,report:decorate({...value.report,egressIdentity:identity()})}),
               services:{
+                ...(gatewayInChain(store.profiles(),id,'geph')?{geph:async options=>{const gephId=gatewayInChain(store.profiles(),id,'geph')?.id;const result=await waitForLantern(supervisor.geph?.entries.get(gephId),options);if(result.outcome==='ok')await supervisor.checkGatewayConnection?.(id,{signal:options.signal});return result;}}:{}),
                 ...(gatewayUsesLantern(store.profiles(),id)?{lantern:async options=>{const lanternId=gatewayInChain(store.profiles(),id,'lantern')?.id;const result=await waitForLantern(supervisor.lantern?.entries.get(lanternId),options);if(result.outcome==='ok')await supervisor.checkGatewayConnection?.(id,{signal:options.signal});return result;}}:{}),
                 ...(gatewayInChain(store.profiles(),id,'tor')?{tor:async options=>{const torId=gatewayInChain(store.profiles(),id,'tor')?.id;const result=await waitForTor(supervisor.tor?.entries.get(torId),options);if(result.outcome==='ok')await supervisor.checkGatewayConnection?.(id,{signal:options.signal});return result;}}:{}),
                 prepare:async()=>{let engines=[];try{engines=supervisor.diagnosticEngines?.(id) || [];}catch{}environment=await diagnosticEnvironment({engines,python:true,zapret:checks.endpoint || diagnosticProfile.engine==='zapret'});return environment;},
@@ -504,7 +507,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
           progress('preparing');
           releaseGateway=await diagnosticGatewaySession(store,supervisor,id,{signal:controller.signal});
           await supervisor.checkGatewayConnection?.(id,{signal:controller.signal});
-          checks={https:true,endpoint:!localDiagnostic && !['tor','lantern'].includes(diagnosticProfile.engine) && body.endpoint===true,uplink:!localDiagnostic && body.uplink===true,dns:!!dnsRequest,sni:!!sniName,transfer:body.transfer===true};
+          checks={https:true,endpoint:!localDiagnostic && !['tor','lantern','geph'].includes(diagnosticProfile.engine) && body.endpoint===true,uplink:!localDiagnostic && body.uplink===true,dns:!!dnsRequest,sni:!!sniName,transfer:body.transfer===true};
           parameters={...(endpointDns?{endpoint: endpointDns}:{}),...(dnsRequest?{dns:dnsRequest}:{}),...(sniName?{sni:{name:sniName}}:{})};
           let engines=[];try{engines=supervisor.diagnosticEngines?.(id) || [];}catch{}
           environment=await diagnosticEnvironment({engines,python:true,zapret:checks.endpoint || diagnosticProfile.engine==='zapret' || (diagnosticProfile.engine==='outline' && diagnosticProfile.dpiBypass && !diagnosticProfile.gatewayId)});
@@ -596,12 +599,19 @@ export function createServer(store, { supervisor = null, filter = null, interfac
       if(key==='GET /api/profiles') {
         const subscriptionMembership=gatewaySubscriptions.membership();
         const managedIds=new Set(gatewayDeployments.list().map(row=>row.profileId).filter(Boolean));
-        return send(200,store.profiles().map(profile=>({...profile,...subscriptionMembership.get(profile.id),managed:managedIds.has(profile.id),...(profile.engine==='lantern'?{lantern:supervisor?.lantern?.status()?.[profile.id] || {state:'stopped'}}:{}),...(profile.engine==='tor'?{tor:supervisor?.tor?.status()?.[profile.id] || {state:'stopped'}}:{})})));
+        return send(200,store.profiles().map(profile=>({...profile,...subscriptionMembership.get(profile.id),managed:managedIds.has(profile.id),...(profile.engine==='geph'?{geph:supervisor?.geph?.status()?.[profile.id] || {state:'stopped'}}:{}),...(profile.engine==='lantern'?{lantern:supervisor?.lantern?.status()?.[profile.id] || {state:'stopped'}}:{}),...(profile.engine==='tor'?{tor:supervisor?.tor?.status()?.[profile.id] || {state:'stopped'}}:{})})));
       }
       if(req.method==='PUT' && /^\/api\/profiles\/[\w-]+$/.test(url.pathname)) {
         const id=url.pathname.split('/').pop(),previous=store.profileSnapshot(id);
         if(gatewaySubscriptions.isBusy(id))return send(409,{error:'This subscription is already updating.'});
         if(!previous)return send(404,{error:"Connection not found."});
+        if(previous.profile.engine==='geph'){
+          try{return send(200,await inlineChanges.enqueue(async()=>{
+            const snapshot=store.profileSnapshot(id);
+            try{if(body.enabled===true)verifyGeph(gephBinary());const updated=store.updateProfile(id,body);await applyRoutesIfReady(store,supervisor);return updated;}
+            catch(error){store.restoreProfile(snapshot);await applyRoutesIfReady(store,supervisor).catch(()=>{});throw error;}
+          }));}catch(error){return send(400,{error:error.message});}
+        }
         if(gatewaySubscriptions.membership().has(id) && (['value','editor','username','password','fields','settings'].some(key=>Object.hasOwn(body,key)) || Object.hasOwn(body,'name') && body.name!==previous.profile.name))return send(409,{error:'Connection parameters are managed by the subscription.'});
         if(previous.profile.engine==='lantern' && body.enabled===true){try{verifyLantern(lanternBinary());}catch(error){return send(400,{error:error.message});}}
         if(Object.keys(body).length===1 && Object.hasOwn(body,'enabled')){

@@ -14,7 +14,8 @@ function paths(out){
  return {...Object.fromEntries(xraySecurityFields.map(key=>[key,['streamSettings',['spiderX','mldsa65Verify'].includes(key)?'realitySettings':'tlsSettings',key]])),...xpaths,sni:['streamSettings',security,'serverName'],fingerprint:['streamSettings',security,'fingerprint'],publicKey:['streamSettings','realitySettings',stream.realitySettings?.password!==undefined?'password':'publicKey'],shortId:['streamSettings','realitySettings','shortId'],path:['streamSettings',transport,'path'],host:['streamSettings',transport,...(transport==='wsSettings'?['headers','Host']:['host'])],serviceName:['streamSettings','grpcSettings','serviceName']};
 }
 export function gatewayEditor(snapshot){
- const row=snapshot?.config;if(!row || snapshot.profile.builtin && !['tor','lantern'].includes(row.engine))throw new Error("The configuration is not available for editing.");
+ const row=snapshot?.config;if(!row || snapshot.profile.builtin && !['tor','lantern','geph'].includes(row.engine))throw new Error("The configuration is not available for editing.");
+ if(row.engine==='geph')return {type:'geph',fields:{},gatewayId:snapshot.profile.gateway_id || null,hasKey:!!snapshot.gephEnvelope};
  if(row.engine==='lantern')return {type:'lantern',fields:{},gatewayId:snapshot.profile.gateway_id || snapshot.profile.gatewayId || null};
  if(row.engine==='tor')return {type:'tor',settings:normalizeTorSettings(JSON.parse(row.config))};
  let type,fields={};

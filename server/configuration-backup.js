@@ -4,7 +4,7 @@ import {expandConnectionGroup} from '../shared/connection-groups.js';
 import {CATALOG_FILE,configurationCatalog,compactConfigurationCatalog,mergeConfigurationCatalog} from './configuration-catalog.js';
 import {randomBytes,randomUUID,scrypt as derive,createCipheriv,createDecipheriv} from 'node:crypto';
 import {promisify} from 'node:util';
-import {mkdirSync,readFileSync,writeFileSync,readdirSync,unlinkSync,lstatSync,statfsSync} from 'node:fs';
+import {mkdirSync,readFileSync,writeFileSync,readdirSync,unlinkSync,lstatSync,statfsSync,rmSync} from 'node:fs';
 import {join,dirname} from 'node:path';
 import {Store} from './store.js';
 import {Auth} from './auth.js';
@@ -14,7 +14,7 @@ import {readRoutePresets} from './route-presets.js';
 import {HttpError} from './http.js';
 const scrypt=promisify(derive);
 const TABLES=['profiles','settings','profile_configs','dns_settings','zapret_settings','filter_rule_state','network_settings','route_groups','device_routes','local_routes','adguard_settings','static_leases','connection_groups','users'];
-const SECRET_TABLES=['access_points','gateway_deployments','gateway_subscriptions'];
+const SECRET_TABLES=['access_points','gateway_deployments','gateway_subscriptions','geph_credentials'];
 const FILES=CONFIGURATION_FILES;
 export const BACKUP_LIMIT=64*1024*1024;
 const fail=(message,status=400)=>new HttpError(status,message);
@@ -67,6 +67,7 @@ export class ConfigurationBackups{
  validate(snapshot,{factory=false}={}){
   if(!snapshot||snapshot.format!=='freedomgate-snapshot'||![1,2].includes(snapshot.version)||!snapshot.tables||!snapshot.repositories||!snapshot.files)throw fail('Invalid configuration file.');
   if(Object.keys(snapshot.tables).some(t=>!TABLES.includes(t))||Object.keys(snapshot.repositories).some(t=>!SECRET_TABLES.includes(t))||Object.keys(snapshot.files).some(f=>!FILES.includes(f)))throw fail('Unsupported configuration file contents.');
+  snapshot.repositories.geph_credentials ??= [];
   if(snapshot.telegram!==undefined)normalizeTelegram({...snapshot.telegram,enabled:false});
   const temp=new Store(':memory:');new Auth(temp.db);
   try{
@@ -89,12 +90,16 @@ export class ConfigurationBackups{
    this.writeTables(temp.db,snapshot.tables);
    if(!factory&&!temp.db.prepare("SELECT 1 FROM users WHERE role='admin' AND disabled=0").get())throw fail('The configuration must contain an active administrator.');
    const ids=new Set(snapshot.tables.profiles.map(r=>r.id)),groups=new Set(snapshot.tables.connection_groups.map(r=>r.id));
+   const gephProfiles=snapshot.tables.profiles.filter(row=>row.engine==='geph');
+   if(gephProfiles.length>1 || gephProfiles.some(row=>row.builtin!==1 || row.protocol!=='geph' || row.name!=='Geph' || !/^[A-Za-z0-9_-]{1,80}$/.test(row.id)))throw fail('Invalid Geph gateway in configuration.');
+   for(const row of gephProfiles)row.enabled=0;
    for(const row of snapshot.tables.profiles)if(row.gateway_id&&!ids.has(row.gateway_id))throw fail('Invalid gateway references in configuration.');
    for(const row of snapshot.tables.profile_configs)if(!ids.has(row.profile_id))throw fail('Invalid gateway references in configuration.');
    const nestedGroups=snapshot.tables.connection_groups.map(row=>({...row,members:JSON.parse(row.members)}));
    for(const row of nestedGroups){if(!Array.isArray(row.members)||!row.members.length||row.members.length>100||row.members.some(id=>typeof id!=='string'||(!ids.has(id)&&!groups.has(id))))throw fail('Invalid gateway references in configuration.');expandConnectionGroup(nestedGroups,row.id,{rejectCycles:true});}
    for(const row of [...snapshot.tables.route_groups,...snapshot.tables.device_routes])if(row.route_id&&!['block','direct','reject'].includes(row.route_id)&&!ids.has(row.route_id)&&!groups.has(row.route_id))throw fail('Invalid gateway references in configuration.');
    for(const table of SECRET_TABLES){const rows=snapshot.repositories[table];if(!Array.isArray(rows)||rows.length>10000||new Set(rows.map(r=>r?.id)).size!==rows.length||rows.some(r=>!r||typeof r.id!=='string'||!r.id.length))throw fail('Invalid encrypted repository contents.');}
+   for(const row of snapshot.repositories.geph_credentials)if(!snapshot.tables.profiles.some(profile=>profile.id===row.id && profile.engine==='geph') || typeof row.secrets?.key!=='string' || !row.secrets.key.trim() || row.secrets.key.length>512 || /[\x00-\x1f\x7f]/.test(row.secrets.key))throw fail('Invalid Geph account key in configuration.');
    for(const value of Object.values(snapshot.files))base64(value);
   }catch(error){if(error instanceof HttpError)throw error;throw fail('Invalid configuration file.');}finally{temp.close();}
   return this.portable(snapshot);
@@ -128,6 +133,9 @@ export class ConfigurationBackups{
    throw error;
   }
   try{finishConfigurationFiles(this.stateDir);}catch{} // A committed marker makes cleanup safe to retry at startup.
+  // Restore happens after stopping managed processes. Session tokens are runtime
+  // data, never a substitute for the restored (or reset) encrypted account key.
+  try{rmSync(join(this.stateDir,'geph'),{recursive:true,force:true});}catch{console.error('FreedomGate: restored Geph runtime cache cleanup failed.');}
  }
  factory(){const temp=new Store(':memory:');new Auth(temp.db);try{const snapshot={format:'freedomgate-snapshot',version:1,createdAt:new Date().toISOString(),tables:Object.fromEntries(TABLES.map(t=>[t,temp.db.prepare(`SELECT * FROM ${t}`).all()])),repositories:Object.fromEntries(SECRET_TABLES.map(t=>[t,[]])),files:{}};return this.validate(snapshot,{factory:true});}finally{temp.close();}}
  localSecret({create=false}={}){

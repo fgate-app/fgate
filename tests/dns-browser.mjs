@@ -104,7 +104,7 @@ try {
   assert.equal((await addExitButton.textContent()).trim(), '', 'add exit is an icon-only button');
   assert.equal(await addExitButton.locator('.app-icon').count(), 1);
   const exitRows = page.locator('[data-testid="exit-row"]');
-  assert.equal(await exitRows.count(), 4);
+  assert.equal(await exitRows.count(), 5);
   assert.match(await exitRows.filter({ hasText: 'DPI bypass' }).textContent(), /DPI bypass/);
   assert.match(await exitRows.filter({ hasText: 'Direct' }).textContent(), /direct exit/i);
   assert.equal(await exitRows.filter({ hasText: 'DPI bypass' }).locator('button').count(), 1, 'zapret has settings but no delete');
@@ -127,7 +127,7 @@ try {
   assert.match(await exitDialog.getByTestId('exit-detected').textContent(), /Outline/);
   await exitDialog.getByTestId('dialog-add-exit').click();
   await exitDialog.waitFor({ state: 'hidden' });
-  await page.waitForFunction(() => document.querySelectorAll('[data-testid="exit-row"]').length === 5);
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="exit-row"]').length === 6);
   assert.equal(await exitRows.filter({hasText:'Outline test'}).getByTestId('connection-type').innerText(),'Outline/Shadowsocks');
   await page.screenshot({path:'/tmp/fg-outline-label.png',fullPage:true});
   await exitRows.filter({hasText:'Outline test'}).locator('.name-cell').click();
@@ -158,12 +158,12 @@ try {
   const confirmDelete = page.getByTestId('confirm-delete');
   await confirmDelete.waitFor();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
-  assert.equal(await exitRows.count(), 5, 'cancel keeps the row');
+  assert.equal(await exitRows.count(), 6, 'cancel keeps the row');
   await exitRows.filter({ hasText: 'Outline test' }).locator('.row-menu-trigger').click();
   await page.getByRole('menuitem', { name: 'Remove' }).click();
   await confirmDelete.waitFor();
   await confirmDelete.click();
-  await page.waitForFunction(() => document.querySelectorAll('[data-testid="exit-row"]').length === 4);
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="exit-row"]').length === 5);
 
   // Settings remain available from the connection menu.
   await exitRows.filter({ hasText: 'DPI bypass' }).locator('.row-menu-trigger').click();

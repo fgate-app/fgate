@@ -1,3 +1,4 @@
+import {AccessPointRepository} from './access-points/repository.js';
 import {parseAmneziaProfile} from './amnezia-profile.js';
 import {recoverConfigurationFiles} from './configuration-files.js';
 import {expandConnectionGroup} from '../shared/connection-groups.js';
@@ -24,16 +25,18 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { isIP } from 'node:net';
-import { randomUUID } from 'node:crypto';
+import { randomUUID,randomBytes } from 'node:crypto';
 import { defaultDnsSettings, validateDnsSettings } from './dns-resolvers.js';
 import { defaultNetworkSetup, listInterfaces, validateNetworkSetup } from './network.js';
 
 const MAC_PATTERN = /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i;
 const {normalizeLocalRoute,validDeviceIdentifier}=createRouteValidation(isIP);
 export class Store {
-  constructor(path) {
+  constructor(path,{stateDir=process.env.FREEDOMGATE_STATE_DIR || (path===':memory:'?null:dirname(path))}={}) {
     if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     this.db = new DatabaseSync(path);
+    this.gephCredentials=new AccessPointRepository(this.db,{stateDir:stateDir || '.data',table:'geph_credentials',present:row=>({id:row.id}),notFound:'Geph key not found.'});
+    if(!stateDir)this.gephCredentials.master=randomBytes(32);
     if(path!==':memory:')try{recoverConfigurationFiles(this.db,process.env.FREEDOMGATE_STATE_DIR || dirname(path));}catch(error){this.db.close();throw error;}
     this.db.exec(`PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, protocol TEXT NOT NULL, created_at TEXT NOT NULL, engine TEXT, builtin INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL);`);
     this.db.exec(`CREATE TABLE IF NOT EXISTS profile_configs (profile_id TEXT PRIMARY KEY, engine TEXT NOT NULL, config TEXT NOT NULL);`);
@@ -79,7 +82,7 @@ export class Store {
       this.db.prepare('INSERT INTO profiles (id,name,protocol,created_at,engine,builtin) VALUES (?,?,?,?,?,1)').run(id, name, protocol, new Date().toISOString(), engine);
       if (config) this.db.prepare('INSERT INTO profile_configs VALUES (?,?,?)').run(id, engine, config);
     };
-    for(const [engine,name,config] of [['tor','Tor',JSON.stringify(normalizeTorSettings())],['lantern','Lantern','{}']]){
+    for(const [engine,name,config] of [['tor','Tor',JSON.stringify(normalizeTorSettings())],['lantern','Lantern','{}'],['geph','Geph','{}']]){
       const existing=this.db.prepare('SELECT id FROM profiles WHERE engine=? ORDER BY builtin DESC,created_at ASC LIMIT 1').get(engine);
       if(existing){this.db.prepare('UPDATE profiles SET builtin=1,name=? WHERE id=?').run(name,existing.id);this.db.prepare('INSERT OR IGNORE INTO profile_configs VALUES (?,?,?)').run(existing.id,engine,config);}
       else{const id=randomUUID();this.db.prepare('INSERT INTO profiles (id,name,protocol,created_at,engine,builtin,enabled) VALUES (?,?,?,?,?,1,0)').run(id,name,engine,new Date().toISOString(),engine);this.db.prepare('INSERT INTO profile_configs VALUES (?,?,?)').run(id,engine,config);}
@@ -89,8 +92,9 @@ export class Store {
     this.db.prepare("UPDATE profiles SET name='Обход DPI' WHERE builtin=1 AND engine='zapret' AND name='zapret'").run();
     this.refreshDomainPresets({strict:false});
   }
-  profiles() { return this.db.prepare("SELECT p.id,p.name,p.protocol,p.created_at AS createdAt,COALESCE(p.engine,c.engine) AS engine,p.builtin,p.enabled,p.dpi_bypass AS dpiBypass,p.gateway_id AS gatewayId FROM profiles p LEFT JOIN profile_configs c ON c.profile_id=p.id ORDER BY p.builtin DESC, CASE p.engine WHEN 'direct' THEN 0 WHEN 'tor' THEN 1 WHEN 'lantern' THEN 2 WHEN 'zapret' THEN 3 ELSE 4 END, p.created_at DESC").all().map(row=>({...row,enabled:row.enabled!==0,dpiBypass:row.engine==='outline' && row.dpiBypass===1})); }
+  profiles() { return this.db.prepare("SELECT p.id,p.name,p.protocol,p.created_at AS createdAt,COALESCE(p.engine,c.engine) AS engine,p.builtin,p.enabled,p.dpi_bypass AS dpiBypass,p.gateway_id AS gatewayId FROM profiles p LEFT JOIN profile_configs c ON c.profile_id=p.id ORDER BY p.builtin DESC, CASE p.engine WHEN 'direct' THEN 0 WHEN 'tor' THEN 1 WHEN 'lantern' THEN 2 WHEN 'geph' THEN 3 WHEN 'zapret' THEN 4 ELSE 5 END, p.created_at DESC").all().map(row=>({...row,enabled:row.enabled!==0,dpiBypass:row.engine==='outline' && row.dpiBypass===1})); }
   addProfile(input) {
+    if(input.engine==='geph' || input.protocol==='geph')throw Error('Geph is a built-in gateway.');
     if(input.engine==='lantern' || input.protocol==='lantern')throw Error('Lantern is a built-in gateway.');
     if(input.engine==='tor')throw Error('Tor is a built-in gateway.');
     const protocols = [...mihomoTypes, 'sstp', 'lantern', 'other'];
@@ -187,17 +191,37 @@ export class Store {
   }
   profileSnapshot(id) {
     const profile=this.db.prepare('SELECT * FROM profiles WHERE id=?').get(id);
-    return profile ? {profile,config:this.db.prepare('SELECT * FROM profile_configs WHERE profile_id=?').get(id)} : null;
+    return profile ? {profile,config:this.db.prepare('SELECT * FROM profile_configs WHERE profile_id=?').get(id),...(profile.engine==='geph'?{gephEnvelope:this.db.prepare('SELECT value FROM geph_credentials WHERE id=?').get(id)?.value || null}:{})} : null;
   }
   restoreProfile(snapshot) {
     const {profile,config}=snapshot;
+
     return transaction(this.db,()=>{
+    if(profile.engine==='geph' && Object.hasOwn(snapshot,'gephEnvelope')){if(snapshot.gephEnvelope)this.db.prepare('INSERT INTO geph_credentials VALUES (?,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value').run(profile.id,snapshot.gephEnvelope);else this.gephCredentials.remove(profile.id);}
       this.db.prepare('UPDATE profiles SET name=?,protocol=?,engine=?,enabled=?,dpi_bypass=?,gateway_id=? WHERE id=?').run(profile.name,profile.protocol,profile.engine,profile.enabled,profile.engine==='outline' && profile.dpi_bypass===1?1:0,profile.gateway_id || null,profile.id);
       this.db.prepare('DELETE FROM profile_configs WHERE profile_id=?').run(profile.id);
       if(config)this.db.prepare('INSERT INTO profile_configs VALUES (?,?,?)').run(profile.id,config.engine,config.config);
     });
   }
+  gephKey(id){try{return this.gephCredentials.get(id).secrets.key;}catch(error){if(error.status===404)return '';throw error;}}
   updateProfile(id,input) {
+    const geph=this.profileSnapshot(id);
+    if(geph?.profile.engine==='geph'){
+      if(input.name!==undefined && input.name!=='Geph')throw Error('Built-in gateway names cannot be changed.');
+      if(input.value!==undefined || input.editor!==undefined || input.fields!==undefined || input.dpiBypass!==undefined)throw Error('Invalid Geph settings.');
+      if(input.enabled!==undefined && typeof input.enabled!=='boolean')throw Error('Invalid connection state.');
+      if(input.settings!==undefined && (!input.settings || typeof input.settings!=='object' || Array.isArray(input.settings) || Object.keys(input.settings).some(key=>key!=='secret')))throw Error('Invalid Geph settings.');
+      const secret=input.settings?.secret;
+      if(secret!==undefined && (typeof secret!=='string' || secret.length>512 || /[\x00-\x1f\x7f]/.test(secret)))throw Error('Invalid Geph account key.');
+      const next=secret?.trim() || this.gephKey(id);
+      if(input.enabled===true && !next)throw Error('Enter a Geph account key.');
+      const gatewayId=input.gatewayId===undefined?geph.profile.gateway_id:(input.gatewayId || null);validateGatewayWrap(this.profiles(),id,gatewayId);
+      return transaction(this.db,()=>{
+        if(secret?.trim()){this.gephCredentials.save({id,secrets:{key:secret.trim()}});geph.config.config=JSON.stringify({keyRevision:randomUUID()});}
+        this.db.prepare('UPDATE profiles SET gateway_id=?,enabled=? WHERE id=?').run(gatewayId,input.enabled===undefined?geph.profile.enabled:Number(input.enabled),id);this.db.prepare('UPDATE profile_configs SET config=? WHERE profile_id=?').run(geph.config.config,id);
+        return this.profiles().find(row=>row.id===id);
+      });
+    }
     if(this.profileSnapshot(id)?.config?.engine==='tor') {
       const old=this.profileSnapshot(id);
       if(input.enabled===true && old.profile.enabled===0 && this.profiles().filter(row=>row.engine==='tor' && row.enabled).length>=4)throw Error('At most four Tor gateways can be enabled.');

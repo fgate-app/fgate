@@ -21,7 +21,7 @@ def digest(path):
 
 def download_notice(path,received,total,started,last,state):
     module=os.environ.get('FREEDOMGATE_ACTIVE_MODULE','system')
-    if module not in ['system','tor','lantern','outline','frp','mihomo','xray','adguard','zapret']:module='system'
+    if module not in ['system','tor','lantern','geph','outline','frp','mihomo','xray','adguard','zapret']:module='system'
     resource=pathlib.Path(path).name
     if not re.fullmatch(r'[A-Za-z0-9_.-]{1,80}',resource):resource='archive'
     value={'id':module,'resource':resource,'receivedBytes':received,'totalBytes':total,'startedAt':int(started*1000),'lastProgressAt':int(last*1000),'state':state}
@@ -111,6 +111,8 @@ def run_build(command,**options):
             module=os.environ.get('FREEDOMGATE_ACTIVE_MODULE','system')
             if module not in ['system','lantern']:module='system'
             command=['node',str(pathlib.Path(__file__).with_name('build-with-progress.mjs')),module,*command]
+    if pathlib.Path(command[0]).name=='cargo' and env.get('FREEDOMGATE_DOWNLOAD_PROGRESS')=='1':
+        command=['node',str(pathlib.Path(__file__).with_name('build-with-progress.mjs')),'geph','cargo',*command[1:]]
     return subprocess.run(command,**options)
 
 

@@ -12,11 +12,12 @@ class ReleaseBundles(unittest.TestCase):
   import hashlib
   for id,(version,folder) in bundles.layout(self.root,platform).items():
    folder.mkdir(parents=True)
-   names=bundles.TOR_FILES+['manifest.json'] if id=='tor' else ['lantern-headless','manifest.json','COPYING.txt','corresponding-source.tar.gz'] if id=='lantern' else ['outline-bridge']
+   names=bundles.TOR_FILES+['manifest.json'] if id=='tor' else ['lantern-headless','manifest.json','COPYING.txt','corresponding-source.tar.gz'] if id=='lantern' else ['geph-client','manifest.json','COPYING.txt','corresponding-source.tar.gz'] if id=='geph' else ['outline-bridge']
    for name in names:
-    p=folder/name;p.parent.mkdir(exist_ok=True,parents=True);p.write_bytes(header if name in ['tor/tor','tor/pluggable_transports/lyrebird','lantern-headless','outline-bridge'] else b'fixture')
+    p=folder/name;p.parent.mkdir(exist_ok=True,parents=True);p.write_bytes(header if name in ['tor/tor','tor/pluggable_transports/lyrebird','lantern-headless','geph-client','outline-bridge'] else b'fixture')
    if id=='tor':manifest={'version':version,'sha256':json.loads((self.root/'packaging/tor.lock.json').read_text())['platforms'][platform]['sha256']}
    elif id=='lantern':manifest={'version':version,'routing':'proxy-only','binarySha256':hashlib.sha256(header).hexdigest()}
+   elif id=='geph':manifest={'version':version,'transport':'fg-egress-socks-v1','binarySha256':hashlib.sha256(header).hexdigest()}
    else:continue
    (folder/'manifest.json').write_text(json.dumps(manifest))
   (self.root/'packaging/release-bundles').mkdir(exist_ok=True);(self.root/'packaging/release-bundles'/(platform+'.json')).write_text(json.dumps(bundles.inventory(self.root,platform)))
@@ -28,6 +29,13 @@ class ReleaseBundles(unittest.TestCase):
   self.seed('linux-arm64');folder=bundles.layout(self.root,'linux-arm64')['outline'][1];(folder/'outline-bridge').write_bytes(b'bad')
   with self.assertRaises(ValueError):bundles.verify(self.root,'linux-arm64')
   with self.assertRaises(ValueError):bundles.verify(self.root,'linux-amd64')
+ def test_geph_is_required_when_pinned_and_its_transport_and_binary_are_verified(self):
+  shutil.copy2(ROOT/'packaging/geph.lock.json',self.root/'packaging/geph.lock.json')
+  self.assertEqual(list(bundles.layout(self.root,'linux-arm64')),['tor','lantern','geph','outline'])
+  for platform in ['linux-arm64','linux-amd64']:
+   self.seed(platform);self.assertTrue(bundles.verify(self.root,platform));folder=bundles.layout(self.root,platform)['geph'][1]
+   manifest=folder/'manifest.json';data=json.loads(manifest.read_text());data['transport']='unmodified-upstream';manifest.write_text(json.dumps(data))
+   with self.assertRaises(ValueError):bundles.verify(self.root,platform)
  def test_pinned_version_change_requires_a_new_complete_bundle(self):
   self.seed('linux-arm64');p=self.root/'packaging/lantern.lock.json';data=json.loads(p.read_text());data['version']='next';p.write_text(json.dumps(data))
   with self.assertRaises(ValueError):bundles.verify(self.root,'linux-arm64')

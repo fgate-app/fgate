@@ -22,6 +22,9 @@ class ReuseTests(unittest.TestCase):
    (folder/'manifest.json').write_text(json.dumps(manifest))
   manifest=self.source/'packaging/release-bundles/linux-arm64.json';manifest.parent.mkdir();manifest.write_text(json.dumps(reuse.bundles.inventory(self.source,'linux-arm64')))
  def test_identical_verified_inputs_reuse_all_bundles(self):self.assertEqual(set(reuse.reuse(self.source,self.target,'linux-arm64')),{'tor','lantern','outline'})
+ def test_adding_geph_keeps_existing_bundles(self):
+  (self.target/'packaging/geph.lock.json').write_text(json.dumps({'version':'0.5.5-fg1'}))
+  self.assertEqual(set(reuse.reuse(self.source,self.target,'linux-arm64')),{'tor','lantern','outline'})
  def test_source_change_rebuilds_only_affected_component(self):
   (self.target/'server/outline/main.go').write_text('changed');self.assertEqual(set(reuse.reuse(self.source,self.target,'linux-arm64')),{'tor','lantern'})
  def test_changed_tor_lock_does_not_copy_old_tor(self):

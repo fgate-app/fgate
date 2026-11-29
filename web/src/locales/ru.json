@@ -2522,5 +2522,18 @@
   "The stored secrets encryption key is missing.": "Ключ шифрования сохранённых секретов отсутствует.",
   "Route is working": "Маршрут работает",
   "Route is unavailable": "Маршрут недоступен",
-  "Route availability is not confirmed": "Доступность маршрута не подтверждена"
+  "Route availability is not confirmed": "Доступность маршрута не подтверждена",
+  "Geph account key": "Ключ аккаунта Geph",
+  "Leave empty to keep the saved key": "Оставьте пустым, чтобы сохранить ключ",
+  "Connecting to the Geph network": "Подключение к сети Geph",
+  "Geph could not connect. Website checks were not started.": "Geph не подключился. Проверки сайтов не запускались.",
+  "Enter a Geph account key.": "Укажите ключ аккаунта Geph.",
+  "Invalid Geph account key.": "Некорректный ключ аккаунта Geph.",
+  "Invalid Geph settings.": "Некорректные настройки Geph.",
+  "The Geph module is not installed.": "Модуль Geph не установлен.",
+  "Preparing Geph": "Подготовка Geph",
+  "Geph does not support UDP traffic.": "Geph не поддерживает UDP-трафик.",
+  "Geph network": "Сеть Geph",
+  "The Geph client is running.": "Клиент Geph работает.",
+  "Geph could not connect.": "Geph не удалось подключиться."
 }

@@ -1,3 +1,4 @@
+import {GephSupervisor} from './geph/runtime.js';
 import {diagnoseXrayConnection} from './xray-diagnostics.js';
 import {expandConnectionGroup} from '../shared/connection-groups.js';
 import {releaseModule} from './release-modules.js';
@@ -12,7 +13,7 @@ import {diagnoseSpeed} from './speed-diagnostics.js';
 import {normalizeHysteria2} from '../shared/hysteria2.js';
 import {diagnoseTransfer} from './transfer-diagnostics.js';
 import {diagnoseGatewaySni} from './sni-diagnostics.js';
-import {gatewayChainAvailable,gatewayUsesLantern,gatewayUsesTcpOnly} from '../shared/gateway-wrap.js';
+import {gatewayInChain,gatewayChainAvailable,gatewayUsesLantern,gatewayUsesTcpOnly} from '../shared/gateway-wrap.js';
 import {unusedPort} from './xray.js';
 import {locationListeners,createGatewayLocations,gatewayFingerprint} from './gateway-location.js';
 import {diagnoseGatewayDns,allocateSourcePort} from './gateway-dns-matrix.js';
@@ -61,8 +62,9 @@ export function buildMihomoConfig(settings, { mixedPort = 7890, dnsPort = 15353,
   lanSubnets=[...new Set([...lanSubnets,...Object.values(routes.bridges || {}).flatMap(bridge=>bridge.addresses || [bridge.address]).filter(address=>net.isIP(address)).map(address=>`${address}/${net.isIP(address)===6?128:32}`)])];
   // Disabled wrapping chains reject traffic and must not override the saved DNS mode.
   const torConfigured=routes.profiles.some(profile=>profile.engine==='tor' && gatewayChainAvailable(routes.profiles,profile.id));
+  const gephConfigured=routes.profiles.some(profile=>profile.engine==='geph' && gatewayChainAvailable(routes.profiles,profile.id));
   const lanternConfigured=routes.profiles.some(profile=>profile.engine==='lantern' && gatewayChainAvailable(routes.profiles,profile.id));
-  const dns = buildMihomoDnsConfig(torConfigured || lanternConfigured?{...settings,enhancedMode:'fake-ip'}:settings).replace(
+  const dns = buildMihomoDnsConfig(torConfigured || lanternConfigured || gephConfigured?{...settings,enhancedMode:'fake-ip'}:settings).replace(
     'dns:\n  enable: true\n',
     `dns:\n  enable: true\n  listen: 127.0.0.1:${dnsPort}\n`,
   );
@@ -99,7 +101,7 @@ export function buildMihomoConfig(settings, { mixedPort = 7890, dnsPort = 15353,
     } else if (cfg.engine === 'mihomo') {
       const saved=JSON.parse(cfg.config),proxy=saved.mihomo || (saved.type==='hysteria2'?normalizeHysteria2(saved):saved);
       proxies.push('  - '+JSON.stringify({...proxy,name:tag,...(p.gatewayId?{'dialer-proxy':`p-${p.gatewayId.slice(0,8)}`}:{})}));
-    } else if(cfg.engine==='lantern'){
+    } else if(['lantern','geph'].includes(cfg.engine)){
       const bridge=routes.bridges?.[p.id];if(!bridge)continue;
       proxies.push('  - '+JSON.stringify({name:tag,type:'http',server:'127.0.0.1',port:bridge.port,udp:false,'interface-name':'lo'}));
     } else if ((cfg.engine === 'xray' || cfg.engine === 'outline' || cfg.engine==='tor')) {
@@ -167,6 +169,7 @@ export function buildMihomoConfig(settings, { mixedPort = 7890, dnsPort = 15353,
   const rules = [];
 
   const ruleOwners=[];
+  if(gephConfigured){rules.push('  - PROCESS-NAME,geph-client,REJECT');ruleOwners.push(null);}
   if(lanternConfigured){const lantern=routes.profiles.find(profile=>profile.engine==='lantern' && gatewayChainAvailable(routes.profiles,profile.id)),target=lantern.gatewayId?destination(lantern.gatewayId):'DIRECT';for(const name of ['lantern-headless','lantern-headles']){if(lantern.gatewayId){rules.push(`  - AND,((PROCESS-NAME,${name}),(NETWORK,udp)),REJECT`);ruleOwners.push(null);}rules.push(`  - PROCESS-NAME,${name},${target}`);ruleOwners.push(null);}}
   if(torConfigured){rules.push('  - PROCESS-NAME,tor,DIRECT','  - PROCESS-NAME,lyrebird,DIRECT');ruleOwners.push(null,null);}
   if(remoteAccessEnabled){for(const subnet of privateNetworks){rules.push(`  - AND,((IN-NAME,fg-remote),(IP-CIDR${subnet.includes(':')?'6':''},${subnet})),REJECT`);ruleOwners.push(null);}}
@@ -207,7 +210,7 @@ export function buildMihomoConfig(settings, { mixedPort = 7890, dnsPort = 15353,
   const rulesSection = rules.length ? `\n${rules.join('\n')}\n` : '';
   const locations=locationListeners(routes.profiles,routes.configs,supportedTags,controllerSecret,locationPorts?{ports:locationPorts}:{});
   onLocationListeners?.(locations);
-  const wrapListeners=[...wrapperEndpoints].filter(([id])=>routes.profiles.some(p=>p.gatewayId===id && p.enabled!==false)).map(([id,entry])=>'  - '+JSON.stringify({name:'fg-wrap-'+id,type:'socks',listen:'127.0.0.1',port:entry.port,udp:true,proxy:routes.profiles.some(p=>p.id===id && p.enabled!==false) && supportedTags.has(`p-${id.slice(0,8)}-grp`)?`p-${id.slice(0,8)}`:'REJECT',users:[{username:entry.username,password:entry.password}]})).join('\n');
+  const wrapListeners=[...wrapperEndpoints].filter(([id])=>routes.profiles.some(p=>(p.gatewayId===id || p.engine==='geph' && !p.gatewayId && routes.profiles.find(row=>row.id===id)?.engine==='direct') && p.enabled!==false)).map(([id,entry])=>'  - '+JSON.stringify({name:'fg-wrap-'+id,type:'socks',listen:'127.0.0.1',port:entry.port,udp:true,proxy:routes.profiles.find(p=>p.id===id)?.engine==='direct'?'DIRECT':routes.profiles.some(p=>p.id===id && p.enabled!==false) && supportedTags.has(`p-${id.slice(0,8)}-grp`)?`p-${id.slice(0,8)}`:'REJECT',users:[{username:entry.username,password:entry.password}]})).join('\n');
   const listenerSection=(wrapListeners?wrapListeners+'\n':'')+(remoteAccessEnabled?'  - name: fg-remote\n    type: socks\n    listen: 127.0.0.1\n    port: '+remotePort+'\n    udp: true\n    users: '+JSON.stringify(remoteUsers)+'\n':'')+locations.map(entry=>'  - '+JSON.stringify({name:'fg-geo-'+entry.id,type:'mixed',udp:true,listen:'127.0.0.1',port:entry.port,proxy:entry.tag,users:[{username:'fg-geo',password:entry.secret}]})).join('\n')+(locations.length?'\n':'');
 
   return `mixed-port: ${mixedPort}
@@ -216,7 +219,7 @@ secret: ${JSON.stringify(controllerSecret)}
 allow-lan: false
 bind-address: 127.0.0.1
 mode: rule
-${torConfigured || lanternConfigured?'find-process-mode: always\n':''}${listenerSection?'listeners:\n'+listenerSection:''}log-level: warning
+${torConfigured || lanternConfigured || gephConfigured?'find-process-mode: always\n':''}${listenerSection?'listeners:\n'+listenerSection:''}log-level: warning
 tun:
   enable: true
   stack: system
@@ -265,8 +268,10 @@ export class MihomoSupervisor {
     ssRelay = null,
     tor = null,
     lantern = null,
+    geph = null,
   } = {}) {
     this.lantern=lantern || new LanternSupervisor({stateDir});
+    this.geph=geph || new GephSupervisor({stateDir});
     this.tor=tor || new TorSupervisor({stateDir});
     this.xray=xray || new XraySupervisor({stateDir});
     this.ssRelay=ssRelay || new SsRelaySupervisor({stateDir});
@@ -315,6 +320,8 @@ export class MihomoSupervisor {
       ssRelay: this.ssRelay.status(),
       tor:this.tor.status(),
       torInstalled:existsSync(join(releaseModule('tor').root,'tor/tor')),
+      geph:this.geph.status(),
+      gephInstalled:this.geph.available(),
       lantern:this.lantern.status(),
       lanternInstalled:this.lantern.available?.() ?? existsSync(lanternBinary()),
     };
@@ -338,7 +345,7 @@ export class MihomoSupervisor {
     this.routeTrafficActive=false;clearTimeout(this.routeTrafficTimer);this.routeTrafficCollector.pause();
     await this.routeTrafficCollector.sample();this.routeTrafficCollector.flush();
     // Cancel bridge restart timers immediately, before waiting for any child.
-    await Promise.all([this.#stopChild(),this.xray.stop(),this.ssRelay.stop(),this.tor.stop(),this.lantern.stop()]);
+    await Promise.all([this.#stopChild(),this.xray.stop(),this.ssRelay.stop(),this.tor.stop(),this.lantern.stop(),this.geph.stop()]);
     if (this.state !== 'unavailable') this.state = 'stopped';
   }
 
@@ -383,6 +390,10 @@ export class MihomoSupervisor {
     const seen=new Set();let current=profile;
     while(current && !seen.has(current.id)){
       seen.add(current.id);
+      if(current.engine==='geph'){
+        const geph=this.geph.status()[current.id] || {};
+        return {...endpoint,key:endpoint.key+':geph:'+JSON.stringify([geph.state,geph.startedAt]),transportState:transport.state,timeoutMs:30000,ttl:5*60*1000};
+      }
       if(current.engine==='lantern'){
         const lantern=this.lantern.status()[current.id] || {};
         return {...endpoint,key:endpoint.key+':lantern:'+JSON.stringify([lantern.state,lantern.startedAt]),transportState:transport.state,timeoutMs:30000,ttl:5*60*1000};
@@ -399,6 +410,10 @@ export class MihomoSupervisor {
     const seen=new Set();let current=profile;
     while(current && !seen.has(current.id)){
       seen.add(current.id);
+      if(current.engine==='geph'){
+        const state=this.geph.status()[current.id]?.state;
+        return {state:current.enabled===false || ['error','stopped'].includes(state)?'failed':state==='running'?'ready':'connecting',timeout:30000};
+      }
       if(current.engine==='lantern'){
         const state=this.lantern.status()[current.id]?.state;
         return {state:current.enabled===false || ['error','stopped'].includes(state)?'failed':state==='running'?'ready':'connecting',timeout:30000};
@@ -536,6 +551,7 @@ export class MihomoSupervisor {
   }
 
   async diagnoseProtocols(id,{name,provider,tcpConfirmed,signal}={}){
+    if(gatewayInChain(this._routes.profiles,id,'geph'))return {state:'completed',outcome:tcpConfirmed?'ok':'unavailable',attempts:[],protocols:{tcp:{state:tcpConfirmed?'available':'unconfirmed',evidence:tcpConfirmed?'website-response':null},udp:{state:'unsupported',reason:'geph-tcp-only'}}};
     if(gatewayUsesLantern(this._routes.profiles,id))return {state:'completed',outcome:tcpConfirmed?'ok':'unavailable',attempts:[],protocols:{tcp:{state:tcpConfirmed?'available':'unconfirmed',evidence:tcpConfirmed?'website-response':null},udp:{state:'unsupported',reason:'lantern-tcp-only'}}};
     if(this._routes.profiles.find(row=>row.id===id)?.engine==='tor')return {state:'completed',outcome:tcpConfirmed?'ok':'unavailable',attempts:[],protocols:{tcp:{state:tcpConfirmed?'available':'unconfirmed',evidence:tcpConfirmed?'website-response':null},udp:{state:'unsupported',reason:'tor-tcp-only'}}};
     return diagnoseProtocols({name,provider,tcpConfirmed,signal,request:options=>this.diagnoseGatewayDns(id,options)});
@@ -567,25 +583,29 @@ export class MihomoSupervisor {
 
   async #apply(settings) {
     if(!existsSync(this.binary))return this.#applyManaged(settings,{});
-    let prepared,ssPrepared,torPrepared,lanternPrepared;
+    let prepared,ssPrepared,torPrepared,lanternPrepared,gephPrepared;
     try{
       const enabledIds=new Set((this._routes.profiles || []).filter(profile=>gatewayChainAvailable(this._routes.profiles,profile.id)).map(profile=>profile.id));
       const wrapped=(this._routes.profiles || []).filter(p=>enabledIds.has(p.id) && p.gatewayId);
+      const direct=this._routes.profiles.find(p=>p.engine==='direct');
+      if(direct && this._routes.profiles.some(p=>p.engine==='geph' && enabledIds.has(p.id) && !p.gatewayId))wrapped.push({gatewayId:direct.id});
       for(const p of wrapped)if(!this.wrapperEndpoints.has(p.gatewayId))this.wrapperEndpoints.set(p.gatewayId,{port:await unusedPort(),username:'fg-wrap',password:randomBytes(32).toString('hex')});
-      const activeConfigs=(this._routes.configs || []).filter(config=>enabledIds.has(config.profile_id)).map(config=>{const p=this._routes.profiles.find(p=>p.id===config.profile_id);return {...config,...(p?.gatewayId?{wrapEndpoint:{...this.wrapperEndpoints.get(p.gatewayId),key:gatewayFingerprint(this._routes.profiles,this._routes.configs,p.gatewayId),remoteDns:gatewayUsesTcpOnly(this._routes.profiles,p.gatewayId)}}:{})};});
+      const activeConfigs=(this._routes.configs || []).filter(config=>enabledIds.has(config.profile_id)).map(config=>{const p=this._routes.profiles.find(p=>p.id===config.profile_id),outer=p?.gatewayId || (p?.engine==='geph'?direct?.id:null);return {...config,...(outer?{wrapEndpoint:{...this.wrapperEndpoints.get(outer),key:gatewayFingerprint(this._routes.profiles,this._routes.configs,outer),remoteDns:gatewayUsesTcpOnly(this._routes.profiles,outer)}}:{})};});
       torPrepared=await this.tor.prepare(activeConfigs);
       lanternPrepared=await this.lantern.prepare(activeConfigs);
+      gephPrepared=await this.geph.prepare(activeConfigs);
       prepared=await this.xray.prepare(activeConfigs);
       ssPrepared=await this.ssRelay.prepare(activeConfigs);
-      const result=await this.#applyManaged(settings,{...prepared.bridges,...ssPrepared.bridges,...torPrepared.bridges,...lanternPrepared.bridges});
-      if(result.ok){await prepared.commit();await ssPrepared.commit();await torPrepared.commit();await lanternPrepared.commit();this.httpHealth.start(this._routes.profiles || []);}else{await prepared.rollback();await ssPrepared.rollback();await torPrepared.rollback();await lanternPrepared.rollback();}
+      const result=await this.#applyManaged(settings,{...prepared.bridges,...ssPrepared.bridges,...torPrepared.bridges,...lanternPrepared.bridges,...gephPrepared.bridges});
+      if(result.ok){await prepared.commit();await ssPrepared.commit();await torPrepared.commit();await lanternPrepared.commit();await gephPrepared.commit();this.httpHealth.start(this._routes.profiles || []);}else{await prepared.rollback();await ssPrepared.rollback();await torPrepared.rollback();await lanternPrepared.rollback();await gephPrepared.rollback();}
       return result;
     }catch(error){
       await prepared?.rollback();
       await ssPrepared?.rollback();
       await torPrepared?.rollback();
       await lanternPrepared?.rollback();
-      this.error=error.message?.startsWith('SS Relay') || error.message?.startsWith('Outline SDK') || error.message?.startsWith('Xray') || error.message?.includes('VPN') || error.message?.includes('Bootstrap') || error.message?.includes('Lantern') ? error.message : 'Failed to prepare the Xray connection.';
+      await gephPrepared?.rollback();
+      this.error=error.message?.startsWith('SS Relay') || error.message?.startsWith('Outline SDK') || error.message?.startsWith('Xray') || error.message?.includes('VPN') || error.message?.includes('Bootstrap') || error.message?.includes('Lantern') || error.message?.includes('Geph') ? error.message : 'Failed to prepare the Xray connection.';
       return {ok:false,error:this.error};
     }
   }

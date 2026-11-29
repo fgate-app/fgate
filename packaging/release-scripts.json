@@ -1,6 +1,7 @@
 [
   "audit-code.mjs",
   "build-browser-icons.mjs",
+  "build-geph.py",
   "build-lantern.py",
   "build-outline.sh",
   "build-pwa-icons.mjs",
@@ -27,6 +28,7 @@
   "install_support.py",
   "package-release.sh",
   "package-tree.py",
+  "patch-geph.py",
   "platform-support.sh",
   "prepare-modules.py",
   "release-bundles.py",

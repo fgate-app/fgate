@@ -2639,5 +2639,18 @@
   "The stored secrets encryption key is missing.": "保存的机密信息的加密密钥丢失。",
   "Route is working": "路由正常",
   "Route is unavailable": "路由不可用",
-  "Route availability is not confirmed": "尚未确认路由可用性"
+  "Route availability is not confirmed": "尚未确认路由可用性",
+  "Geph account key": "Geph 账户密钥",
+  "Leave empty to keep the saved key": "留空以保留已保存的密钥",
+  "Connecting to the Geph network": "正在连接 Geph 网络",
+  "Geph could not connect. Website checks were not started.": "Geph 无法连接，未开始网站检查。",
+  "Enter a Geph account key.": "请输入 Geph 账户密钥。",
+  "Invalid Geph account key.": "Geph 账户密钥无效。",
+  "Invalid Geph settings.": "Geph 设置无效。",
+  "The Geph module is not installed.": "尚未安装 Geph 模块。",
+  "Preparing Geph": "正在准备 Geph",
+  "Geph does not support UDP traffic.": "Geph 不支持 UDP 流量。",
+  "Geph network": "Geph 网络",
+  "The Geph client is running.": "Geph 客户端正在运行。",
+  "Geph could not connect.": "Geph 无法连接。"
 }

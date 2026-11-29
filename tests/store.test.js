@@ -8,7 +8,7 @@ import { join } from 'node:path';
 test('draft validation and controlled settings preserve failure policy', () => {
   const s = new Store(':memory:');
   try {
-    assert.equal(s.profiles().filter(p => p.builtin).length, 4);
+    assert.equal(s.profiles().filter(p => p.builtin).length, 5);
     assert.equal(s.profiles().find(p => p.engine === 'zapret').name, 'Обход DPI');
     assert.equal(s.profiles().find(p => p.engine === 'direct').name, 'Direct');
     assert.throws(() => s.removeProfile(s.profiles().find(p => p.engine === 'zapret').id), /cannot be deleted/);
@@ -19,7 +19,7 @@ test('draft validation and controlled settings preserve failure policy', () => {
     s.updateSettings({ topology: 'router-uplink', failurePolicy: 'reject' });
     assert.equal(s.settings().failurePolicy, 'direct');
     assert.equal(s.removeProfile(p.id), true);
-    assert.equal(s.profiles().length, 4);
+    assert.equal(s.profiles().length, 5);
     const sstp = s.addProfile({ name: 'SSTP draft', protocol: 'sstp' });
     assert.equal(sstp.protocol, 'sstp');
   } finally {
@@ -38,7 +38,7 @@ test('imported Xray profile stores outbound privately and deletes it with metada
     assert.deepEqual(Object.keys(saved), ['outbounds']);
     assert.equal(saved.outbounds[0].settings.vnext[0].users[0].id, 'private-test-credential');
     assert.throws(() => s.importXrayProfile({ name: 'bad' }, { outbounds: [] }));
-    assert.equal(s.profiles().length, 5);
+    assert.equal(s.profiles().length, 6);
     s.removeProfile(p.id);
     assert.equal(s.db.prepare('SELECT count(*) AS n FROM profile_configs WHERE profile_id=?').get(p.id).n, 0);
   } finally {
@@ -60,7 +60,7 @@ test('unified exit points: outline, socks5 and vless links are stored with their
     assert.equal(vless.protocol, 'vless');
     assert.throws(() => s.importProfile({ value: 'not-a-config' }));
     assert.equal(s.removeProfile(outline.id), true);
-    assert.equal(s.profiles().length, 6);
+    assert.equal(s.profiles().length, 7);
   } finally {
     s.close();
   }
@@ -98,7 +98,7 @@ test('built-in exits are restored when missing', () => {
     store.db.prepare('DELETE FROM profiles WHERE builtin=1').run();
     store.close();
     store = new Store(file);
-    assert.equal(store.profiles().filter(profile => profile.builtin).length, 4);
+    assert.equal(store.profiles().filter(profile => profile.builtin).length, 5);
     assert.ok(store.profiles().some(profile => profile.engine === 'zapret'));
     assert.ok(store.profiles().some(profile => profile.engine === 'direct'));
     store.close();

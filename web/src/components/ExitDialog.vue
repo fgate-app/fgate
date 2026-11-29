@@ -29,6 +29,7 @@ const {reportError}=useFormFeedback();
 const props=defineProps({open:Boolean,disabled:Boolean,initialType:{type:String,default:''},profile:Object,loadConfig:Function,profiles:{type:Array,default:()=>[]}});
 const emit=defineEmits(['close','add']);
 const {t}=usePreferences();
+const gephSecret=ref(''),gephHasKey=ref(false);
 const dpiBypass=ref(false),wrapEnabled=ref(false),gatewayId=ref('');
 const wrapOptions=computed(()=>gatewayWrapCandidates(props.profiles,props.profile?.id).map(p=>({value:p.id,label:p.name})));
 const subscriptionManaged=computed(()=>!!props.profile?.subscriptionId);
@@ -55,13 +56,14 @@ function resetDraft(){advanced.value=false;if(type.value.startsWith(nativePrefix
 watch(type,resetDraft,{flush:'sync'});
 watch(()=>props.open,async open=>{
  const generation=++fileGeneration.value;loaded.value=false;loading.value=false;
- if(!open){picking.value=false;draft.value={};return;}
+ if(!open){picking.value=false;draft.value={};gephSecret.value='';return;}
+ gephSecret.value='';gephHasKey.value=false;
  dpiBypass.value=props.profile?.dpiBypass===true;gatewayId.value=props.profile?.gatewayId || '';wrapEnabled.value=!!gatewayId.value;
  name.value=props.profile?.name || '';nameEdited.value=false;enabled.value=props.profile?.enabled!==false;value.value='';mode.value=props.profile||props.initialType?'manual':'config';type.value=proxyTypes.some(option=>option.value===props.initialType)?props.initialType:'vless';resetDraft();fileValue.value='';selectedFile.value=null;reading.value=false;records.value=[];selected.value=[];
  if(subscriptionManaged.value){loaded.value=true;return;}
- if(props.profile && (!props.profile.builtin || props.profile.engine==='lantern')){
+ if(props.profile && (!props.profile.builtin || ['lantern','geph'].includes(props.profile.engine))){
   loading.value=true;
-  try{const data=await props.loadConfig(props.profile.id);if(generation!==fileGeneration.value)return;type.value=data.type;draft.value={...data.fields};dpiBypass.value=data.dpiBypass===true;gatewayId.value=data.gatewayId || '';wrapEnabled.value=!!gatewayId.value;advanced.value=data.type==='vless' && [...xraySecurityFields,...xrayMuxFields,...xhttpFields].some(key=>key==='muxEnabled'?draft.value[key]==='true':(xraySecurityFields.includes(key) && draft.value[key]) || (xhttpFields.includes(key) && draft.value[key] && !['{}','auto'].includes(draft.value[key])));loaded.value=true;}
+  try{const data=await props.loadConfig(props.profile.id);if(generation!==fileGeneration.value)return;gephHasKey.value=data.hasKey===true;type.value=data.type;draft.value={...data.fields};dpiBypass.value=data.dpiBypass===true;gatewayId.value=data.gatewayId || '';wrapEnabled.value=!!gatewayId.value;advanced.value=data.type==='vless' && [...xraySecurityFields,...xrayMuxFields,...xhttpFields].some(key=>key==='muxEnabled'?draft.value[key]==='true':(xraySecurityFields.includes(key) && draft.value[key]) || (xhttpFields.includes(key) && draft.value[key] && !['{}','auto'].includes(draft.value[key])));loaded.value=true;}
   catch(e){if(generation===fileGeneration.value){reportError(e.message);mode.value='config';}}
   finally{if(generation===fileGeneration.value)loading.value=false;}
  }
@@ -79,7 +81,7 @@ async function readFile(file){
 function submit(){
  try{
   if(props.disabled || loading.value)return;
-  if(props.profile && mode.value==='manual'){if(!props.profile.builtin && !loaded.value)throw new Error("Could not load configuration.");emit('add',{...(!subscriptionManaged.value?{name:name.value.trim()}:{}),enabled:enabled.value,...wrapSettings(),...((type.value==='ss' || props.profile.engine==='outline')?{dpiBypass:dpiBypass.value}:{}),...(!props.profile.builtin && !subscriptionManaged.value?{editor:{type:type.value,fields:{...draft.value}}}:{})});return;}
+  if(props.profile && mode.value==='manual'){if(!props.profile.builtin && !loaded.value)throw new Error("Could not load configuration.");emit('add',{...(!subscriptionManaged.value?{name:name.value.trim()}:{}),enabled:enabled.value,...wrapSettings(),...(props.profile.engine==='geph'?{settings:gephSecret.value.trim()?{secret:gephSecret.value.trim()}:{}}:{}),...((type.value==='ss' || props.profile.engine==='outline')?{dpiBypass:dpiBypass.value}:{}),...(!props.profile.builtin && !subscriptionManaged.value?{editor:{type:type.value,fields:{...draft.value}}}:{})});return;}
   const config=mode.value==='manual'?manualConfig(type.value,draft.value):mode.value==='file'?fileValue.value.trim():value.value.trim();
   if(!config && !props.profile)throw new Error("Paste a configuration or link.");
   const rows=config?configRecords(config):[];
@@ -90,9 +92,10 @@ function submit(){
 function addSelected(){try{if(props.disabled || !selected.value.length)return;const values=records.value.filter(r=>selected.value.includes(r.index)).map(r=>r.value);emit('add',{value:props.profile?values[0]:JSON.stringify(values),...(props.profile?{name:name.value.trim(),enabled:enabled.value,...wrapSettings(),...(props.profile.engine==='outline'?{dpiBypass:dpiBypass.value}:{})}:{})});}catch(e){reportError(e.message);}}
 </script>
 <template>
- <AppDialog :form-session="open" :form-state="loading?undefined:[enabled,name,value,dpiBypass,wrapEnabled,gatewayId,type,draft,fileValue]" :open="open && !picking" :title="t(profile?'Изменить подключение':'Новая точка выхода')" @close="emit('close')">
+ <AppDialog :form-session="open" :form-state="loading?undefined:[gephSecret,enabled,name,value,dpiBypass,wrapEnabled,gatewayId,type,draft,fileValue]" :open="open && !picking" :title="t(profile?'Изменить подключение':'Новая точка выхода')" @close="emit('close')">
   <div class="form-section gateway-form">
    <label>{{t('Название')}}<AppInput :model-value="name" :disabled="!!profile?.builtin || subscriptionManaged" maxlength="100" :placeholder="t('Необязательно')" @update:model-value="editName" /></label>
+   <label v-if="profile?.engine==='geph'">{{t('Geph account key')}}<AppPasswordInput v-model="gephSecret" autocomplete="new-password" :placeholder="gephHasKey?t('Leave empty to keep the saved key'):''" data-testid="geph-secret" /></label>
    <AppSwitch v-if="profile" v-model="enabled" :label="t('Включено')" />
    <AppSwitch v-if="profile?.engine==='outline' && loaded" v-model="dpiBypass" :label="t('Обход DPI')" :disabled="disabled" data-testid="ss-dpi-bypass" />
    <AppSwitch v-if="wrapping && loaded" v-model="wrapEnabled" :label="t('Завернуть в шлюз')" :disabled="disabled" data-testid="gateway-wrap" />

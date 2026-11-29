@@ -4,7 +4,7 @@ import {gatewayChainAvailable} from '../../../shared/gateway-wrap.js';
 const list=value=>Array.isArray(value)?value:[];
 const number=value=>Number.isFinite(value)&&value>=0?value:null;
 const moduleState=state=>['running','ready','active'].includes(state)?'healthy':['error','failed'].includes(state)?'error':['stopped','unavailable'].includes(state)?'disabled':'unknown';
-const engineModule=engine=>({direct:'mihomo',mihomo:'mihomo',socks5:'mihomo',xray:'xray',outline:'outline',zapret:'zapret',tor:'tor',lantern:'lantern'}[engine]);
+const engineModule=engine=>({direct:'mihomo',mihomo:'mihomo',socks5:'mihomo',xray:'xray',outline:'outline',zapret:'zapret',tor:'tor',lantern:'lantern',geph:'geph'}[engine]);
 export const architectureClientId=client=>client.remote?'client:remote:'+client.accessPointId+':'+client.id:'client:'+(client.mac || client.ip || client.id);
 export function buildNetworkArchitecture(snapshot,{unavailable=false,loading=false}={}){
  const nodes=[],edges=[],byId=new Map(),edgeMap=new Map();

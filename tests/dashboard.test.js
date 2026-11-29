@@ -24,7 +24,7 @@ test('dashboard API requires auth and returns aggregates without connection meta
   assert.equal((await fetch(base+'/api/dashboard')).status,401);
   const setup=await fetch(base+'/api/auth/setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'admin',password:'test password 12345'})});
   const response=await fetch(base+'/api/dashboard',{headers:{Cookie:setup.headers.get('set-cookie').split(';')[0]}});assert.equal(response.status,200);const data=await response.json();
-  assert.equal(data.traffic.uploadTotal,1024);assert.equal(data.traffic.connections,1);assert.equal(data.counts.gateways,4);assert.equal(data.counts.accessPoints,0);assert.ok(!JSON.stringify(data).includes('private-marker'));assert.ok(data.memory.total>0);
+  assert.equal(data.traffic.uploadTotal,1024);assert.equal(data.traffic.connections,1);assert.equal(data.counts.gateways,5);assert.equal(data.counts.accessPoints,0);assert.ok(!JSON.stringify(data).includes('private-marker'));assert.ok(data.memory.total>0);
  }finally{await new Promise(r=>server.close(r));store.close();}
 });
 

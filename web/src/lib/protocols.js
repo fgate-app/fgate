@@ -35,6 +35,7 @@ protocols.find(item=>item.id==='ss').aliases.push('ss2022','ss-2022','shadowsock
 Object.assign(protocols.find(item=>item.id==='direct'),{path:mdiArrowTopRight,source:'Material Design Icons'});
 protocols.push({...symbol('socks4','SOCKS4','#86A1BE',protocolAssets.socks4.shapes.map(shape=>shape.path).join(' '),['socks-4']),...protocolAssets.socks4,source:'Provided SVG',kind:'provided'});
 
+protocols.push(symbol('geph','Geph','#49a69a','M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20m0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16m-1 3v4H7v2h4v4h2v-4h4v-2h-4V7z'));
 // Original monochrome symbols for local Tor and Lantern exits.
 for(const [id,label,color] of [['tor','Tor','#7d4698'],['lantern','Lantern','#e5a42a']]){
  const asset=protocolAssets[id];

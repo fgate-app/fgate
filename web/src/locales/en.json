@@ -2522,5 +2522,18 @@
   "The stored secrets encryption key is missing.": "The stored secrets encryption key is missing.",
   "Route is working": "Route is working",
   "Route is unavailable": "Route is unavailable",
-  "Route availability is not confirmed": "Route availability is not confirmed"
+  "Route availability is not confirmed": "Route availability is not confirmed",
+  "Geph account key": "Geph account key",
+  "Leave empty to keep the saved key": "Leave empty to keep the saved key",
+  "Connecting to the Geph network": "Connecting to the Geph network",
+  "Geph could not connect. Website checks were not started.": "Geph could not connect. Website checks were not started.",
+  "Enter a Geph account key.": "Enter a Geph account key.",
+  "Invalid Geph account key.": "Invalid Geph account key.",
+  "Invalid Geph settings.": "Invalid Geph settings.",
+  "The Geph module is not installed.": "The Geph module is not installed.",
+  "Preparing Geph": "Preparing Geph",
+  "Geph does not support UDP traffic.": "Geph does not support UDP traffic.",
+  "Geph network": "Geph network",
+  "The Geph client is running.": "The Geph client is running.",
+  "Geph could not connect.": "Geph could not connect."
 }

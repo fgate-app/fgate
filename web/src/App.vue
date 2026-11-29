@@ -453,6 +453,7 @@ function savePassword(payload) {
 
 function exitType(profile) {
   if(profile.engine==='lantern')return 'Lantern · TCP';
+  if(profile.engine==='geph')return 'Geph · TCP';
   if (profile.engine === 'zapret')
     return zapretSettings.value ? zapretStrategyLabel.value : `${profile.protocol.toUpperCase()} · ${t('по умолчанию')}`;
 

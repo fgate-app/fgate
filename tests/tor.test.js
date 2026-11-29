@@ -25,7 +25,7 @@ test('Tor settings normalize legacy records and reject invalid/injected options'
 });
 test('Tor profiles persist settings, edit in place, normalize old data and allow only outer wrapping',()=>{
  const store=new Store(':memory:');try{const tor=store.profiles().find(row=>row.engine==='tor'),proxy=store.importProfile({value:'socks5://198.51.100.1:443'});assert.equal(tor.engine,'tor');assert.equal(gatewayEditor(store.profileSnapshot(tor.id)).settings.mode,'snowflake');
- assert.equal(tor.builtin,1);assert.equal(tor.enabled,false);assert.deepEqual(store.profiles().slice(0,4).map(row=>row.engine),['direct','tor','lantern','zapret']);store.updateProfile(tor.id,{settings:{mode:'snowflake'}});assert.throws(()=>store.updateProfile(tor.id,{name:'Private Tor'}));assert.equal(gatewayEditor(store.profileSnapshot(tor.id)).settings.mode,'snowflake');
+ assert.equal(tor.builtin,1);assert.equal(tor.enabled,false);assert.deepEqual(store.profiles().slice(0,5).map(row=>row.engine),['direct','tor','lantern','geph','zapret']);store.updateProfile(tor.id,{settings:{mode:'snowflake'}});assert.throws(()=>store.updateProfile(tor.id,{name:'Private Tor'}));assert.equal(gatewayEditor(store.profileSnapshot(tor.id)).settings.mode,'snowflake');
  assert.ok(gatewayWrapCandidates(store.profiles(),proxy.id).some(row=>row.id===tor.id));store.updateProfile(proxy.id,{gatewayId:tor.id});assert.throws(()=>store.updateProfile(tor.id,{gatewayId:proxy.id}));assert.throws(()=>store.removeProfile(tor.id));
  store.db.prepare('UPDATE profile_configs SET config=? WHERE profile_id=?').run('{}',tor.id);assert.equal(gatewayEditor(store.profileSnapshot(tor.id)).settings.connectTimeout,120);
  }finally{store.close();}

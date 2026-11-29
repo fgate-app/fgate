@@ -7,17 +7,24 @@ TOR_FILES=['tor/tor','tor/libcrypto.so.3','tor/libssl.so.3','tor/libevent-2.1.so
 def layout(root,platform):
  if platform not in ['linux-arm64','linux-amd64']:raise ValueError('Unsupported release platform')
  tor=json.loads((root/'packaging/tor.lock.json').read_text());lantern=json.loads((root/'packaging/lantern.lock.json').read_text());outline=next(x for x in json.loads((root/'packaging/modules.lock.json').read_text())['bundledModules'] if x['id']=='outline')
- return {'tor':(tor['version'],root/'server/tor/bin'/platform/tor['version']),'lantern':(lantern['version'],root/'server/lantern/bin'/platform/lantern['version']),'outline':(outline['bridgeVersion'],root/'server/outline/bin'/platform)}
+ result={'tor':(tor['version'],root/'server/tor/bin'/platform/tor['version']),'lantern':(lantern['version'],root/'server/lantern/bin'/platform/lantern['version'])}
+ if (root/'packaging/geph.lock.json').exists():
+  geph=json.loads((root/'packaging/geph.lock.json').read_text());result['geph']=(geph['version'],root/'server/geph/bin'/platform/geph['version'])
+ result['outline']=(outline['bridgeVersion'],root/'server/outline/bin'/platform)
+ return result
 def inventory(root,platform):
  modules={}
  for id,(version,folder) in layout(root,platform).items():
-  required=TOR_FILES if id=='tor' else ['lantern-headless','manifest.json','COPYING.txt','corresponding-source.tar.gz'] if id=='lantern' else ['outline-bridge']
+  required=TOR_FILES if id=='tor' else ['lantern-headless','manifest.json','COPYING.txt','corresponding-source.tar.gz'] if id=='lantern' else ['geph-client','manifest.json','COPYING.txt','corresponding-source.tar.gz'] if id=='geph' else ['outline-bridge']
   if any(not (folder/name).is_file() for name in required):raise ValueError('Missing release bundle: '+id+' '+platform)
-  for name in (['tor/tor','tor/pluggable_transports/lyrebird'] if id=='tor' else ['lantern-headless'] if id=='lantern' else ['outline-bridge']):
+  for name in (['tor/tor','tor/pluggable_transports/lyrebird'] if id=='tor' else ['lantern-headless'] if id=='lantern' else ['geph-client'] if id=='geph' else ['outline-bridge']):
    if elf_architecture(folder/name)!=platform:raise ValueError('Incompatible release binary: '+id)
   if id=='lantern':
    manifest=json.loads((folder/'manifest.json').read_text())
    if manifest.get('version')!=version or manifest.get('binarySha256')!=hashlib.sha256((folder/'lantern-headless').read_bytes()).hexdigest() or manifest.get('routing')!='proxy-only':raise ValueError('Unverified release Lantern module')
+  if id=='geph':
+   manifest=json.loads((folder/'manifest.json').read_text())
+   if manifest.get('version')!=version or manifest.get('transport')!='fg-egress-socks-v1' or manifest.get('binarySha256')!=hashlib.sha256((folder/'geph-client').read_bytes()).hexdigest():raise ValueError('Unverified release Geph module')
   if id=='tor':
    manifest=json.loads((folder/'manifest.json').read_text());lock=json.loads((root/'packaging/tor.lock.json').read_text())
    if manifest.get('version')!=version or manifest.get('sha256')!=lock['platforms'][platform]['sha256']:raise ValueError('Unverified release Tor module')
@@ -39,6 +46,7 @@ def prepare(root,platform):
   module_stage(id,'reuse' if folder.exists() else 'downloading' if id=='tor' else 'building',100 if folder.exists() else 15)
   print('FG_UPDATE_ACTION '+('reuse' if folder.exists() else 'download' if id=='tor' else 'build'),flush=True)
   if id=='outline' and not (folder/'outline-bridge').is_file():subprocess.run(['sh',str(root/'scripts/build-outline.sh'),'linux',platform.split('-')[1]],check=True)
+  if id=='geph' and not folder.is_dir():subprocess.run(['python3',str(root/'scripts/build-geph.py'),'--platform',platform,'--output',str(folder.parent)],check=True)
   if id=='lantern' and not folder.is_dir():subprocess.run(['python3',str(root/'scripts/build-lantern.py'),'--platform',platform,'--output',str(folder.parent)],check=True)
   if id=='tor' and not folder.is_dir():
    with tempfile.TemporaryDirectory(prefix='.stage-bundle-') as work:

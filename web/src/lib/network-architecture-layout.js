@@ -4,10 +4,10 @@ export function buildNetworkArchitectureLayout(data,options={}){
  const base=buildNetworkArchitecture(data,options),byId=new Map(base.nodes.map(node=>[node.id,node]));
  if(!data)return base;
  const ports=base.nodes.filter(node=>node.kind==='port'&&(data.network?.interfaces || []).some(port=>port.name===node.name&&['ethernet','wifi'].includes(port.type)));
- const moduleOrder=['tor','lantern','outline','xray','mihomo','zapret'];
+ const moduleOrder=['tor','lantern','geph','outline','xray','mihomo','zapret'];
  const modules=moduleOrder.map(id=>byId.get('module:'+id)).filter(Boolean);
  const filter=byId.get('module:adguard'),frp=byId.get('module:frp');
- const protocolFor=node=>{const profile=(data.profiles || []).find(profile=>'gateway:'+profile.id===node.id);return ['direct','tor','lantern','zapret'].includes(profile?.engine)?profile.engine:profile?.protocol || 'other';};
+ const protocolFor=node=>{const profile=(data.profiles || []).find(profile=>'gateway:'+profile.id===node.id);return ['direct','tor','lantern','geph','zapret'].includes(profile?.engine)?profile.engine:profile?.protocol || 'other';};
  // Preserve the same source/target order across this band. All exits served by
  // one module stay adjacent; mixed connection groups follow individual exits.
  const ranks=new Map(modules.map((module,index)=>[module.id,index]));

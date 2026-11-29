@@ -76,3 +76,8 @@ server/tor/bin
 !scripts/fetch-update-resource.mjs
 
 !scripts/configure-build-network.mjs
+
+!scripts/build-geph.py
+!scripts/patch-geph.py
+server/geph/bin
+!server/geph/source/*.tar.gz

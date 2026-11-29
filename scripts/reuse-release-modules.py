@@ -29,13 +29,16 @@ def reuse(source,target,platform):
     try:bundles.verify(source,platform)
     except (ValueError,OSError,KeyError):return result
     inputs={
+        'geph':['packaging/geph.lock.json','server/geph/egress.rs','server/geph/COPYING.txt','scripts/build-geph.py','scripts/patch-geph.py'],
         'tor':['packaging/tor.lock.json','scripts/fetch-tor.py'],
         'lantern':['packaging/lantern.lock.json','packaging/runtime.lock.json','server/lantern','scripts/build-lantern.py'],
         'outline':['packaging/runtime.lock.json','server/outline','scripts/build-outline.sh'],
     }
     old=bundles.layout(source,platform);new=bundles.layout(target,platform)
     for name,names in inputs.items():
-        version,folder=new[name];old_version,previous=old[name]
+        if name not in old or name not in new:continue
+        version,folder=new[name]
+        old_version,previous=old[name]
         if folder.exists():continue
         try:
             if version!=old_version:continue

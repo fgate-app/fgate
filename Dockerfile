@@ -9,13 +9,14 @@ RUN npm run build
 
 FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS modules-build
 ARG TARGETARCH
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates python3 make gcc g++ pkg-config libnetfilter-queue-dev libcap-dev zlib1g-dev libmnl-dev libnfnetlink-dev liblua5.4-dev libluajit-5.1-dev && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates python3 perl make gcc g++ pkg-config libnetfilter-queue-dev libcap-dev zlib1g-dev libmnl-dev libnfnetlink-dev liblua5.4-dev libluajit-5.1-dev && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
 COPY packaging ./packaging
 COPY scripts ./scripts
 COPY server/outline ./server/outline
 COPY server/lantern/upstream.go ./server/lantern/upstream.go
 COPY server/lantern/source ./server/lantern/source
+COPY server/geph ./server/geph
 RUN python3 scripts/fetch-runtime.py go --platform linux-${TARGETARCH} --output /opt/go
 ENV PATH="/opt/go/bin:${PATH}"
 RUN python3 scripts/release-bundles.py --platform linux-${TARGETARCH} --prepare
@@ -51,6 +52,7 @@ COPY --from=modules-build /build/server/access-points/bin ./server/access-points
 COPY --from=modules-build /build/server/outline/bin ./server/outline/bin
 COPY --from=modules-build /build/server/lantern/bin ./server/lantern/bin
 COPY --from=modules-build /build/server/tor/bin ./server/tor/bin
+COPY --from=modules-build /build/server/geph/bin ./server/geph/bin
 COPY --from=modules-build /build/packaging/release-bundles ./packaging/release-bundles
 RUN python3 scripts/release-bundles.py --platform linux-${TARGETARCH} \
  && install -m 0644 packaging/systemd/*.service /etc/systemd/system/ \

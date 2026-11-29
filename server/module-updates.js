@@ -47,7 +47,7 @@ export class ModuleUpdates {
  constructor({root=process.env.FREEDOMGATE_MODULES_DIR || '/opt/freedomgate/modules',state='/opt/freedomgate/module-updates',fetchImpl=fetch,healthFetch=fetch,execute=exec,install=null,restart=null,platform=process.platform,arch=process.arch}={}){
   Object.assign(this,{root,state,fetchImpl,healthFetch,execute,platform,arch});this.install=install || this.stage.bind(this);this.restart=restart || this.restartService.bind(this);this.rows={};this.task=null;this.interrupted=[];
   try{this.rows=JSON.parse(readFileSync(join(state,'status.json'),'utf8'));}catch{}
-  for(const id of ['system','outline','tor','lantern'])delete this.rows[id];
+  for(const id of ['system','outline','tor','lantern','geph'])delete this.rows[id];
   for(const row of Object.values(this.rows))if(activeStates.includes(row.state) || row.rollbackPending){this.interrupted.push(row);row.state='error';row.error="Update interrupted. Check the version and try again.";}
  }
  installation(id){return moduleInstallation(id,{root:this.root,platform:this.platform,legacyVersion:fallback[id],bundledDirectory:id==='frp'?new URL('./access-points/bin/'+this.platform+'-'+(this.arch==='x64'?'amd64':this.arch)+'/',import.meta.url).pathname:undefined});}

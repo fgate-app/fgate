@@ -104,7 +104,7 @@ cd "$ROOT"
 export DEBIAN_FRONTEND=noninteractive
 update_stage dependencies
 apt-get update
-apt-get install -y --no-install-recommends ca-certificates openssh-client curl python3 xz-utils tar unzip make gcc g++ pkg-config libnetfilter-queue-dev libcap-dev zlib1g-dev libmnl-dev libnfnetlink-dev liblua5.4-dev libluajit-5.1-dev hostapd dnsmasq-base nftables iproute2 iw rfkill procps iputils-ping kmod
+apt-get install -y --no-install-recommends ca-certificates openssh-client curl python3 xz-utils tar unzip perl make gcc g++ pkg-config libnetfilter-queue-dev libcap-dev zlib1g-dev libmnl-dev libnfnetlink-dev liblua5.4-dev libluajit-5.1-dev hostapd dnsmasq-base nftables iproute2 iw rfkill procps iputils-ping kmod
 # Own daemons are started by the helper, not the distribution's hostapd unit.
 # Do not stop or disable unrelated host services automatically.
 python3 -c 'import sys;assert sys.version_info >= (3,12), "Python 3.12 or newer is required."'

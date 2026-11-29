@@ -82,6 +82,7 @@ server/outline/bin/
 server/access-points/bin/
 server/lantern/bin/
 server/tor/bin/
+server/geph/bin/
 packaging/release-bundles/
 
 # Additional agent rules and instruction formats (at any directory depth)
@@ -105,3 +106,6 @@ agent-instructions/
 
 # Our modified Lantern source snapshot is an installation build input.
 !/server/lantern/source/*.tar.gz
+
+# Pinned Geph source is a release build input.
+!/server/geph/source/*.tar.gz

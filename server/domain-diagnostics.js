@@ -23,6 +23,11 @@ export async function diagnoseDomains({domains,local=false,checks,profile,signal
  };
  try{
   await run(steps[0],services.prepare,()=>{});
+  if(services.geph){
+   const step={id:'geph',kind:'geph',label:'Connecting to the Geph network',state:'pending'};steps.push(step);
+   await run(step,signal=>services.geph({signal,onProgress:value=>{report.gephConnection=value;emit();}}),value=>{report.gephConnection=value;});
+   if(report.gephConnection?.outcome!=='ok'){report.outcome='failed';report.progress.state=expired.signal.aborted?'budget-exhausted':'completed';report.finishedAt=new Date().toISOString();return report;}
+  }
   if(services.lantern){
    const step={id:'lantern',kind:'lantern',label:'Connecting to the Lantern proxy network',state:'pending'};steps.push(step);
    await run(step,signal=>services.lantern({signal,onProgress:value=>{report.lanternConnection=value;emit();}}),value=>{report.lanternConnection=value;});
@@ -107,7 +112,7 @@ export async function diagnoseDomains({domains,local=false,checks,profile,signal
    }
   }
   }
-  const allFailed=!local && !['tor','lantern'].includes(profile?.engine) && !endpointFailure && report.attempts.length && report.attempts.every(row=>row.outcome==='failed');
+  const allFailed=!local && !['tor','lantern','geph'].includes(profile?.engine) && !endpointFailure && report.attempts.length && report.attempts.every(row=>row.outcome==='failed');
   if(allFailed)await comparePaths();
   if(allFailed && report.pathComparison?.outcome!=='same-success' && services.strategies){
    const anchor={id:'strategies',kind:'strategies',state:'pending'};steps.push(anchor);const strategySteps=new Map();
@@ -142,6 +147,7 @@ export async function diagnoseDomains({domains,local=false,checks,profile,signal
 
 // Use the same evidence rules as the final report, rather than probe completion.
 export function diagnosticStepOutcome(kind,value){
+ if(kind==='geph')return value?.outcome || 'unavailable';
  if(kind==='lantern')return value?.outcome || 'unavailable';
  if(kind==='tor')return value?.outcome || 'unavailable';
  if(kind==='preparing')return 'ok';

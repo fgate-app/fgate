@@ -10,9 +10,9 @@ WEB=['src','public','dist','index.html','vite.config.js']
 RUNTIME_PACKAGES=['yaml']
 def ignored(folder,names):
     path=pathlib.Path(folder)
-    if path.parent.name=='bin' and path.name in ['linux-arm64','linux-amd64'] and path.parent.parent.name in ['tor','lantern']:
+    if path.parent.name=='bin' and path.name in ['linux-arm64','linux-amd64'] and path.parent.parent.name in ['tor','lantern','geph']:
         id=path.parent.parent.name;version=json.loads((path.parents[3]/'packaging'/(id+'.lock.json')).read_text())['version'];return [name for name in names if name!=version]
-    return [name for name in names if excluded(name) or name=='node_modules' or path.name=='bin' and str(path).endswith(('server/outline/bin','server/access-points/bin','server/lantern/bin','server/tor/bin')) and name not in ['linux-arm64','linux-amd64']]
+    return [name for name in names if excluded(name) or name=='node_modules' or path.name=='bin' and str(path).endswith(('server/outline/bin','server/access-points/bin','server/lantern/bin','server/tor/bin','server/geph/bin')) and name not in ['linux-arm64','linux-amd64']]
 def assemble(source,target,installer=False):
     source,target=pathlib.Path(source).resolve(),pathlib.Path(target).resolve()
     if source==target or any(target.is_relative_to(source/name) for name in [*DIRECTORIES,'scripts','web']):raise ValueError('Release destination must not overlap release inputs')
@@ -42,7 +42,7 @@ def assemble(source,target,installer=False):
         excluded=ignored(folder,names)
         if pathlib.Path(folder)==source/'docs':return [name for name in names if name!='licenses']
         if installer and pathlib.Path(folder)==source/'packaging':excluded.append('release-bundles')
-        if installer and pathlib.Path(folder).name in ['outline','access-points','lantern','tor'] and pathlib.Path(folder).parent.name=='server':excluded.append('bin')
+        if installer and pathlib.Path(folder).name in ['outline','access-points','lantern','tor','geph'] and pathlib.Path(folder).parent.name=='server':excluded.append('bin')
         if tracked is not None and pathlib.Path(folder).is_relative_to(source/'tests'):
             excluded.extend(name for name in names if not any(item==str((pathlib.Path(folder)/name).relative_to(source)) or item.startswith(str((pathlib.Path(folder)/name).relative_to(source))+'/') for item in tracked))
         return excluded

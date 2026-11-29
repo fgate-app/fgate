@@ -6,6 +6,7 @@ export async function applyRoutesIfReady(store, supervisor) {
   const groups = store.routeGroups();
   const profiles = store.profiles().map(profile=>supervisor.diagnosticEnabledIds?.has(profile.id)?{...profile,enabled:true,diagnosticOnly:profile.enabled===false}:profile);
   const configs = store.db.prepare('SELECT c.profile_id,c.engine,c.config,p.dpi_bypass AS dpiBypass FROM profile_configs c JOIN profiles p ON p.id=c.profile_id').all();
+  for(const config of configs)if(config.engine==='geph' && profiles.some(profile=>profile.id===config.profile_id && profile.enabled!==false))config.secret=store.gephKey(config.profile_id);
   const leases = [...readLeases(), ...store.staticLeases()];
   const addresses = new Map(leases.filter(lease => typeof lease.mac === 'string').map(lease => [lease.mac.toLowerCase(), lease.ip]));
   const resolvedDevices = devices.map(device => ({
