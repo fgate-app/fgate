@@ -88,7 +88,7 @@ const auth = ref(null), users = ref([]), login = ref(''), password = ref(''), us
 const subscriptionManager=ref(),subscriptionCount=ref(0);
 function subscriptionCountChanged(count){subscriptionCount.value=count;if(!count && connectionSection.value==='Подписки')connectionSection.value='Подключения';}
 const connectionSection = ref('Подключения'), connectionGroups = ref([]);
-const connectionTelemetry=useConnectionTelemetry((...args)=>api(...args),()=>page.value==='Подключения' && auth.value?.user?.id);
+const connectionTelemetry=useConnectionTelemetry((...args)=>api(...args),()=>['Подключения','Маршруты'].includes(page.value) && auth.value?.user?.id);
 async function loadConnectionGroups(){try{connectionGroups.value=await api('connection-groups');}finally{tableLoading.value.groups=false;}}
 async function loadUsers(){try{users.value=await api('users');}finally{tableLoading.value.users=false;}}
 
@@ -955,7 +955,7 @@ onMounted(() => run(loadAuth));
       <ConnectionJournalPage v-if="page==='Журнал'" v-model="journalFilter" :api="api" :can="can" :ask-confirm="askConfirm" />
       <ClientsSection ref="mapClientsPage" v-model="clientFilter" @journal="showClientJournal" v-if="page==='Клиенты'" :api="api" :run="run" :can="can" :busy="busy" />
       <IncomingConnectionsPage @journal="showAccessJournal" @clients="showAccessClients" v-if="page==='Точки доступа'" :api="api" :can="can" :ask-confirm="askConfirm" />
-      <RoutesPage ref="mapRoutesPage" @dns-settings="page='Настройки';settingsSection='DNS';adGuardDialog=true" v-if="page==='Маршруты'" v-model="routeSection" v-model:filter="routeFilter" :api="api" :run="run" :can="can" :ask-confirm="askConfirm" :profiles="profiles" :connection-groups="connectionGroups" :zapret-strategy="zapretSettings?.strategy" :busy="busy" @notice="notice=$event" />
+      <RoutesPage ref="mapRoutesPage" @dns-settings="page='Настройки';settingsSection='DNS';adGuardDialog=true" v-if="page==='Маршруты'" v-model="routeSection" v-model:filter="routeFilter" :api="api" :run="run" :can="can" :ask-confirm="askConfirm" :profiles="profiles" :connection-groups="connectionGroups" :telemetry="connectionTelemetry" :zapret-strategy="zapretSettings?.strategy" :busy="busy" @notice="notice=$event" />
       <div v-if="page==='Настройки' && settingsSection!=='Сеть'" id="settings-content" role="tabpanel" :aria-labelledby="'settings-tabs-tab-'+encodeURIComponent(settingsSection)">
         <template v-if="page==='Настройки' && settingsSection==='DNS'">
           <div v-if="!dns" class="card-stack">

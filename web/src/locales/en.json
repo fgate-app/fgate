@@ -2519,5 +2519,8 @@
   "Local module files could not be checked.": "Local module files could not be checked.",
   "The local backup key is missing. Recover the key or delete unreadable local copies before trying again.": "The local backup key is missing. Recover the key or delete unreadable local copies before trying again.",
   "Configuration restore failed and some files could not be rolled back. Use the safety backup to recover.": "Configuration restore failed and some files could not be rolled back. Use the safety backup to recover.",
-  "The stored secrets encryption key is missing.": "The stored secrets encryption key is missing."
+  "The stored secrets encryption key is missing.": "The stored secrets encryption key is missing.",
+  "Route is working": "Route is working",
+  "Route is unavailable": "Route is unavailable",
+  "Route availability is not confirmed": "Route availability is not confirmed"
 }

@@ -1,4 +1,6 @@
 <script setup>
+import RouteHealth from '../components/RouteHealth.vue';
+import {routeHealth} from '../lib/route-health.js';
 import {formatBinaryBytes as bytes} from '../lib/traffic-format.js';
 import AppTableValue from '../components/AppTableValue.vue';
 import AppSwitch from '../components/AppSwitch.vue';
@@ -20,7 +22,7 @@ import DeviceRouteDialog from '../components/DeviceRouteDialog.vue';
 import LocalRouteDialog from '../components/LocalRouteDialog.vue';
 import { usePreferences } from '../preferences.js';
 import { isInteractive } from '../lib/interactions.js';
-const props = defineProps(['api', 'run', 'can', 'askConfirm', 'profiles', 'connectionGroups', 'zapretStrategy', 'busy']);
+const props = defineProps(['api', 'run', 'can', 'askConfirm', 'profiles', 'connectionGroups', 'telemetry', 'zapretStrategy', 'busy']);
 
 const {
   api,
@@ -270,7 +272,7 @@ defineExpose({performEntityAction,createEntity:()=>{if(can('settings:write'))ope
                   <strong>{{group.name}}</strong>
                 </td>
                 <td>
-                  <div class="route-destination" data-testid="route-label"><AppTableValue :value="routeLabel(group.routeId)" /></div>
+                  <div class="route-destination" data-testid="route-label"><RouteHealth :state="routeHealth(group.routeId,profiles,connectionGroups,telemetry)" /><AppTableValue :value="routeLabel(group.routeId)" /></div>
                   <small v-if="usesZapret(group.routeId)" class="route-strategy" data-testid="group-zapret-strategy"><AppTableValue :value="groupStrategyLabel(group)" /></small>
                 </td>
                 <td data-testid="route-traffic"><span class="table-traffic-value" :title="routeTraffic('groups',group)"><AppTableValue :value="routeTraffic('groups',group)" /></span></td>
@@ -314,7 +316,7 @@ defineExpose({performEntityAction,createEntity:()=>{if(can('settings:write'))ope
                 </td>
                 <td>{{device.identifier}}</td>
                 <td>
-                  <div class="route-destination" data-testid="route-label"><AppTableValue :value="routeLabel(device.routeId)" /></div>
+                  <div class="route-destination" data-testid="route-label"><RouteHealth :state="routeHealth(device.routeId,profiles,connectionGroups,telemetry)" /><AppTableValue :value="routeLabel(device.routeId)" /></div>
                   <small v-if="usesZapret(device.routeId)" class="route-strategy"><AppTableValue :value="groupStrategyLabel(device)" /></small>
                 </td>
                 <td data-testid="route-traffic"><span class="table-traffic-value" :title="routeTraffic('devices',device)"><AppTableValue :value="routeTraffic('devices',device)" /></span></td>
@@ -368,6 +370,6 @@ defineExpose({performEntityAction,createEntity:()=>{if(can('settings:write'))ope
 
 <style scoped>
 .route-row-actions{display:flex;justify-content:flex-end;align-items:center;gap:var(--space-2)}
-.route-destination{color:var(--color-text-primary)}
+.route-destination{display:flex;align-items:center;gap:var(--space-2);color:var(--color-text-primary);min-width:0}
 .route-strategy{display:block;color:var(--color-text-secondary);font-size:var(--font-size-body);font-weight:400}
 </style>
