@@ -1,3 +1,4 @@
+import {isGlobalBlock} from '../shared/rule-devices.js';
 import {normalizeRouteEntry,routeEntrySelection} from '../shared/route-preset-entries.js';
 import {isIP} from 'node:net';
 import {createRouteValidation} from '../shared/route-validation.js';
@@ -50,4 +51,14 @@ export function groupDnsEntries(group){
  // DNS allow rules would override unrelated block groups. Restricted service
  // presets are enforced by mihomo instead; other DNS blocks remain independent.
  return [...new Set([...(group.manualEntries || []),...group.presets.filter(preset=>!preset.exclusions?.length).flatMap(preset=>preset.entries || [])])];
+}
+
+export function groupAdguardRules(group){
+ if(!isGlobalBlock(group))return [];
+ return [...groupDnsEntries(group).map(adguardDomainRule).filter(Boolean),...(group.dnsRules || [])];
+}
+export function adguardRuleOwners(groups,managed){
+ const owners=new Map();
+ for(const group of groups)if(group.enabled!==false && isGlobalBlock(group))for(const rule of groupDnsEntries(group).map(adguardDomainRule).filter(Boolean))if(managed.has(rule) && !owners.has(rule))owners.set(rule,{id:group.id,name:group.name});
+ return Object.fromEntries(owners);
 }

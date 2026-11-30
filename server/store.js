@@ -1,4 +1,4 @@
-import {normalizeRuleDevices,isGlobalBlock} from '../shared/rule-devices.js';
+import {normalizeRuleDevices,isGlobalBlock,validateRuleDevicePolicy} from '../shared/rule-devices.js';
 import {AccessPointRepository} from './access-points/repository.js';
 import {parseAmneziaProfile} from './amnezia-profile.js';
 import {recoverConfigurationFiles} from './configuration-files.js';
@@ -385,7 +385,7 @@ export class Store {
     if (!name || name.length > 100) throw new Error("Specify a group name of up to 100 characters.");
     const devices=normalizeRuleDevices(input?.devices,isIP);
     const policy=normalizeDnsPolicy(input);
-    if(devices.length && hasDnsPolicy(policy))throw Error('Device-scoped rules cannot contain custom DNS filters.');
+    validateRuleDevicePolicy(devices,policy);
     const refs=bindRoutePresets(input?.presetIds ?? []);
     const rawEntries=input?.entries;
     const entries = (hasDnsPolicy(policy) || refs.length) && (!rawEntries || (Array.isArray(rawEntries)?!rawEntries.length:!String(rawEntries).trim()))?[]:normalizeRouteEntries(rawEntries);
@@ -405,7 +405,7 @@ export class Store {
     if (!name || name.length > 100) throw new Error("Specify a group name of up to 100 characters.");
     const devices=normalizeRuleDevices(input?.devices ?? current.devices,isIP);
     const policy=normalizeDnsPolicy({...current,...input});
-    if(devices.length && hasDnsPolicy(policy))throw Error('Device-scoped rules cannot contain custom DNS filters.');
+    validateRuleDevicePolicy(devices,policy);
     const previous=readRoutePresets(this.db.prepare('SELECT domain_presets FROM route_groups WHERE id=?').get(id).domain_presets);
     const refs=bindRoutePresets(input?.presetIds ?? current.presetIds,previous);
     const rawEntries=input?.entries ?? current.manualEntries;

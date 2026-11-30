@@ -2543,5 +2543,6 @@
   "Enter a valid device IP address.": "Enter a valid device IP address.",
   "Device-scoped rules cannot contain custom DNS filters.": "Device-scoped rules cannot contain custom DNS filters.",
   "Global blocking rules have a fixed priority.": "Global blocking rules have a fixed priority.",
-  "Select a valid AdGuard protection state.": "Select a valid AdGuard protection state."
+  "Select a valid AdGuard protection state.": "Select a valid AdGuard protection state.",
+  "Could not restore AdGuard settings. Check the service and retry.": "Could not restore AdGuard settings. Check the service and retry."
 }

@@ -22,6 +22,8 @@ import { parseAddresses, parseRcode } from './dns-probe.js';
 const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 
 const BLOCKED_NAME = 'blocked.example';
+const FILTERING_UNCONFIRMED='Filtering is unconfirmed: the test domain was not blocked.';
+const blockedResponse=answer=>answer?.rcode===3 || Array.isArray(answer?.addresses) && answer.addresses.includes('0.0.0.0');
 
 // AdGuard Home config. schema_version is required, otherwise the migrator
 // tries to upgrade an "old" config and rejects our lists.
@@ -101,6 +103,7 @@ export class AdGuardSupervisor {
     upstreamPort = Number(process.env.FREEDOMGATE_MIHOMO_DNS_PORT || 15353),
     webPort = Number(process.env.FREEDOMGATE_ADGUARD_WEB_PORT || 13000),
     request = globalThis.fetch,
+    queryDns = query,
   } = {}) {
     this.binary = binary;
     this.dir = join(stateDir, 'adguard');
@@ -109,6 +112,7 @@ export class AdGuardSupervisor {
     this.upstreamPort = upstreamPort;
     this.webPort = webPort;
     this.request = request;
+    this.queryDns=queryDns;
     this.process = null;
     this.state = existsSync(binary) ? 'stopped' : 'unavailable';
     this.error = null;
@@ -187,7 +191,8 @@ export class AdGuardSupervisor {
       await this.#control('querylog/config/update',{...logBefore,enabled:value.logEnabled,interval:value.logInterval},5000,'PUT');
     };
     try{await apply(settings);}catch(error){await apply(before).catch(()=>{});throw error;}
-    this.protectionEnabled=settings.protectionEnabled;this.filtering=settings.protectionEnabled;this.error=null;
+    let observed=null;if(settings.protectionEnabled)try{observed=await this.queryDns(this.listenPort,BLOCKED_NAME);}catch{}
+    this.protectionEnabled=settings.protectionEnabled;this.filtering=settings.protectionEnabled && blockedResponse(observed);this.error=!settings.protectionEnabled || this.filtering?null:FILTERING_UNCONFIRMED;
     return settings;
   }
   async policySnapshot(){const data=await this.#control('filtering/status');return {filters:data.filters || [],userRules:await this.userRules()};}
@@ -287,11 +292,10 @@ export class AdGuardSupervisor {
       return { ok: false, error: this.error };
     }
     this.state = 'running';
-    if(this.settingsResolver?.())await this.configure(this.settingsResolver());
-    if(this.protectionEnabled && !ready.filtering){const checked=await this.#waitReady();ready.filtering=checked.filtering===true;}
+    const saved=this.settingsResolver?.();if(saved){await this.configure(saved);ready.filtering=this.filtering;}
     this.filtering = this.protectionEnabled && ready.filtering;
     this.appliedAt = new Date().toISOString();
-    this.error = !this.protectionEnabled || ready.filtering ? null : "Filtering is unconfirmed: the test domain was not blocked.";
+    this.error = !this.protectionEnabled || ready.filtering ? null : FILTERING_UNCONFIRMED;
     return { ok: true, filtering: this.filtering, warning: this.error || undefined };
   }
 
@@ -346,10 +350,10 @@ export class AdGuardSupervisor {
     const started = Date.now();
     while (Date.now() - started < timeout) {
       if (!this.process) return { ok: false, error: "AdGuard Home did not start" };
-      const upstream = await query(this.listenPort, 'example.com');
+      const upstream = await this.queryDns(this.listenPort, 'example.com');
       if (upstream && upstream.rcode === 0) {
-        const blocked = await query(this.listenPort, BLOCKED_NAME);
-        const filtering = Boolean(blocked) && (blocked.rcode === 3 || blocked.addresses.includes('0.0.0.0'));
+        const blocked = await this.queryDns(this.listenPort, BLOCKED_NAME);
+        const filtering = blockedResponse(blocked);
         return { ok: true, filtering };
       }
       await delay(250);

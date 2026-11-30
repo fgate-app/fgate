@@ -1,5 +1,5 @@
 import {isIP} from 'node:net';
-import {groupDnsEntries,adguardDomainRule as domainRule} from './route-entries.js';
+import {groupAdguardRules,adguardDomainRule as domainRule} from './route-entries.js';
 
 // The routes list owns simple domain blocking. AdGuard is an implementation
 // detail; unrelated advanced filtering rules remain untouched.
@@ -36,7 +36,7 @@ export class FilterPolicy {
     }
   }
   async migrateSubscriptions(){
-    const groups=this.store.routeGroups(),legacy=groups.filter(group=>group.dnsFilters?.length);
+    const groups=this.store.routeGroups(),legacy=groups.filter(group=>!group.devices?.length && group.dnsFilters?.length);
     if(!legacy.length)return;
     const settings=this.store.adGuardSettings() || await this.filter.configuration?.() || {};
     const subscriptions=[...(settings.subscriptions || []),...legacy.flatMap(group=>group.dnsFilters.map(source=>({...source,enabled:group.enabled!==false})))];
@@ -45,7 +45,16 @@ export class FilterPolicy {
   }
   load() {return this.#run(async()=>{await this.#import();await this.migrateSubscriptions();});}
   mutate(action){return this.#run(async()=>{await this.#import();await this.migrateSubscriptions();return action();});}
-  change(action,{apply}={}) {return this.#run(async()=>{
+  change(action,options={}) {return this.#run(()=>this.#change(action,options));}
+  async configureAdGuard(input){
+    return this.#run(async()=>{
+      await this.#import();await this.migrateSubscriptions();
+      const runtimeBefore=await this.filter.configuration(),saved=this.store.adGuardSettings() || runtimeBefore;let applied=false;
+      try{return await this.#change(async()=>{const value=await this.filter.configure({...saved,...input});applied=true;this.store.saveAdGuardSettings(value);return value;});}
+      catch(error){if(applied)try{await this.filter.configure(runtimeBefore);}catch{throw Error('Could not restore AdGuard settings. Check the service and retry.');}throw error;}
+    });
+  }
+  async #change(action,{apply}={}) {
     await this.#import();await this.migrateSubscriptions();
     const beforeState=this.store.filterRuleState();
     const tables=['route_groups','local_routes','adguard_settings','device_routes','static_leases'];
@@ -58,7 +67,7 @@ export class FilterPolicy {
     if(this.#available() && this.filter.reconcileUserRules) {
       const state=this.store.filterRuleState();
       const groups=this.store.routeGroups().filter(group=>group.enabled!==false && group.routeId==='block');
-      const desired=[...new Set(groups.flatMap(group=>[...(!group.devices?.length?groupDnsEntries(group).map(domainRule).filter(Boolean):[]),...(group.dnsRules || [])]))];
+      const desired=[...new Set(groups.flatMap(groupAdguardRules))];
       for(const {alias,target} of this.store.localRoutes().filter(route=>route.enabled!==false)) {
         // CIDR routes describe networks, not individual DNS answers.
         if(target.includes('/'))continue;
@@ -89,5 +98,5 @@ export class FilterPolicy {
       if(applyStarted)try{await apply();}catch{throw Error('Could not restore routing after a failed change. Check the routing engine and retry.');}
       throw error;
     }
-  });}
+  }
 }

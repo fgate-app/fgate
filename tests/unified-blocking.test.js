@@ -86,3 +86,14 @@ test('failed subscription changes restore route data and previously active DNS p
 
  }finally{store.close();}
 });
+
+test('concurrent AdGuard patches read the last committed settings instead of overwriting each other',async()=>{
+ const store=new Store(':memory:');let current=normalizeAdGuardSettings(),release,started;const waiting=new Promise(r=>started=r),blocked=new Promise(r=>release=r),calls=[];store.saveAdGuardSettings(current);
+ const filter={status:()=>({state:'running'}),configuration:async()=>({...current}),configure:async input=>{const value=normalizeAdGuardSettings(input);calls.push(value);if(calls.length===1){started();await blocked;}current=value;return value;},userRules:async()=>[],reconcileUserRules:async()=>{}};const policy=new FilterPolicy(store,filter);
+ try{const first=policy.configureAdGuard({protectionEnabled:false});await waiting;const second=policy.configureAdGuard({cacheSize:8388608});await Promise.resolve();assert.equal(calls.length,1);release();await Promise.all([first,second]);assert.equal(current.protectionEnabled,false);assert.equal(current.cacheSize,8388608);assert.equal(store.adGuardSettings().protectionEnabled,false);assert.equal(store.adGuardSettings().cacheSize,8388608);}finally{release?.();store.close();}
+});
+test('AdGuard rollback finishes before another settings patch enters the policy queue',async()=>{
+ const store=new Store(':memory:');let current=normalizeAdGuardSettings(),fail=true;const calls=[];store.saveAdGuardSettings(current);
+ const policy=new FilterPolicy(store,{status:()=>({state:'running'}),configuration:async()=>({...current}),configure:async value=>{current=normalizeAdGuardSettings(value);calls.push(current.protectionEnabled);return current;},userRules:async()=>[],reconcileUserRules:async()=>{if(fail){fail=false;throw Error('Fixture reconciliation failure');}}});
+ try{await Promise.all([assert.rejects(policy.configureAdGuard({protectionEnabled:false}),/reconciliation failure/),policy.configureAdGuard({cacheSize:8388608})]);assert.deepEqual(calls,[false,true,true]);assert.equal(current.protectionEnabled,true);assert.equal(current.cacheSize,8388608);assert.equal(store.adGuardSettings().protectionEnabled,true);}finally{store.close();}
+});

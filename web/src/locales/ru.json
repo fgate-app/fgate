@@ -2543,5 +2543,6 @@
   "Enter a valid device IP address.": "Укажите корректный IP-адрес устройства.",
   "Device-scoped rules cannot contain custom DNS filters.": "Правила для выбранных устройств не могут содержать пользовательские DNS-фильтры.",
   "Global blocking rules have a fixed priority.": "Общие блокировки имеют фиксированный приоритет.",
-  "Select a valid AdGuard protection state.": "Укажите корректное состояние защиты AdGuard."
+  "Select a valid AdGuard protection state.": "Укажите корректное состояние защиты AdGuard.",
+  "Could not restore AdGuard settings. Check the service and retry.": "Не удалось восстановить настройки AdGuard. Проверьте службу и повторите попытку."
 }

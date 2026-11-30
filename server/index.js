@@ -39,7 +39,7 @@ import {gatewayPeer,diagnoseEndpoint} from './endpoint-diagnostics.js';
 import {applyRoutesIfReady,pinDeviceRoute} from './route-runtime.js';
 import {isAdminHost} from './admin-host.js';
 import {createBlockedJournal} from './blocked-journal.js';
-import {groupDnsEntries,adguardDomainRule} from './route-entries.js';
+import {adguardRuleOwners} from './route-entries.js';
 import {createConnectionJournal} from './connection-journal.js';
 import {createInterfaceTraffic} from './network-traffic.js';
 import {DomainListUpdates} from './domain-list-updates.js';
@@ -116,7 +116,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
       if(!filter?.blockedQueries)return {data:[]};
       const data=await filter.blockedQueries(),groups=store.routeGroups().filter(group=>group.enabled!==false);
       const managed=new Set(store.filterRuleState().managed);
-      const routeRules=Object.fromEntries(groups.filter(group=>group.routeId==='block').flatMap(group=>groupDnsEntries(group).map(entry=>adguardDomainRule(entry)).filter(rule=>rule && managed.has(rule)).map(rule=>[rule,{id:group.id,name:group.name}])));
+      const routeRules=adguardRuleOwners(groups,managed);
       return {...data,routeRules};
     }
   });
@@ -659,11 +659,11 @@ export function createServer(store, { supervisor = null, filter = null, interfac
       if(key==='PUT /api/settings') return send(200,store.updateSettings(body));
       if(key==='GET /api/dns/adguard'){
         if(!filter?.configuration)return send(503,{error:"AdGuard Home is unavailable."});
-        await filterPolicy.load();return send(200,{...await filter.configuration(),subscriptions:store.adGuardSettings()?.subscriptions || []});
+        return send(200,await filterPolicy.mutate(async()=>({...await filter.configuration(),subscriptions:store.adGuardSettings()?.subscriptions || []})));
       }
       if(key==='PUT /api/dns/adguard'){
         if(!filter?.configure)return send(503,{error:"AdGuard Home is unavailable."});
-        await filterPolicy.load();const previous=store.adGuardSettings() || await filter.configuration(),value=await filter.configure({...previous,...body});try{await filterPolicy.change(()=>store.saveAdGuardSettings(value));}catch(error){if(previous){store.saveAdGuardSettings(previous);await filter.configure(previous).catch(()=>{});}throw error;}return send(200,value);
+        return send(200,await filterPolicy.configureAdGuard(body));
       }
       if(key==='GET /api/diagnostics/dns/providers')return send(200,dnsMatrixCatalog());
       if(key==='GET /api/dns') return send(200,{settings:store.dnsSettings(),resolvers:dnsResolvers,bootstrap:bootstrapResolvers,engine:supervisor?supervisor.status():{state:'unavailable'},filter:filter?filter.status():{state:'unavailable'}});

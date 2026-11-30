@@ -1,4 +1,5 @@
-import {normalizeRuleDevices} from '../shared/rule-devices.js';
+import {normalizeDnsPolicy} from '../shared/adguard-policy.js';
+import {normalizeRuleDevices,validateRuleDevicePolicy} from '../shared/rule-devices.js';
 import {isIP} from 'node:net';
 import {replaceConfigurationFile,beginConfigurationFiles,commitConfigurationFiles,finishConfigurationFiles,recoverConfigurationFiles,CONFIGURATION_FILES} from './configuration-files.js';
 import {telegramRepository,readTelegram,writeTelegram,normalizeTelegram} from './telegram-settings.js';
@@ -83,7 +84,7 @@ export class ConfigurationBackups{
     if(array?!Array.isArray(parsed):!parsed || typeof parsed!=='object' || Array.isArray(parsed))throw fail('Invalid configuration file.');
    }
    for(const row of snapshot.tables.route_groups){
-    normalizeRuleDevices(JSON.parse(row.devices || '[]'),isIP);
+    validateRuleDevicePolicy(normalizeRuleDevices(JSON.parse(row.devices || '[]'),isIP),normalizeDnsPolicy({...JSON.parse(row.dns_policy || '{}'),routeId:row.route_id}));
     const refs=JSON.parse(row.domain_presets || '[]');
     if(!Array.isArray(refs)||refs.length>64||readRoutePresets(row.domain_presets).length!==refs.length||new Set(refs.map(ref=>ref.id)).size!==refs.length)throw fail('Invalid configuration file.');
    }

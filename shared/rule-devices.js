@@ -5,3 +5,7 @@ export function normalizeRuleDevices(value=[],isIP){
 }
 
 export const isGlobalBlock=rule=>(rule.routeId || rule.route_id)==='block' && !rule.devices?.length;
+
+export function validateRuleDevicePolicy(devices,policy){
+ if(devices.length && (policy.dnsFilters?.length || policy.dnsRules?.length))throw Error('Device-scoped rules cannot contain custom DNS filters.');
+}
