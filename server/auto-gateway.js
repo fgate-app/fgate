@@ -1,5 +1,6 @@
+import {resolveGatewayGroups} from './gateway-groups.js';
 import {createHash} from 'node:crypto';
-import {isAutoGroup,localExit,autoMembers} from '../shared/auto-group.js';
+import {isAutoGroup,localExit} from '../shared/auto-group.js';
 import {applyRoutesIfReady} from './route-runtime.js';
 
 // Selection remains mihomo url-test's job. This controller only lends runtime
@@ -7,7 +8,7 @@ import {applyRoutesIfReady} from './route-runtime.js';
 export class AutoGateway {
  constructor(store,supervisor,{serialize=fn=>fn(),now=Date.now,cooldown=900000,canRun=()=>true}={}){Object.assign(this,{store,supervisor,serialize,now,cooldown,canRun});this.tried=new Map();this.active=null;this.state='idle';this.closed=false;this.task=null;this.started=now();}
  snapshot(){return {state:this.state,activeId:this.active?.id || null,activatedIds:[...(this.supervisor?.autoEnabledIds || [])]};}
- groups(){return this.store.connectionGroups().map(group=>isAutoGroup(group)?{...group,resolvedMembers:group.enabled?autoMembers(this.store.profiles(),group.autoSettings,{active:new Set(this.supervisor?.autoCandidateId?[this.supervisor.autoCandidateId]:[]),directReady:!group.autoSettings.wakeDisabled || this.supervisor?.autoDirectReady===true}):[],runtime:this.snapshot()}:group);}
+ groups(){return resolveGatewayGroups(this.store,this.supervisor).map(group=>isAutoGroup(group)?{...group,runtime:this.snapshot()}:group);}
  tick(){if(this.task || this.closed)return this.task || Promise.resolve();this.task=this.round().catch(()=>{this.state='error';}).finally(()=>{this.task=null;});return this.task;}
  async activate(ids,directReady,candidate=null){
   if(this.closed)return;

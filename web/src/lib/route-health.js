@@ -13,7 +13,8 @@ export function routeHealth(id,profiles=[],groups=[],telemetry){
  }
  if(!groups.some(row=>row.id===id) || groups.find(row=>row.id===id)?.enabled===false)return 'error';
  let members;
- try{expandConnectionGroup(groups,id,{rejectCycles:true});members=expandConnectionGroup(groups,id);}catch{return 'unknown';}
+ try{expandConnectionGroup(groups,id,{rejectCycles:true});members=expandConnectionGroup(groups,id,{includeFallback:true});}catch{return 'unknown';}
+ if(telemetry?.groups?.[id]?.blocked)return 'error';
  const effective=connectionGroupContains(groups,id,AUTO_GROUP_ID,{activeOnly:true})?profiles.map(p=>p.automaticActive && groups.find(row=>row.id===AUTO_GROUP_ID)?.resolvedMembers?.includes(p.id)?{...p,enabled:true}:p):profiles;
  const states=members.map(member=>routeHealth(member,effective,[],telemetry));
  if(!members.length || states.every(state=>state==='error'))return 'error';

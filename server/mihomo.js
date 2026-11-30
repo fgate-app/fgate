@@ -1,3 +1,4 @@
+import {isRegionalGroup} from '../shared/geography.js';
 import {AUTO_GROUP_ID,isAutoGroup} from '../shared/auto-group.js';
 import {isGlobalBlock} from '../shared/rule-devices.js';
 import {GephSupervisor} from './geph/runtime.js';
@@ -134,16 +135,29 @@ export function buildMihomoConfig(settings, { mixedPort = 7890, dnsPort = 15353,
     proxyGroups.push(`  - name: ${tag}`, '    type: select', '    proxies:', '      - REJECT');
     proxyTags.add(tag);
   }
-  const connectionGroupTags = new Map();
+  const connectionGroupTags = new Map((routes.connectionGroups || []).map(group=>[group.id,`cg-${group.id}`]));
+  const groupMap=new Map((routes.connectionGroups || []).map(group=>[group.id,group]));
+
   for (const group of routes.connectionGroups || []) {
     const includesAuto=isAutoGroup(group) || connectionGroupContains(routes.connectionGroups,group.id,AUTO_GROUP_ID,{activeOnly:true});
-    const enabled=group.enabled===false?[]:expandConnectionGroup(routes.connectionGroups,group.id).filter(id=>profileMap.has(id) && (routingAvailable(id) || includesAuto && routes.connectionGroups.find(isAutoGroup)?.resolvedMembers?.includes(id) && profileMap.get(id)?.automaticOnly && gatewayChainAvailable(routes.profiles,id)));
+    let valid=true;try{expandConnectionGroup(routes.connectionGroups,group.id,{rejectCycles:true});}catch{valid=false;}
+    const enabled=group.enabled===false || !valid?[]:expandConnectionGroup(routes.connectionGroups,group.id,{preserveRegionalGroups:true}).filter(id=>groupMap.has(id) && isRegionalGroup(groupMap.get(id)) || profileMap.has(id) && (routingAvailable(id) || includesAuto && routes.connectionGroups.find(isAutoGroup)?.resolvedMembers?.includes(id) && profileMap.get(id)?.automaticOnly && gatewayChainAvailable(routes.profiles,id)));
     const tag = `cg-${group.id}`;
     connectionGroupTags.set(group.id, tag);
-    const memberTag=id=>profileMap.get(id)?.engine==='direct'?'DIRECT':proxyTags.has(`p-${id.slice(0,8)}-grp`)?`p-${id.slice(0,8)}-grp`:'REJECT';
+    const memberTag=id=>groupMap.has(id)?`cg-${id}`:profileMap.get(id)?.engine==='direct'?'DIRECT':proxyTags.has(`p-${id.slice(0,8)}-grp`)?`p-${id.slice(0,8)}-grp`:'REJECT';
     const primary=enabled.filter(id=>!['direct','zapret'].includes(profileMap.get(id)?.engine)).map(memberTag);
     const reserve=[...enabled.filter(id=>profileMap.get(id)?.engine==='zapret'),...enabled.filter(id=>profileMap.get(id)?.engine==='direct')].map(memberTag);
     const health=['    url: https://www.gstatic.com/generate_204','    interval: 60','    timeout: 5000','    lazy: false'];
+    if(isRegionalGroup(group)){
+      const primaryTag=`${tag}-primary`,choiceTag=`${tag}-choice`,fallbackId=group.regionSettings?.fallbackId;
+      const fallbackGroup=groupMap.get(fallbackId),fallbackProfile=profileMap.get(fallbackId);
+      const fallbackAvailable=fallbackGroup?fallbackGroup.enabled!==false:!!fallbackProfile && routingAvailable(fallbackId);
+      const fallback=valid && group.enabled!==false && fallbackAvailable?memberTag(fallbackId):'REJECT';
+      proxyGroups.push(`  - name: ${primaryTag}`,'    type: url-test','    proxies:',...(enabled.length?enabled.map(memberTag):['REJECT']).map(member=>`      - ${member}`),...health,'    tolerance: 30');
+      proxyGroups.push(`  - name: ${choiceTag}`,`    type: ${fallbackId?'fallback':'select'}`,'    proxies:',`      - ${primaryTag}`,...(fallbackId?[`      - ${fallback}`,...health]:[]));
+      proxyGroups.push(`  - name: ${tag}`,'    type: select','    proxies:',`      - ${choiceTag}`,'      - REJECT');
+      continue;
+    }
     const primaryTag=reserve.length && primary.length?`${tag}-proxies`:tag;
     if(primary.length || !reserve.length){
       proxyGroups.push(`  - name: ${primaryTag}`,'    type: url-test','    proxies:',...(primary.length?primary:['REJECT']).map(member=>`      - ${member}`),...health,'    tolerance: 30');

@@ -1,4 +1,5 @@
-import {isAutoGroup,autoMembers} from '../shared/auto-group.js';
+import {isRegionalGroup,regionalPolicy} from '../shared/geography.js';
+import {resolveGatewayGroups} from './gateway-groups.js';
 import {readLeases} from './clients.js';
 
 export async function applyRoutesIfReady(store, supervisor) {
@@ -14,11 +15,24 @@ export async function applyRoutesIfReady(store, supervisor) {
     ...device,
     identifier: addresses.get(device.identifier.toLowerCase()) || device.identifier,
   }));
-  const connections=store.connectionGroups().map(group=>isAutoGroup(group)?{...group,resolvedMembers:group.enabled?autoMembers(profiles.filter(p=>!p.automaticOnly || p.id===supervisor.autoCandidateId),group.autoSettings,{directReady:!group.autoSettings.wakeDisabled || supervisor.autoDirectReady===true}):[]}:group);
+  const connections=resolveGatewayGroups(store,supervisor,{configs});
+  const regional=connections.filter(isRegionalGroup),previous=supervisor._routes?.connectionGroups || [];
+  if(supervisor.controller && supervisor.status().state==='running'){
+    for(const group of regional){
+      const before=previous.find(g=>g.id===group.id);
+      if(before && regionalPolicy(before)!==regionalPolicy(group))await supervisor.controller('/proxies/'+encodeURIComponent('cg-'+group.id),{method:'PUT',body:{name:'REJECT'}});
+    }
+  }
+  const previousRoutes=supervisor._routes;
   supervisor.setRoutes(resolvedDevices, groups, profiles, configs, connections);
+  const desiredRoutes=supervisor._routes;
   if (supervisor.status().state === 'running') {
+    try{
     const result = await supervisor.reapply();
     if (!result?.ok) throw new Error(result?.error || "Failed to apply routes.");
+    const currentGroups=regional.length?resolveGatewayGroups(store,supervisor):[];
+    if(supervisor.controller && supervisor._routes===desiredRoutes)for(const group of regional){if(regionalPolicy(currentGroups.find(g=>g.id===group.id))!==regionalPolicy(group))continue;await supervisor.controller('/proxies/'+encodeURIComponent('cg-'+group.id),{method:'PUT',body:{name:group.enabled===false?'REJECT':`cg-${group.id}-choice`}});}
+    }catch(error){if(previousRoutes && supervisor._routes===desiredRoutes)supervisor._routes=previousRoutes;throw error;}
   }
 }
 

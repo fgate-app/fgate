@@ -2665,5 +2665,20 @@
   "Try disabled gateways when enabled gateways are unavailable": "已启用网关不可用时尝试已停用的网关",
   "Allow Direct and DPI bypass when other gateways are unavailable": "其他网关不可用时允许直连和 DPI 绕过",
   "Enabled automatically": "自动启用",
-  "tableList.more": "另有 {count} 个"
+  "tableList.more": "另有 {count} 个",
+  "Region": "地区",
+  "Countries and regions": "国家和地区",
+  "Countries in selected regions": "所选地区包含的国家",
+  "Allow reserve gateway": "允许备用网关",
+  "Reserve gateway": "备用网关",
+  "Reserve active": "正在使用备用网关",
+  "Gateway group": "网关组",
+  "Regional gateway group": "出口地区网关组",
+  "New regional group": "新建地区网关组",
+  "Select valid countries or regions.": "请从列表中选择国家或地区。",
+  "Select an enabled reserve gateway or group.": "请选择已启用的备用网关或网关组。",
+  "Invalid regional gateway settings.": "地区网关设置无效。",
+  "Invalid reserve gateway.": "备用网关无效。",
+  "Gateway group type cannot be changed.": "无法更改网关组类型。",
+  "Invalid gateway group type.": "网关组类型无效。"
 }

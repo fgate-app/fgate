@@ -1,9 +1,10 @@
+import {isRegionalGroup,normalizeRegionSettings} from '../shared/geography.js';
 import {AUTO_GROUP_ID,isAutoGroup,normalizeAutoSettings,autoMembers} from '../shared/auto-group.js';
 import {normalizeRuleDevices,isGlobalBlock,validateRuleDevicePolicy} from '../shared/rule-devices.js';
 import {AccessPointRepository} from './access-points/repository.js';
 import {parseAmneziaProfile} from './amnezia-profile.js';
 import {recoverConfigurationFiles} from './configuration-files.js';
-import {expandConnectionGroup} from '../shared/connection-groups.js';
+import {connectionGroupLinks,expandConnectionGroup} from '../shared/connection-groups.js';
 import {readRoutePresets,bindRoutePresets,expandRoutePresets,presentRoutePresets} from './route-presets.js';
 import {normalizeTorSettings} from '../shared/tor.js';
 import {normalizeMihomoProxy,parseMihomoLink,nativeLinkPattern,mihomoTypes} from '../shared/mihomo-proxy.js';
@@ -69,7 +70,7 @@ export class Store {
     this.migrateRouteOrder();
     this.db.exec(`CREATE TABLE IF NOT EXISTS static_leases (mac TEXT PRIMARY KEY, ip TEXT NOT NULL UNIQUE, hostname TEXT, created_at TEXT NOT NULL);`);
     this.db.exec('CREATE TABLE IF NOT EXISTS connection_groups (id TEXT PRIMARY KEY, name TEXT NOT NULL, members TEXT NOT NULL, created_at TEXT NOT NULL)');
-    for(const [field,type] of [['builtin','INTEGER NOT NULL DEFAULT 0'],['enabled','INTEGER NOT NULL DEFAULT 1'],['auto_settings',"TEXT NOT NULL DEFAULT '{}'"]])if(!this.db.prepare('PRAGMA table_info(connection_groups)').all().some(c=>c.name===field))this.db.exec('ALTER TABLE connection_groups ADD COLUMN '+field+' '+type);
+    for(const [field,type] of [['builtin','INTEGER NOT NULL DEFAULT 0'],['enabled','INTEGER NOT NULL DEFAULT 1'],['auto_settings',"TEXT NOT NULL DEFAULT '{}'"],['kind',"TEXT NOT NULL DEFAULT 'manual'"],['region_settings',"TEXT NOT NULL DEFAULT '{}'"]])if(!this.db.prepare('PRAGMA table_info(connection_groups)').all().some(c=>c.name===field))this.db.exec('ALTER TABLE connection_groups ADD COLUMN '+field+' '+type);
     // Migrate databases created before engines existed.
     const columns = this.db.prepare('PRAGMA table_info(profiles)').all().map(column => column.name);
     if (!columns.includes('gateway_id')) this.db.exec('ALTER TABLE profiles ADD COLUMN gateway_id TEXT');
@@ -281,7 +282,7 @@ export class Store {
     if (!row) return false;
     if (row.builtin) throw new Error("Built-in gateways cannot be deleted.");
     if(this.db.prepare('SELECT 1 FROM profiles WHERE gateway_id=? LIMIT 1').get(id))throw new Error("This gateway wraps other connections. Update those connections first.");
-    if (this.connectionGroups().some(group => group.members.includes(id))) throw new Error("This connection is used by a group. Update the group first.");
+    if (this.connectionGroups().some(group => connectionGroupLinks(group).includes(id))) throw new Error("This connection is used by a group. Update the group first.");
     if (this.db.prepare('SELECT 1 FROM route_groups WHERE route_id=? UNION ALL SELECT 1 FROM device_routes WHERE route_id=? LIMIT 1').get(id,id)) throw new Error("This gateway is used by routes. Update or remove those routes first.");
     return transaction(this.db,()=>{
       this.db.prepare('DELETE FROM profile_configs WHERE profile_id=?').run(id);
@@ -292,8 +293,9 @@ export class Store {
 
   ensureAutoGroup(){this.db.prepare('INSERT OR IGNORE INTO connection_groups (id,name,members,created_at,builtin,enabled,auto_settings) VALUES (?,?,?,?,1,1,?)').run(AUTO_GROUP_ID,'Auto','[]',new Date().toISOString(),JSON.stringify(normalizeAutoSettings()));}
   connectionGroups() {
-    return this.db.prepare('SELECT id,name,members,builtin,enabled,auto_settings,created_at AS createdAt FROM connection_groups ORDER BY builtin DESC,created_at DESC').all().map(row=>{
-      const group={id:row.id,name:row.name,members:JSON.parse(row.members),createdAt:row.createdAt,enabled:row.enabled!==0,builtin:row.builtin===1};
+    return this.db.prepare('SELECT id,name,members,builtin,enabled,auto_settings,kind,region_settings,created_at AS createdAt FROM connection_groups ORDER BY builtin DESC,created_at DESC').all().map(row=>{
+      const group={id:row.id,name:row.name,members:JSON.parse(row.members),createdAt:row.createdAt,enabled:row.enabled!==0,builtin:row.builtin===1,kind:row.builtin===1?'auto':row.kind || 'manual'};
+      if(isRegionalGroup(group))return {...group,regionSettings:normalizeRegionSettings(JSON.parse(row.region_settings)),resolvedMembers:[]};
       return isAutoGroup(group)?{...group,autoSettings:normalizeAutoSettings(JSON.parse(row.auto_settings)),resolvedMembers:group.enabled?autoMembers(this.profiles(),normalizeAutoSettings(JSON.parse(row.auto_settings))):[]}:group;
     });
   }
@@ -301,6 +303,7 @@ export class Store {
     const groups=this.connectionGroups();
     const current = id ? groups.find(group => group.id === id) : null;
     if (id && !current) return null;
+    if(current && input?.kind!==undefined && input.kind!==current.kind)throw Error('Gateway group type cannot be changed.');
     if(isAutoGroup(current)){
       if(input?.name!==undefined && input.name!=='Auto' || input?.members!==undefined)throw Error('Automatic gateway membership cannot be edited.');
       if(input?.enabled!==undefined && typeof input.enabled!=='boolean')throw Error('Invalid gateway group state.');
@@ -311,21 +314,25 @@ export class Store {
 
     const name = String(input?.name ?? current?.name ?? '').trim();
     if (!name || name.length > 100) throw new Error("Specify a group name of up to 100 characters.");
-    const raw = input?.members ?? current?.members;
-    if (!Array.isArray(raw) || !raw.length || raw.length > 100 || raw.some(member => typeof member !== 'string')) throw new Error("Select between 1 and 100 connections.");
+    const kind=input?.kind ?? current?.kind ?? 'manual';
+    if(!['manual','region'].includes(kind))throw Error('Invalid gateway group type.');
+    const regionSettings=kind==='region'?normalizeRegionSettings(input?.regionSettings ?? current?.regionSettings):null;
+    const raw = kind==='region'?[]:input?.members ?? current?.members;
+    if (!Array.isArray(raw) || !raw.length && kind!=='region' || raw.length > 100 || raw.some(member => typeof member !== 'string')) throw new Error("Select between 1 and 100 connections.");
     const members = [...new Set(raw)];
     const profiles = new Set(this.profiles().map(profile => profile.id));
     const known=new Set([...profiles,...groups.map(group=>group.id)]);
     if (members.some(member => !known.has(member))) throw new Error("Connection or gateway group not found.");
+    if(regionSettings?.fallbackId){const target=groups.find(g=>g.id===regionSettings.fallbackId) || this.profiles().find(p=>p.id===regionSettings.fallbackId);if(!target || target.enabled===false && regionSettings.fallbackId!==current?.regionSettings?.fallbackId)throw Error('Select an enabled reserve gateway or group.');}
     if(input?.enabled!==undefined && typeof input.enabled!=='boolean')throw Error('Invalid gateway group state.');
-    const group = {id: current?.id || randomUUID(), name, members,enabled:input?.enabled ?? current?.enabled ?? true,builtin:false, createdAt: current?.createdAt || new Date().toISOString()};
+    const group = {id: current?.id || randomUUID(), name, members,kind,...(regionSettings?{regionSettings,resolvedMembers:[]}:{}),enabled:input?.enabled ?? current?.enabled ?? true,builtin:false, createdAt: current?.createdAt || new Date().toISOString()};
     expandConnectionGroup([...groups.filter(row=>row.id!==group.id),group],group.id,{rejectCycles:true});
-    this.db.prepare('INSERT INTO connection_groups (id,name,members,created_at,enabled) VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,members=excluded.members,enabled=excluded.enabled').run(group.id,name,JSON.stringify(members),group.createdAt,Number(group.enabled));
+    this.db.prepare('INSERT INTO connection_groups (id,name,members,created_at,enabled,kind,region_settings) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,members=excluded.members,enabled=excluded.enabled,region_settings=excluded.region_settings').run(group.id,name,JSON.stringify(members),group.createdAt,Number(group.enabled),kind,JSON.stringify(regionSettings || {}));
     return group;
   }
   removeConnectionGroup(id) {
     if(id===AUTO_GROUP_ID)throw Error('The automatic gateway group cannot be deleted.');
-    if(this.connectionGroups().some(group=>group.id!==id && group.members.includes(id)))throw new Error('This group is used by another group. Update the parent group first.');
+    if(this.connectionGroups().some(group=>group.id!==id && connectionGroupLinks(group).includes(id)))throw new Error('This group is used by another group. Update the parent group first.');
     if (this.db.prepare('SELECT 1 FROM route_groups WHERE route_id=? UNION ALL SELECT 1 FROM device_routes WHERE route_id=? LIMIT 1').get(id,id)) throw new Error("This group is used by routes. Update those routes first.");
     return this.db.prepare('DELETE FROM connection_groups WHERE id=?').run(id).changes > 0;
   }

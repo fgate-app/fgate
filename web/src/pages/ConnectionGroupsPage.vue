@@ -1,4 +1,5 @@
 <script setup>
+import AppTag from '../components/AppTag.vue';
 import {isAutoGroup} from '../../../shared/auto-group.js';
 import AppSwitch from '../components/AppSwitch.vue';
 import {connectionGroupActions} from '../lib/entity-actions.js';
@@ -10,8 +11,6 @@ import AppTable from '../components/AppTable.vue';
 import ProxyLatency from '../components/ProxyLatency.vue';
 import {ref,computed} from 'vue';
 import AppDataCard from '../components/AppDataCard.vue';
-import AppButton from '../components/AppButton.vue';
-import AppIcon from '../components/AppIcon.vue';
 import AppRowMenu from '../components/AppRowMenu.vue';
 import ConnectionGroupDialog from '../components/ConnectionGroupDialog.vue';
 import {isInteractive} from '../lib/interactions.js';
@@ -19,8 +18,8 @@ import {usePreferences} from '../preferences.js';
 const props=defineProps(['groups','profiles','telemetry','api','run','can','askConfirm','busy','routeCount','loading']);
 const emit=defineEmits(['changed','routes']);
 const {t}=usePreferences();
-const editor=ref({open:false,group:null});
-const open=group=>{editor.value={open:true,group};};
+const editor=ref({open:false,group:null,kind:'manual'});
+const open=(group,kind='manual')=>{editor.value={open:true,group,kind};};
 const name=id=>{const profile=props.profiles.find(profile=>profile.id===id);return profile?.builtin?t(profile.name):profile?.name || (props.groups.find(group=>group.id===id)?t('gatewayGroups.option',{name:props.groups.find(group=>group.id===id).name}):'—');};
 const actions=group=>connectionGroupActions({t,can:props.can}).filter(action=>action.value!=='delete' || !isAutoGroup(group));
 const members=group=>group.resolvedMembers || group.members;
@@ -40,22 +39,23 @@ defineExpose({createEntity:()=>{if(props.can('profiles:write'))open(null);},perf
 </script>
 <template>
   <AppDataCard :title="t('Группы подключений')" :count="filteredGroups.length">
-    <template #actions><AppButton v-if="can('profiles:write')" variant="secondary" icon-only :aria-label="t('Добавить группу')" data-testid="add-connection-group" :disabled="busy" @click="open(null)"><AppIcon name="plus" /></AppButton></template>
+    <template #actions><AppRowMenu v-if="can('profiles:write')" icon="plus" test-id="add-connection-group" :label="t('Добавить группу')" :disabled="busy" :actions="[{value:'manual',label:t('Gateway group')},{value:'region',label:t('Regional gateway group')}]" @select="open(null,$event)" /></template>
     <template v-if="filterOpen" #filters><AppGridFilters v-model="filter" :search-label="t('Поиск групп')" /></template>
     <div class="table-wrap"><AppTable :loading="loading" class="data-table" data-testid="connection-groups-list">
       <thead><tr><th class="toggle-col" :aria-label="t('Включено')"></th><th>{{t('Название')}}</th><th class="gateway-members-col">{{t('Подключения')}}</th><th>{{t('Активное подключение')}}</th><th>{{t('Пинг')}}</th><th>{{t('Маршруты')}}</th><th class="actions-col filter-column-head"><AppGridFilterToggle :open="filterOpen" :active="!!filter.query" data-testid="toggle-gateway-group-filter" @toggle="filterOpen=!filterOpen" /></th></tr></thead>
       <tbody>
         <tr v-for="group in filteredGroups" :key="group.id" data-testid="connection-group-row" @click="!isInteractive($event) && can('profiles:write') && open(group)">
-          <td class="toggle-cell" @click.stop><AppSwitch size="s" :model-value="group.enabled!==false" :label="t('Включено')+': '+group.name" hide-label :disabled="busy || !can('profiles:write')" @update:model-value="toggle(group,$event)" /></td><td>{{group.name}}</td><td><AppTableList :items="members(group).map(name)" /></td><td><AppTableValue :value="name(telemetry?.groups?.[group.id]?.selectedId)" /></td><td><ProxyLatency :history-key="'group:'+group.id" :metric="telemetry?.groups?.[group.id]" /></td>
+          <td class="toggle-cell" @click.stop><AppSwitch size="s" :model-value="group.enabled!==false" :label="t('Включено')+': '+group.name" hide-label :disabled="busy || !can('profiles:write')" @update:model-value="toggle(group,$event)" /></td><td>{{group.name}}<span v-if="group.kind==='region'" class="group-type">{{t('Regional gateway group')}}</span></td><td><AppTableList :items="members(group).map(name)" /></td><td><AppTableValue  :value="name(telemetry?.groups?.[group.id]?.selectedId)" /><AppTag v-if="telemetry?.groups?.[group.id]?.fallbackActive" :label="t('Reserve active')" size="s" /></td><td><ProxyLatency :history-key="'group:'+group.id" :metric="telemetry?.groups?.[group.id]" /></td>
           <td data-testid="connection-group-route-count">{{routeCount?.(group.id) ?? 0}}</td><td class="actions-cell"><AppRowMenu v-if="actions(group).length" :actions="actions(group)" :label="t('Действия')" :disabled="busy" @select="select(group,$event)" /></td>
         </tr>
         <tr v-if="!filteredGroups.length"><td colspan="7" class="table-empty">{{t(filter.query?'Ничего не найдено':'Групп пока нет')}}</td></tr>
       </tbody>
     </AppTable></div>
   </AppDataCard>
-  <ConnectionGroupDialog :open="editor.open" :group="editor.group" :profiles="profiles" :groups="groups" :disabled="busy" @close="editor.open=false" @save="save" />
+  <ConnectionGroupDialog :open="editor.open" :group="editor.group" :kind="editor.kind" :profiles="profiles" :groups="groups" :disabled="busy" @close="editor.open=false" @save="save" />
 </template>
 
 <style scoped>
+.group-type{display:block;font-weight:normal;color:var(--color-text-secondary)}
 .gateway-members-col{width:35%}
 </style>

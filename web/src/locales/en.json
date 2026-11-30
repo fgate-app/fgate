@@ -2548,5 +2548,20 @@
   "Try disabled gateways when enabled gateways are unavailable": "Try disabled gateways when enabled gateways are unavailable",
   "Allow Direct and DPI bypass when other gateways are unavailable": "Allow Direct and DPI bypass when other gateways are unavailable",
   "Enabled automatically": "Enabled automatically",
-  "tableList.more": "{count} more"
+  "tableList.more": "{count} more",
+  "Region": "Region",
+  "Countries and regions": "Countries and regions",
+  "Countries in selected regions": "Countries in selected regions",
+  "Allow reserve gateway": "Allow reserve gateway",
+  "Reserve gateway": "Reserve gateway",
+  "Reserve active": "Reserve active",
+  "Gateway group": "Gateway group",
+  "Regional gateway group": "Regional gateway group",
+  "New regional group": "New regional group",
+  "Select valid countries or regions.": "Select valid countries or regions.",
+  "Select an enabled reserve gateway or group.": "Select an enabled reserve gateway or group.",
+  "Invalid regional gateway settings.": "Invalid regional gateway settings.",
+  "Invalid reserve gateway.": "Invalid reserve gateway.",
+  "Gateway group type cannot be changed.": "Gateway group type cannot be changed.",
+  "Invalid gateway group type.": "Invalid gateway group type."
 }

@@ -2548,5 +2548,20 @@
   "Try disabled gateways when enabled gateways are unavailable": "Пробовать выключенные шлюзы, если включённые недоступны",
   "Allow Direct and DPI bypass when other gateways are unavailable": "Разрешить Direct и обход DPI, если другие шлюзы недоступны",
   "Enabled automatically": "Включён автоматически",
-  "tableList.more": "ещё {count}"
+  "tableList.more": "ещё {count}",
+  "Region": "Регион",
+  "Countries and regions": "Страны и регионы",
+  "Countries in selected regions": "Страны в выбранных регионах",
+  "Allow reserve gateway": "Разрешить резервный шлюз",
+  "Reserve gateway": "Резервный шлюз",
+  "Reserve active": "Используется резерв",
+  "Gateway group": "Группа шлюзов",
+  "Regional gateway group": "Группа по региону выхода",
+  "New regional group": "Новая группа по региону выхода",
+  "Select valid countries or regions.": "Выберите страны или регионы из списка.",
+  "Select an enabled reserve gateway or group.": "Выберите включённый резервный шлюз или группу.",
+  "Invalid regional gateway settings.": "Некорректные настройки региональной группы.",
+  "Invalid reserve gateway.": "Некорректный резервный шлюз.",
+  "Gateway group type cannot be changed.": "Нельзя изменить тип группы шлюзов.",
+  "Invalid gateway group type.": "Некорректный тип группы шлюзов."
 }

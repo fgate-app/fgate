@@ -75,3 +75,7 @@ test('map shows only confirmed connected local and remote clients, removes stale
  assert.ok(graph.nodes.some(n=>n.id==='client:aa:bb:cc:dd:ee:ff'));
  assert.ok(graph.edges.some(e=>e.target==='client:aa:bb:cc:dd:ee:ff'));
 });
+
+test('regional graph uses resolved primary members and explicit reserve edges',()=>{
+ const data=snapshot();data.connectionGroups=[{id:'g',name:'EU',kind:'region',members:[],resolvedMembers:['vless-id'],regionSettings:{locations:['region:european-union'],fallbackId:'direct-id'}}];data.telemetry.groups.g={selectedId:'direct-id',fallbackActive:true};const graph=buildNetworkArchitecture(data);assert.ok(graph.edges.some(e=>e.source==='gateway:vless-id' && e.target==='group:g'));assert.ok(graph.edges.some(e=>e.source==='gateway:direct-id' && e.target==='group:g'));
+});

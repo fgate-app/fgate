@@ -1,3 +1,4 @@
+import {isRegionalGroup,normalizeRegionSettings} from '../shared/geography.js';
 import {AUTO_GROUP_ID,isAutoGroup,normalizeAutoSettings} from '../shared/auto-group.js';
 import {normalizeDnsPolicy} from '../shared/adguard-policy.js';
 import {normalizeRuleDevices,validateRuleDevicePolicy} from '../shared/rule-devices.js';
@@ -78,7 +79,7 @@ export class ConfigurationBackups{
    for(const table of TABLES){const rows=snapshot.tables[table];if(!Array.isArray(rows)||rows.length>100000)throw fail('Invalid configuration file.');const columns=temp.db.prepare(`PRAGMA table_info(${table})`).all().map(c=>c.name);
     for(const row of rows)if(!row||typeof row!=='object'||Array.isArray(row)||Object.keys(row).some(c=>!columns.includes(c))||Object.values(row).some(v=>v!==null&&!['string','number'].includes(typeof v)))throw fail('Invalid configuration file.');
    }
-   const jsonFields={settings:['value'],dns_settings:['value'],zapret_settings:['value'],filter_rule_state:['value'],network_settings:['value'],route_groups:['entries','dns_policy','domain_presets','devices'],adguard_settings:['value'],connection_groups:['members']};
+   const jsonFields={settings:['value'],dns_settings:['value'],zapret_settings:['value'],filter_rule_state:['value'],network_settings:['value'],route_groups:['entries','dns_policy','domain_presets','devices'],adguard_settings:['value'],connection_groups:['members','region_settings']};
    if(snapshot.tables.settings.length!==1)throw fail('Invalid configuration file.');
    for(const [table,fields]of Object.entries(jsonFields))for(const row of snapshot.tables[table])for(const field of fields)if(row[field]!==undefined){
     const parsed=JSON.parse(row[field]),array=['entries','domain_presets','members','devices'].includes(field);
@@ -95,14 +96,15 @@ export class ConfigurationBackups{
    this.writeTables(temp.db,snapshot.tables);
    if(!factory&&!temp.db.prepare("SELECT 1 FROM users WHERE role='admin' AND disabled=0").get())throw fail('The configuration must contain an active administrator.');
    const ids=new Set(snapshot.tables.profiles.map(r=>r.id)),groups=new Set(snapshot.tables.connection_groups.map(r=>r.id));
+   if([...groups].some(id=>ids.has(id)))throw fail('Invalid gateway references in configuration.');
    const gephProfiles=snapshot.tables.profiles.filter(row=>row.engine==='geph');
    if(gephProfiles.length>1 || gephProfiles.some(row=>row.builtin!==1 || row.protocol!=='geph' || row.name!=='Geph' || !/^[A-Za-z0-9_-]{1,80}$/.test(row.id)))throw fail('Invalid Geph gateway in configuration.');
    for(const row of gephProfiles)row.enabled=0;
    for(const row of snapshot.tables.profiles)if(row.gateway_id&&!ids.has(row.gateway_id))throw fail('Invalid gateway references in configuration.');
    for(const row of snapshot.tables.profile_configs)if(!ids.has(row.profile_id))throw fail('Invalid gateway references in configuration.');
-   for(const row of snapshot.tables.connection_groups){if(row.enabled!==undefined && ![0,1].includes(row.enabled))throw fail('Invalid gateway group state.');if(row.builtin && (row.id!==AUTO_GROUP_ID || row.name!=='Auto' || row.members!=='[]'))throw fail('Invalid automatic gateway group.');if(row.id===AUTO_GROUP_ID){if(row.builtin!==1)throw fail('Invalid automatic gateway group.');normalizeAutoSettings(JSON.parse(row.auto_settings || '{}'));}}
-   const nestedGroups=snapshot.tables.connection_groups.map(row=>({...row,members:JSON.parse(row.members),enabled:row.enabled!==0}));
-   for(const row of nestedGroups){if(!Array.isArray(row.members)||(!row.members.length && !isAutoGroup(row))||row.members.length>100||row.members.some(id=>typeof id!=='string'||(!ids.has(id)&&!groups.has(id))))throw fail('Invalid gateway references in configuration.');expandConnectionGroup(nestedGroups,row.id,{rejectCycles:true});}
+   for(const row of snapshot.tables.connection_groups){if(!['manual','region'].includes(row.kind || 'manual') || row.kind==='region' && row.builtin)throw fail('Invalid gateway group type.');if(row.enabled!==undefined && ![0,1].includes(row.enabled))throw fail('Invalid gateway group state.');if(row.builtin && (row.id!==AUTO_GROUP_ID || row.name!=='Auto' || row.members!=='[]'))throw fail('Invalid automatic gateway group.');if(row.id===AUTO_GROUP_ID){if(row.builtin!==1)throw fail('Invalid automatic gateway group.');normalizeAutoSettings(JSON.parse(row.auto_settings || '{}'));}}
+   const nestedGroups=snapshot.tables.connection_groups.map(row=>({...row,members:JSON.parse(row.members),enabled:row.enabled!==0,...(row.kind==='region'?{regionSettings:normalizeRegionSettings(JSON.parse(row.region_settings || '{}'))}:{})}));
+   for(const row of nestedGroups){if(isRegionalGroup(row) && (row.members.length || row.regionSettings.fallbackId && !ids.has(row.regionSettings.fallbackId) && !groups.has(row.regionSettings.fallbackId)))throw fail('Invalid regional gateway references.');if(!Array.isArray(row.members)||(!row.members.length && !isAutoGroup(row) && !isRegionalGroup(row))||row.members.length>100||row.members.some(id=>typeof id!=='string'||(!ids.has(id)&&!groups.has(id))))throw fail('Invalid gateway references in configuration.');expandConnectionGroup(nestedGroups,row.id,{rejectCycles:true});}
    for(const row of [...snapshot.tables.route_groups,...snapshot.tables.device_routes])if(row.route_id&&!['block','direct','reject'].includes(row.route_id)&&!ids.has(row.route_id)&&!groups.has(row.route_id))throw fail('Invalid gateway references in configuration.');
    for(const table of SECRET_TABLES){const rows=snapshot.repositories[table];if(!Array.isArray(rows)||rows.length>10000||new Set(rows.map(r=>r?.id)).size!==rows.length||rows.some(r=>!r||typeof r.id!=='string'||!r.id.length))throw fail('Invalid encrypted repository contents.');}
    for(const row of snapshot.repositories.geph_credentials)if(!snapshot.tables.profiles.some(profile=>profile.id===row.id && profile.engine==='geph') || typeof row.secrets?.key!=='string' || !row.secrets.key.trim() || row.secrets.key.length>512 || /[\x00-\x1f\x7f]/.test(row.secrets.key))throw fail('Invalid Geph account key in configuration.');

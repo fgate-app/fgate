@@ -1,3 +1,4 @@
+import {RegionalGateways} from './regional-gateways.js';
 import {AutoGateway} from './auto-gateway.js';
 import {gephBinary,verifyGeph} from './geph/runtime.js';
 import {recoverConfigurationFiles} from './configuration-files.js';
@@ -100,6 +101,8 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   diagnosticBlocklist ||= new DiagnosticBlocklist({fetchImpl:diagnosticListFetch || resourceDownload});
   const gatewaySubscriptions=new GatewaySubscriptions(store,{fetchImpl:resourceDownload,probeLocation:createSubscriptionLocationProbe({egressFor:()=>{const direct=store.profiles().find(p=>p.engine==='direct'),endpoint=direct && supervisor?.locationEndpoints?.get(direct.id);return endpoint?{port:endpoint.port,username:'fg-geo',password:endpoint.secret}:null;}}),knownLocation:id=>{const profile=store.profiles().find(p=>p.id===id),value=profile && supervisor?.gatewayLocations?.get(profile);return value?.status==='ok'?{countryCode:value.countryCode}:null;},serialize:action=>inlineChanges.enqueue(action),apply:()=>applyRoutesIfReady(store,supervisor),validate:snapshot=>assertNoResolvedAccessPointGateway([snapshot],()=>accessPoints.repository.all())});
   const automaticGateways=new AutoGateway(store,supervisor,{serialize:action=>inlineChanges.enqueue(action),canRun:()=>!maintenanceBusy && !diagnosticRunning && !['pending','applying'].includes(inlineChanges.status().state)});
+  const regionalGateways=new RegionalGateways(store,supervisor,{serialize:action=>inlineChanges.enqueue(action),canRun:()=>!maintenanceBusy && !diagnosticRunning && !['pending','applying'].includes(inlineChanges.status().state)});
+  const regionTimer=setInterval(()=>regionalGateways.tick(),5000);regionTimer.unref();
   const autoTimer=setInterval(()=>{if(!maintenanceBusy && !diagnosticRunning && !['pending','applying'].includes(inlineChanges.status().state))automaticGateways.tick();},5000);autoTimer.unref();
   const subscriptionTimer=setInterval(()=>{if(!maintenanceBusy)gatewaySubscriptions.tick().catch(()=>{});},60000);subscriptionTimer.unref();
   supervisor?.setClientResolver?.(()=>clientsView(store));
@@ -243,7 +246,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
           const safety=await backups.create();
           inlineChanges.close();
           try{
-            await Promise.all([automaticGateways.close(),gatewaySubscriptions.close(),accessPoints.close(),gatewayDeployments.close()]);
+            await Promise.all([automaticGateways.close(),regionalGateways.close(),gatewaySubscriptions.close(),accessPoints.close(),gatewayDeployments.close()]);
             await maintenanceRuntime.stop();
             telegram.cancel();
             backups.apply(snapshot);
@@ -297,7 +300,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
       if(key==='GET /api/logs')return send(200,store.events());
       if(key==='GET /api/support/ssh')return send(200,await sshStatus());
       if(key==='GET /api/dashboard/architecture'){
-        return send(200,await collectNetworkArchitecture({store,supervisor,filter,interfaces,networkTraffic:collectNetworkTraffic,
+        return send(200,await collectNetworkArchitecture({store,supervisor,filter,interfaces,connectionGroups:()=>automaticGateways.groups(),networkTraffic:collectNetworkTraffic,
           clients:async()=>clientActivity(clientsView(store),await clientPresence(store.networkSettings()),supervisor?.routeTraffic?.()),
           remoteClients:async()=>{await connectionJournal.poll();return accessPoints.remoteClients();},frp:()=>accessPoints.moduleState?.(),zapret:()=>zapretStatus(),versions:installedModuleVersions(moduleVersions),
           describePaths:rows=>accessPoints.describe(rows)
@@ -591,8 +594,8 @@ export function createServer(store, { supervisor = null, filter = null, interfac
               return req.method==='DELETE'?{ok:true}:value;
             } catch(error){
               store.db.exec('DELETE FROM connection_groups');
-              const insert=store.db.prepare('INSERT INTO connection_groups (id,name,members,created_at,builtin,enabled,auto_settings) VALUES (?,?,?,?,?,?,?)');
-              for(const row of previous)insert.run(row.id,row.name,row.members,row.created_at,row.builtin,row.enabled,row.auto_settings);
+              const insert=store.db.prepare('INSERT INTO connection_groups (id,name,members,created_at,builtin,enabled,auto_settings,kind,region_settings) VALUES (?,?,?,?,?,?,?,?,?)');
+              for(const row of previous)insert.run(row.id,row.name,row.members,row.created_at,row.builtin,row.enabled,row.auto_settings,row.kind,row.region_settings);
               await applyRoutesIfReady(store,supervisor).catch(()=>{});
               throw error;
             }
@@ -762,12 +765,12 @@ export function createServer(store, { supervisor = null, filter = null, interfac
     return true;
   };
   server.accessPoints=accessPoints;
-  server.once('close',()=>{clearInterval(journalTimer);clearInterval(blockedTimer);clearInterval(subscriptionTimer);clearInterval(autoTimer);automaticGateways.close();gatewaySubscriptions.close();blockedJournal.stop();});
+  server.once('close',()=>{clearInterval(journalTimer);clearInterval(blockedTimer);clearInterval(subscriptionTimer);clearInterval(autoTimer);clearInterval(regionTimer);automaticGateways.close();regionalGateways.close();gatewaySubscriptions.close();blockedJournal.stop();});
   server.once('close',()=>inlineChanges.close());
   server.once('close',()=>{clearInterval(telegramTimer);telegram.stop();});
   server.telegram=telegram;
   server.cleanup=Promise.resolve();
-  server.once('close',()=>{server.cleanup=Promise.allSettled([automaticGateways.close(),accessPoints.close(),gatewayDeployments.close(),gatewaySubscriptions.close()]);});
+  server.once('close',()=>{server.cleanup=Promise.allSettled([automaticGateways.close(),regionalGateways.close(),accessPoints.close(),gatewayDeployments.close(),gatewaySubscriptions.close()]);});
   return server;
 }
 if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {

@@ -1,4 +1,4 @@
-import {expandConnectionGroup,connectionGroupContains} from '../../../shared/connection-groups.js';
+import {expandConnectionGroup} from '../../../shared/connection-groups.js';
 import {resolveCountryCode} from './countries.js';
 import {gatewayChainAvailable} from '../../../shared/gateway-wrap.js';
 const list=value=>Array.isArray(value)?value:[];
@@ -37,10 +37,10 @@ export function buildNetworkArchitecture(snapshot,{unavailable=false,loading=fal
  }
  for(const group of groups){
   const memberIds=expandConnectionGroup(groups,group.id),selected=telemetry?.groups?.[group.id]?.selectedId;
-  const state=selected?byId.get('gateway:'+selected)?.state || 'unknown':memberIds.length&&memberIds.every(id=>['error','disabled','blocked'].includes(byId.get('gateway:'+id)?.state))?'blocked':'unknown';
+  const state=group.enabled===false?'disabled':telemetry?.groups?.[group.id]?.blocked?'blocked':selected?(telemetry?.groups?.[group.id]?.httpStatus==='ok'?'healthy':byId.get('gateway:'+selected)?.state || 'unknown'):memberIds.length&&memberIds.every(id=>['error','disabled','blocked'].includes(byId.get('gateway:'+id)?.state))?'blocked':'unknown';
   addNode({id:'group:'+group.id,kind:'gatewayGroup',icon:'connections',name:group.name,detailKey:'architecture.connectionGroup',state},2);
  }
- for(const group of groups)for(const id of list(group.members)){const selected=telemetry?.groups?.[group.id]?.selectedId;addEdge((groups.some(row=>row.id===id)?'group:':'gateway:')+id,'group:'+group.id,{state:connectionGroupContains(groups,id,selected)?byId.get('gateway:'+selected)?.state:'unknown'});}
+ for(const group of groups)for(const id of new Set([...list(group.resolvedMembers || group.members),...(group.kind==='region' && group.regionSettings?.fallbackId?[group.regionSettings.fallbackId]:[])])){const selected=telemetry?.groups?.[group.id]?.selectedId,active=id===selected || expandConnectionGroup(groups,id,{includeFallback:true}).includes(selected);addEdge((groups.some(row=>row.id===id)?'group:':'gateway:')+id,'group:'+group.id,{state:active?byId.get('gateway:'+selected)?.state:'unknown'});}
  const target=routeId=>byId.has('gateway:'+routeId)?'gateway:'+routeId:byId.has('group:'+routeId)?'group:'+routeId:null;
  const ruleRows=[...list(snapshot.rules?.groups).map(row=>({...row,routeKind:'groups'})),...list(snapshot.rules?.devices).map(row=>({...row,routeKind:'devices'}))];
  for(const row of ruleRows){

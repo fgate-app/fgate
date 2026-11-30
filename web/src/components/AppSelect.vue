@@ -6,7 +6,7 @@ import AppPopupList from './AppPopupList.vue';
 import { usePreferences } from '../preferences.js';
 import { useProgressiveList } from '../lib/progressive.js';
 defineOptions({inheritAttrs:false});
-const props=defineProps({size:{type:String,default:'m',validator:v=>['m','s'].includes(v)},modelValue:String,options:{type:Array,default:()=>[]},editable:Boolean,searchable:{type:Boolean,default:undefined},minSearchLength:{type:Number,default:0},hideChevron:Boolean,disabled:Boolean,label:String,placeholder:String});
+const props=defineProps({size:{type:String,default:'m',validator:v=>['m','s'].includes(v)},modelValue:String,popupAnchor:Object,options:{type:Array,default:()=>[]},editable:Boolean,searchable:{type:Boolean,default:undefined},minSearchLength:{type:Number,default:0},hideChevron:Boolean,disabled:Boolean,label:String,placeholder:String});
 const emit=defineEmits(['update:modelValue','select']);
 const {t}=usePreferences();
 const root=ref(),input=ref(),popupView=ref(),open=ref(false),query=ref(''),active=ref(-1),position=ref({}),teleportTarget=ref('body');
@@ -15,22 +15,28 @@ const id=useId(),listId=id+'-list';
 // Count source options, not filtered rows; dynamic callers can force search.
 const canSearch=computed(()=>props.editable || (props.searchable ?? props.options.length>=10));
 const selected=computed(()=>props.options.find(o=>o.value===props.modelValue));
-const filtered=computed(()=>{const q=query.value.trim().toLocaleLowerCase();return props.options.filter(o=>String(o.searchText ?? o.label).toLocaleLowerCase().includes(q));});
+const filtered=computed(()=>{const q=query.value.trim().toLocaleLowerCase(),rows=props.options.filter(o=>String(o.searchText ?? o.label).toLocaleLowerCase().includes(q));const rank=o=>q && o.searchAliases?.some(alias=>String(alias).toLocaleLowerCase()===q)?0:1;return rows.sort((a,b)=>rank(a)-rank(b));});
 const {visible,ensure,onScroll}=useProgressiveList(filtered);
 watch(active,index=>ensure(index));
-function place(){if(open.value && root.value)position.value=popupPlacement(root.value,Math.max(44,filtered.value.length*44));}
+function place(){
+ if(!open.value || !root.value)return;
+ let anchor=root.value;
+ if(props.popupAnchor){const field=props.popupAnchor.getBoundingClientRect(),control=root.value.getBoundingClientRect();anchor={getBoundingClientRect:()=>({left:field.left,right:field.right,width:field.width,top:control.top,bottom:control.bottom})};}
+ position.value=popupPlacement(anchor,Math.max(44,filtered.value.length*44));
+}
 usePopupViewport(place);
 const keepPopup=usePopupBlur(()=>popup.value,event=>{if(!open.value)return;if(event.key==='Escape'){event.preventDefault();event.stopPropagation();}close();});
 function blur(event){if(!root.value?.contains(event.relatedTarget) && !keepPopup(event))close();}
 function focusControl(){if(canSearch.value || document.activeElement===input.value)input.value?.focus({preventScroll:true});else root.value?.focus({preventScroll:true});}
 function pointerdown(event){if(canSearch.value)return;event.preventDefault();document.activeElement?.blur?.();}
-async function show(){if(props.disabled || open.value || (props.editable && String(props.modelValue || '').trim().length<props.minSearchLength))return;teleportTarget.value=root.value?.closest('dialog')?.querySelector('[data-popup-host]') || 'body';query.value=props.editable?(props.modelValue || ''):'';open.value=true;active.value=filtered.value.findIndex(o=>o.value===props.modelValue && !o.disabled);if(active.value<0)active.value=filtered.value.findIndex(o=>!o.disabled);place();await nextTick();focusControl();scrollActive();}
+function popupHost(){teleportTarget.value=root.value?.closest('dialog')?.querySelector('[data-popup-host]') || 'body';}
+async function show(){if(props.disabled || open.value || (props.editable && String(props.modelValue || '').trim().length<props.minSearchLength))return;popupHost();query.value=props.editable?(props.modelValue || ''):'';open.value=true;active.value=filtered.value.findIndex(o=>o.value===props.modelValue && !o.disabled);if(active.value<0)active.value=filtered.value.findIndex(o=>!o.disabled);place();await nextTick();focusControl();scrollActive();}
 function close(){open.value=false;query.value='';}
 function choose(option){if(!option || option.disabled)return;emit('update:modelValue',option.value);emit('select',option);close();focusControl();}
 function scrollActive(){nextTick(()=>document.getElementById(id+'-option-'+active.value)?.scrollIntoView({block:'nearest'}));}
 function move(step){const options=filtered.value;if(!options.length)return;let index=active.value;for(let n=0;n<options.length;n++){index=(index+step+options.length)%options.length;if(!options[index].disabled){active.value=index;scrollActive();return;}}}
 function keydown(event){if(event.isComposing)return;if(!props.editable && !open.value && event.key.length===1 && !event.ctrlKey && !event.metaKey && !event.altKey){event.preventDefault();show();if(canSearch.value){query.value=event.key;active.value=filtered.value.findIndex(o=>!o.disabled);}else active.value=filtered.value.findIndex(o=>!o.disabled && String(o.label).toLocaleLowerCase().startsWith(event.key.toLocaleLowerCase()));place();scrollActive();return;}if(event.key==='Escape'){event.preventDefault();if(open.value)event.stopPropagation();close();return;}if(event.key==='Tab'){close();return;}if(['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();if(!open.value)show();else move(event.key==='ArrowDown'?1:-1);return;}if(event.key==='Enter'){event.preventDefault();if(open.value)choose(filtered.value[active.value]);else show();return;}if(open.value && ['Home','End'].includes(event.key)){event.preventDefault();const indices=filtered.value.map((o,i)=>!o.disabled?i:-1).filter(i=>i>=0);active.value=event.key==='Home'?indices[0]:indices.at(-1);scrollActive();}}
-function search(event){query.value=event.target.value;open.value=query.value.trim().length>=props.minSearchLength;if(props.editable)emit('update:modelValue',query.value);active.value=filtered.value.findIndex(o=>!o.disabled);place();}
+function search(event){popupHost();query.value=event.target.value;open.value=query.value.trim().length>=props.minSearchLength;if(props.editable)emit('update:modelValue',query.value);active.value=filtered.value.findIndex(o=>!o.disabled);place();}
 function outside(event){if(!root.value?.contains(event.target) && !popup.value?.contains(event.target))close();}
 watch(()=>props.disabled,value=>{if(value)close();});
 watch(filtered,()=>{place();});

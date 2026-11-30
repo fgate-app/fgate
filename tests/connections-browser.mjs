@@ -100,7 +100,7 @@ try {
   assert.equal(awgImported.engine,'mihomo');assert.equal(awgImported.protocol,'wireguard');
   await page.getByRole('tab',{name:'Groups',exact:true}).click();
   assert.match(page.url(),/\/connections\/groups$/);
-  await page.getByTestId('add-connection-group').click();
+  await page.getByTestId('add-connection-group').click();await page.getByRole('menuitem',{name:'Gateway group',exact:true}).click();
   const dialog=page.getByRole('dialog');
   await dialog.getByLabel('Group name').fill('Automatic');
   await dialog.getByRole('combobox',{name:'Add connection to group',exact:true}).click();
@@ -109,7 +109,7 @@ try {
   await page.getByRole('option',{name:'Direct',exact:true}).click();
   await dialog.getByTestId('save-connection-group').click();
   await dialog.waitFor({state:'hidden'});
-  const row=page.getByTestId('connection-group-row');
+  const row=page.getByTestId('connection-group-row').filter({hasText:/Automatic|Fast group/});
   await row.waitFor();assert.match(await row.textContent(),/Automatic/);assert.match(await row.textContent(),/DPI bypass, Direct/);
   await page.getByRole('tab',{name:'Gateways',exact:true}).click();
   const zapret=page.getByTestId('exit-row').filter({hasText:'DPI bypass'});
@@ -119,7 +119,7 @@ try {
   assert.match(await row.textContent(),/DPI bypass, Direct/,'disabled member remains in its group');
   await page.reload({waitUntil:'networkidle'});
   assert.equal(await page.getByRole('tab',{name:'Groups',exact:true}).getAttribute('aria-selected'),'true');
-  await row.locator('td').first().click();
+  await row.locator('td').nth(1).click();
   assert.equal(await dialog.getByLabel('Group name').inputValue(),'Automatic');
   await dialog.getByLabel('Group name').fill('Fast group');
   await dialog.locator('.app-tag').filter({hasText:'Direct'}).getByRole('button').click();

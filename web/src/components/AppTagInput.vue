@@ -117,7 +117,7 @@ function removeTag(index) {
   <div v-bind="$attrs" ref="rootElement" class="app-tag-input" :class="['control-'+size, { disabled }]" @click.prevent="focusInput">
     <div class="tag-list">
       <div v-if="options" class="tag-options" @keydown="!$event.defaultPrevented && $event.key==='Backspace' && !$event.target.value && !disabled && emit('update:modelValue',tags().slice(0,-1))">
-        <AppSelect hide-chevron model-value="" :size="size" :options="available" :label="label" :placeholder="placeholder" :disabled="disabled || tags().length>=maxTags" @update:model-value="addOption" />
+        <AppSelect hide-chevron :popup-anchor="rootElement" model-value="" :size="size" :options="available" :label="label" :placeholder="placeholder" :disabled="disabled || tags().length>=maxTags" @update:model-value="addOption" />
       </div>
       <input v-else
         ref="inputElement"

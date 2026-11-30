@@ -168,3 +168,10 @@ test('Auto settings survive portable restore and old backups acquire safe built-
  const old=structuredClone(copy);old.tables.connection_groups=old.tables.connection_groups.filter(g=>g.id!=='builtin-auto');backups.apply(backups.validate(old));const restored=store.connectionGroups()[0];assert.equal(restored.id,'builtin-auto');assert.equal(restored.enabled,true);assert.deepEqual(restored.autoSettings,{wakeDisabled:false,allowDirect:false});
  const invalid=structuredClone(copy);invalid.tables.connection_groups[0].members='["missing"]';assert.throws(()=>backups.validate(invalid));
 }));
+
+test('regional selectors and fallback references survive restore without cached membership; legacy groups migrate',()=>fixture(async({store,backups})=>{
+ const p=store.importProfile({name:'Reserve',value:'socks5://192.0.2.1:1080'});const manual=store.saveConnectionGroup(null,{name:'Manual',members:[p.id]}),old=backups.capture();
+ const region=store.saveConnectionGroup(null,{name:'EU',kind:'region',regionSettings:{locations:['region:european-union','country:US'],fallbackId:manual.id}});const copy=backups.capture();backups.apply(backups.validate(copy));const g=store.connectionGroups().find(g=>g.id===region.id);assert.equal(g.kind,'region');assert.deepEqual(g.regionSettings,{locations:['region:european-union','country:US'],fallbackId:manual.id});assert.deepEqual(g.resolvedMembers,[]);
+ for(const mutate of [s=>s.tables.connection_groups.find(g=>g.id===region.id).region_settings=JSON.stringify({locations:['country:XX']}),s=>s.tables.connection_groups.find(g=>g.id===manual.id).members=JSON.stringify([region.id]),s=>s.tables.connection_groups.find(g=>g.id===region.id).region_settings=JSON.stringify({locations:['country:US'],fallbackId:'missing'})]){const bad=structuredClone(copy);mutate(bad);assert.throws(()=>backups.validate(bad));}
+ for(const row of old.tables.connection_groups){delete row.kind;delete row.region_settings;}backups.apply(backups.validate(old));assert.equal(store.connectionGroups().find(g=>g.id===manual.id).kind,'manual');
+}));

@@ -2,10 +2,11 @@
 // usernames, targets and controller responses out of this endpoint.
 const list=value=>Array.isArray(value)?value:[];
 const pick=(value,keys)=>Object.fromEntries(keys.filter(key=>value?.[key]!==undefined).map(key=>[key,value[key]]));
-export async function collectNetworkArchitecture({store,supervisor,filter,interfaces,networkTraffic,clients,remoteClients,zapret,versions,frp=async()=>null,describePaths=rows=>rows}){
+export async function collectNetworkArchitecture({store,supervisor,filter,interfaces,connectionGroups=()=>store.connectionGroups(),networkTraffic,clients,remoteClients,zapret,versions,frp=async()=>null,describePaths=rows=>rows}){
+ const groups=connectionGroups();
  const requests={
   network:async()=>({interfaces:interfaces(),setup:store.networkSettings()}),
-  telemetry:()=>supervisor?.telemetry?.(store.profiles(),store.connectionGroups()) || {available:false},
+  telemetry:()=>supervisor?.telemetry?.(store.profiles(),groups) || {available:false},
   clients,remoteClients,interfaceTraffic:networkTraffic,zapret,frp,
  };
  const entries=await Promise.all(Object.entries(requests).map(async([key,request])=>{try{return [key,await request()];}catch{return [key,null];}}));
@@ -27,11 +28,11 @@ export async function collectNetworkArchitecture({store,supervisor,filter,interf
   ['lantern','Lantern',engine.lanternInstalled===false?'unavailable':aggregate(Object.values(engine.lantern || {}).map(runtimeState))],
   ['frp','frp',data.frp || 'unknown'],
  ].map(([id,name,state])=>({id,name,state,version:versions?.[id] || null}));
- const telemetry=data.telemetry && {available:data.telemetry.available===true,profiles:Object.fromEntries(Object.entries(data.telemetry.profiles || {}).map(([id,metric])=>[id,{...pick(metric,['available','httpStatus','upload','download']),location:pick(metric.location,['country','countryCode'])}])),groups:Object.fromEntries(Object.entries(data.telemetry.groups || {}).map(([id,metric])=>[id,pick(metric,['selectedId','httpStatus'])]))};
+ const telemetry=data.telemetry && {available:data.telemetry.available===true,profiles:Object.fromEntries(Object.entries(data.telemetry.profiles || {}).map(([id,metric])=>[id,{...pick(metric,['available','httpStatus','upload','download']),location:pick(metric.location,['country','countryCode'])}])),groups:Object.fromEntries(Object.entries(data.telemetry.groups || {}).map(([id,metric])=>[id,pick(metric,['selectedId','httpStatus','fallbackActive','blocked'])]))};
  const setup=data.network?.setup;
  return {timestamp:new Date().toISOString(),sources:Object.fromEntries(entries.map(([key,value])=>[key,value!=null])),
   network:data.network?{interfaces:list(data.network.interfaces).map(row=>pick(row,['name','type','state','carrier','addresses'])),setup:{uplink:pick(setup?.uplink,['interface']),client:pick(setup?.client,['interface','type','vlanId']),wired:pick(setup?.wired,['interface','enabled','vlanId'])}}:null,
-  profiles:store.profiles().map(row=>pick(row,['id','name','engine','protocol','enabled','gatewayId'])),connectionGroups:store.connectionGroups().map(row=>pick(row,['id','name','members'])),
+  profiles:store.profiles().map(row=>pick(row,['id','name','engine','protocol','enabled','gatewayId'])),connectionGroups:groups.map(row=>pick(row,['id','name','members','enabled','kind','resolvedMembers','regionSettings'])),
   rules:{groups:store.routeGroups().map(row=>({...pick(row,['id','name','routeId','enabled']),entriesCount:list(row.entries).length})),devices:store.deviceRoutes().map(row=>pick(row,['id','name','identifier','routeId','enabled']))},
   clients:allClients,modules,telemetry,interfaceTraffic:data.interfaceTraffic,
   observations:{available:paths.available===true,sampledAt:paths.sampledAt || null,paths:observations},
