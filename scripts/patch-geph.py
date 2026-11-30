@@ -19,7 +19,7 @@ def patch(root):
     return Err(std::io::Error::other("Direct UDP egress is disabled by FreedomGate"));
     #[allow(unreachable_code)]
 ''')
- replace(client/'broker/http_client.rs',"    if !binding {",'''    return Ok(Some(vec![crate::fg_egress::http_forward(url).await?]));
+ replace(client/'broker/http_client.rs',"    if !binding {",'''    return Ok(Some(vec![crate::fg_egress::http_forward_fixed(url,fixed).await?]));
     #[allow(unreachable_code)]
     if !binding {''')
  replace(client/'broker/fronted_http.rs','let url = reqwest::Url::parse(&self.url)', 'let mut url = reqwest::Url::parse(&self.url)')

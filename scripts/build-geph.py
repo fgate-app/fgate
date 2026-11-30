@@ -44,16 +44,26 @@ def build(platform,output,cargo=None,target=None):
   binary=pathlib.Path(env.get('CARGO_TARGET_DIR',work/'source/target'))
   if not binary.is_absolute():binary=work/'source'/binary
   binary=binary/target if target else binary;binary=binary/'release/geph5-client';module_stage('geph','verifying',85)
-  if elf_architecture(binary)!=platform:raise ValueError('Geph binary has an unexpected architecture')
-  output.parent.mkdir(parents=True,exist_ok=True)
-  with tempfile.TemporaryDirectory(prefix='.geph-',dir=output.parent) as stage:
-   stage=pathlib.Path(stage);shutil.copy2(binary,stage/'geph-client');shutil.copy2(ROOT/'server/geph/COPYING.txt',stage/'COPYING.txt')
-   manifest={**lock,'platform':platform,'binarySha256':hashlib.sha256(binary.read_bytes()).hexdigest()};(stage/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
-   with tarfile.open(stage/'corresponding-source.tar.gz','w:gz') as source:
-    for path in ['server/geph/egress.rs','server/geph/bootstrap.json','scripts/build-geph.py','scripts/patch-geph.py','scripts/install_support.py','packaging/geph.lock.json',lock['source']['path'],'server/geph/COPYING.txt']:
-     source.add(ROOT/path,arcname=path)
-   public_tree(stage);stage.rename(output)
-  module_stage('geph','complete',100)
+  return publish_build(lock,platform,binary,output)
+
+def publish_build(lock,platform,binary,output):
+ """Publish a trusted compiled artifact using the same checks as the builder."""
+ binary,output=pathlib.Path(binary),pathlib.Path(output)
+ if output.exists():raise ValueError('Geph build destination already exists')
+ archive=ROOT/lock['source']['path']
+ if hashlib.sha256(archive.read_bytes()).hexdigest()!=lock['source']['sha256']:raise ValueError('Geph source checksum mismatch')
+ if elf_architecture(binary)!=platform:raise ValueError('Geph binary has an unexpected architecture')
+ output.parent.mkdir(parents=True,exist_ok=True)
+ with tempfile.TemporaryDirectory(prefix='.geph-',dir=output.parent) as stage:
+  stage=pathlib.Path(stage);shutil.copy2(binary,stage/'geph-client');shutil.copy2(ROOT/'server/geph/COPYING.txt',stage/'COPYING.txt')
+  manifest={**lock,'platform':platform,'binarySha256':hashlib.sha256(binary.read_bytes()).hexdigest()};(stage/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+  with tarfile.open(stage/'corresponding-source.tar.gz','w:gz') as source:
+   for path in ['server/geph/egress.rs','server/geph/bootstrap.json','scripts/build-geph.py','scripts/patch-geph.py','scripts/install_support.py','packaging/geph.lock.json',lock['source']['path'],'server/geph/COPYING.txt']:
+    source.add(ROOT/path,arcname=path)
+  public_tree(stage);stage.rename(output)
+ module_stage('geph','complete',100)
  return output
+
+
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--platform',required=True);p.add_argument('--output',required=True);p.add_argument('--cargo');p.add_argument('--target');a=p.parse_args();print(build(a.platform,a.output,a.cargo,a.target))

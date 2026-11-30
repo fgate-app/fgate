@@ -50,7 +50,7 @@ with tempfile.TemporaryDirectory() as work:
  assert (client/'fg_egress.rs').read_bytes()==(root/'server/geph/egress.rs').read_bytes()
  assert 'fg_egress::connect' in (client/'bound_dialer.rs').read_text()
  assert 'Direct UDP egress is disabled' in (client/'bound_dialer.rs').read_text()
- assert 'fg_egress::http_forward' in (client/'broker/http_client.rs').read_text()
+ assert 'fg_egress::http_forward_fixed(url,fixed)' in (client/'broker/http_client.rs').read_text()
  assert 'fg_egress::http_forward' in (client/'device_metadata.rs').read_text()
  try:patch.patch(target)
  except ValueError:pass
@@ -62,4 +62,20 @@ print('verified')
 
 test('Geph builder verifies source and publishes complete compatible bundles atomically',()=>{
  execFileSync('python3',['tests/test_geph_build.py'],{stdio:'pipe'});
+});
+
+test('native DNS fixture preserves the production adapter and release panic profile',()=>{
+ execFileSync('python3',['-c',`
+import importlib.util,json,pathlib,tarfile,tempfile
+root=pathlib.Path.cwd();spec=importlib.util.spec_from_file_location('fixture',root/'tests/fixtures/geph-dns-override/build.py');module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+lock=json.loads((root/'packaging/geph.lock.json').read_text())
+with tempfile.TemporaryDirectory() as work:
+ source=pathlib.Path(work)/'source'
+ with tarfile.open(root/lock['source']['path']) as archive:archive.extractall(source,filter='data')
+ output=module.prepare(source,root/'server/geph/egress.rs',pathlib.Path(work)/'fixture')
+ original=(root/'server/geph/egress.rs').read_text().split('#[cfg(test)]')[0]
+ assert (output/'adapter.rs').read_text().startswith(original)
+ text=(output/'Cargo.toml').read_text();assert 'panic="abort"' in text and 'overflow-checks=true' in text
+ assert 'fixed_ipv4_ipv6_tls' in (output/'main.rs').read_text()
+`],{stdio:'pipe'});
 });

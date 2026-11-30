@@ -93,3 +93,16 @@ test('a failed Geph API apply rolls back its key before a concurrent edit commit
   assert.equal((await failed).status,400);assert.equal((await committed).status,200);assert.equal(store.gephKey(profile.id),'second-fixture-key');
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await server.cleanup;}
 }));
+
+test('private account cache survives restarts, egress credential changes and disable without sharing launch files',()=>fixture(async(_store,dir)=>{
+ const options={id:'stable-cache',stateDir:dir,secret:key,binary:'/fixture/geph-client',verify:()=>{},poll:async()=>({state:'Connecting'}),spawnProcess:()=>{const child=new EventEmitter();child.kill=()=>{child.exitCode=0;child.emit('exit');};return child;}};
+ const a=new GephGateway({...options,wrapEndpoint:{port:1234,username:'old',password:'old-auth'}}),b=new GephGateway({...options,wrapEndpoint:{port:4321,username:'new',password:'new-auth'}});
+ assert.equal(a.cacheDir,b.cacheDir);assert.notEqual(a.dir,b.dir);assert.notEqual(a.cacheDir,new GephGateway({...options,secret:'other-account',wrapEndpoint:{port:4321}}).cacheDir);
+ await a.start({deferLaunch:true});const cached=join(a.cacheDir,'cache.sqlite');writeFileSync(cached,'persisted account cache fixture');await a.stop();await b.start({deferLaunch:true});assert.equal(JSON.parse(readFileSync(b.configPath)).cache,cached);assert.equal(readFileSync(cached,'utf8'),'persisted account cache fixture');await b.stop();
+ const supervisor=new GephSupervisor({stateDir:dir,create:values=>new GephGateway({...values,...options,secret:values.secret,wrapEndpoint:values.wrapEndpoint})});
+ const config={profile_id:options.id,engine:'geph',secret:key,wrapEndpoint:{port:1234,username:'fixture',password:'fixture-auth'}};
+ await(await supervisor.prepare([config])).commit();await(await supervisor.prepare([])).commit();assert.ok(existsSync(cached));
+ await(await supervisor.prepare([{...config,wrapEndpoint:{...config.wrapEndpoint,port:4321}}])).commit();assert.ok(existsSync(cached));
+ const changed=await supervisor.prepare([{...config,secret:'other-account'}]);await changed.rollback();assert.ok(existsSync(cached),'Rollback cannot remove the old account cache');
+ await(await supervisor.prepare([{...config,secret:'other-account'}])).commit();assert.ok(!existsSync(cached),'A successful account switch prunes the old account cache');await supervisor.stop();
+}));
