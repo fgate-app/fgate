@@ -1,6 +1,6 @@
 import {createUpdateStateWriter} from './system-update-state.js';
 import {recordInstalledRelease} from './system-release.js';
-import {installHealth,managedHttpAddress} from '../scripts/install-health.mjs';
+import {installHealth,managedHttpAddress,waitForInstallHealth} from '../scripts/install-health.mjs';
 import {verifiedResource} from './verified-resource.js';
 // Runs in a separate systemd unit so restarting the application/helper cannot
 // terminate the update. No user-provided commands or repository URLs are used.
@@ -14,7 +14,7 @@ import {installerProgress,componentProgress,systemUpdatePatch} from './system-up
 import {startInstallerNetwork} from './installer-network.js';
 import {sourceCommit} from './system-updates.js';
 const exec=promisify(execFile);
-export async function runSystemUpdate({work,execute=exec,healthFetch=fetch,healthAddress=managedHttpAddress,release='/opt/freedomgate/current',prepare=true,prepareModules=prepareSystemModules,transaction=new URL('../scripts/install-transaction.py',import.meta.url).pathname}={}){
+export async function runSystemUpdate({work,execute=exec,healthFetch=fetch,healthAddress=managedHttpAddress,healthTimeoutMs=120000,healthIntervalMs=1000,release='/opt/freedomgate/current',prepare=true,prepareModules=prepareSystemModules,transaction=new URL('../scripts/install-transaction.py',import.meta.url).pathname}={}){
 const state=dirname(work),source=join(work,'source');
 const writeState=createUpdateStateWriter(join(state,'system.json'),{work});
 const set=patch=>writeState(row=>systemUpdatePatch(row,patch));
@@ -33,7 +33,7 @@ try{
   const installation=await pending;await progressWrites;
   await writeFile(join(backup,'web-update-'+phase+'.log'),installation.stdout+'\n'+installation.stderr,{mode:0o600});
   await set({state:'restarting',stage:'health',stageStartedAt:Date.now()});
-  if(!await installHealth({address:healthAddress,fetchImpl:healthFetch}))throw Error('Readiness failed');
+  if(!await waitForInstallHealth({check:()=>installHealth({address:healthAddress,fetchImpl:healthFetch}),timeoutMs:healthTimeoutMs,intervalMs:healthIntervalMs}))throw Error('Readiness failed');
  }
  await set({phase:'core',state:'installing',progress:8});
  await install('core');
