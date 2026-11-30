@@ -2652,5 +2652,6 @@
   "Geph does not support UDP traffic.": "Geph 不支持 UDP 流量。",
   "Geph network": "Geph 网络",
   "The Geph client is running.": "Geph 客户端正在运行。",
-  "Geph could not connect.": "Geph 无法连接。"
+  "Geph could not connect.": "Geph 无法连接。",
+  "Preparing update coordinator": "准备更新协调器"
 }

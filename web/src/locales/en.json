@@ -2535,5 +2535,6 @@
   "Geph does not support UDP traffic.": "Geph does not support UDP traffic.",
   "Geph network": "Geph network",
   "The Geph client is running.": "The Geph client is running.",
-  "Geph could not connect.": "Geph could not connect."
+  "Geph could not connect.": "Geph could not connect.",
+  "Preparing update coordinator": "Preparing update coordinator"
 }

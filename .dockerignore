@@ -81,3 +81,8 @@ server/tor/bin
 !scripts/patch-geph.py
 server/geph/bin
 !server/geph/source/*.tar.gz
+
+!scripts/update-bootstrap.mjs
+!scripts/update-coordinator.mjs
+!scripts/update-cleanup.mjs
+!scripts/update-start.mjs

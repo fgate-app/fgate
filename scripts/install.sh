@@ -101,6 +101,10 @@ python3 "$ROOT/scripts/install-preflight.py"
 [ "$check" = 1 ] && exit 0
 [ "$(id -u)" = 0 ] || { echo 'Run with sudo.' >&2;exit 1; }
 cd "$ROOT"
+# A legacy web updater must hand off before dependencies or module builds.
+if [ -n "${FREEDOMGATE_RESOURCE_NODE:-}" ];then
+ "$FREEDOMGATE_RESOURCE_NODE" "$ROOT/scripts/update-bootstrap.mjs" "$ROOT"
+fi
 export DEBIAN_FRONTEND=noninteractive
 update_stage dependencies
 apt-get update
