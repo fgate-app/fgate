@@ -842,7 +842,7 @@
   "Активный шлюз неизвестен": "Active gateway unknown",
   "Этот узел не участвует в маршрутизации.": "This node does not participate in routing.",
   "Отключённый шлюз блокирует назначенный ему трафик.": "A disabled gateway blocks traffic assigned to it.",
-  "Сначала проверяются домены и IP сверху вниз, затем правило устройства. Первое совпадение определяет шлюз; без совпадений трафик идёт напрямую.": "Domain and IP rules are checked from top to bottom, then device rules. The first match selects the gateway; unmatched traffic goes directly.",
+  "Сначала проверяются домены и IP сверху вниз, затем правило устройства. Первое совпадение определяет шлюз; без совпадений трафик идёт напрямую.": "Explicit blocks are checked first, then device rules, then domain and IP routes. The first match selects the gateway; unmatched traffic goes directly.",
   "Это схема настроенных маршрутов. Доступность шлюзов, протокол и DNS-фильтрация могут дополнительно ограничивать трафик.": "This map shows configured routes. Gateway availability, protocol support and DNS filtering may further restrict traffic.",
   "Шлюзы": "Gateways",
   "Показать ещё": "Show more",

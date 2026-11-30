@@ -18,10 +18,10 @@ test('duplicate rules retain first owner, and pause discards in-flight samples d
  const collector=createRouteTrafficCollector(request);collector.setOwners([{kind:'groups',id:'first'},{kind:'groups',id:'second'}]);await collector.sample();assert.equal(collector.snapshot().groups.first.download,100);assert.equal(collector.snapshot().groups.second.download,0);
  hold=true;const pending=collector.sample();await new Promise(resolve=>setImmediate(resolve));collector.pause();release();await pending;assert.equal(collector.snapshot().available,false);assert.equal(collector.snapshot().groups.first.download,100);
 });
-test('generated route ownership follows saved domain order before device fallback order and rejects ungenerated destinations',()=>{
+test('generated route ownership follows blocks, device overrides and saved domain order',()=>{
  let owners;
  buildMihomoConfig(defaultDnsSettings,{onRuleOwners:value=>owners=value},{profiles:[{id:'direct',engine:'direct'},{id:'missing',engine:'outline'}],configs:[],devices:[{id:'phone',identifier:'10.20.0.5',routeId:'direct'}],groups:[{id:'normal',entries:['normal.example'],routeId:'direct'},{id:'block',entries:['full:exact.example'],routeId:'block'},{id:'skip',entries:['skip.example'],routeId:'missing'}]});
- assert.deepEqual(owners,[{kind:'groups',id:'block'},{kind:'groups',id:'skip'},{kind:'groups',id:'normal'},{kind:'devices',id:'phone'},null]);
+ assert.deepEqual(owners,[{kind:'groups',id:'block'},{kind:'devices',id:'phone'},{kind:'groups',id:'skip'},{kind:'groups',id:'normal'},null]);
 });
 
 test('traffic survives rule removal/re-enable and a collector restart independently of configuration',async()=>{

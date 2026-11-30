@@ -22,7 +22,7 @@ test('disabled group members are skipped; empty groups and individual routes rej
  assert.match(yaml,/name: cg-empty\n    type: url-test\n    proxies:\n      - REJECT\n/);
  assert.match(yaml,/SRC-IP-CIDR,10.20.0.2\/32,REJECT/);
  assert.match(yaml,/DOMAIN-SUFFIX,example.com,REJECT/);
- assert.ok(yaml.indexOf('DOMAIN-SUFFIX,example.com,REJECT')<yaml.indexOf('SRC-IP-CIDR,10.20.0.2/32,REJECT'),'ordered domain rules precede the device fallback even when disabled');
+ assert.ok(yaml.indexOf('SRC-IP-CIDR,10.20.0.2/32,REJECT')<yaml.indexOf('DOMAIN-SUFFIX,example.com,REJECT'),'an unavailable device route rejects before matching domain routes');
 });
 test('failed runtime edit restores the previous configuration and enabled state',async()=>{
  const {createServer}=await import('../server/index.js');const store=new Store(':memory:');

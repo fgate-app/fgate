@@ -173,23 +173,27 @@ export function buildMihomoConfig(settings, { mixedPort = 7890, dnsPort = 15353,
   if(lanternConfigured){const lantern=routes.profiles.find(profile=>profile.engine==='lantern' && gatewayChainAvailable(routes.profiles,profile.id)),target=lantern.gatewayId?destination(lantern.gatewayId):'DIRECT';for(const name of ['lantern-headless','lantern-headles']){if(lantern.gatewayId){rules.push(`  - AND,((PROCESS-NAME,${name}),(NETWORK,udp)),REJECT`);ruleOwners.push(null);}rules.push(`  - PROCESS-NAME,${name},${target}`);ruleOwners.push(null);}}
   if(torConfigured){rules.push('  - PROCESS-NAME,tor,DIRECT','  - PROCESS-NAME,lyrebird,DIRECT');ruleOwners.push(null,null);}
   if(remoteAccessEnabled){for(const subnet of privateNetworks){rules.push(`  - AND,((IN-NAME,fg-remote),(IP-CIDR${subnet.includes(':')?'6':''},${subnet})),REJECT`);ruleOwners.push(null);}}
-  for (const group of [...routes.groups.filter(group=>(group.routeId || group.route_id)==='block'),...routes.groups.filter(group=>(group.routeId || group.route_id)!=='block').reverse()]) {
-    const routeId=group.route_id || group.routeId;
-    const target = group.zapretStrategy && routingAvailable(routeId) && profileMap.get(routeId)?.engine==='zapret' ? `zapret-${group.zapretStrategy}` : destination(routeId);
-    if (!target) continue;
-    const targetRules = rules;
-    for (const rule of groupRouteRules(group,target)) {
-      targetRules.push('  - '+rule);
-      ruleOwners.push({kind:'groups',id:group.id});
-      // mihomo skips UDP-incapable proxies. Catch that fallthrough before any
-      // later rule (including MATCH,DIRECT), using exactly the same match.
-      if(target!=='DIRECT' && target!=='REJECT'){
-        const match=rule.slice(0,rule.lastIndexOf(','));
-        targetRules.push(`  - AND,((NETWORK,udp),(${match})),REJECT`);
+  const appendGroups = groups => {
+    for (const group of groups) {
+      const routeId=group.route_id || group.routeId;
+      const target = group.zapretStrategy && routingAvailable(routeId) && profileMap.get(routeId)?.engine==='zapret' ? `zapret-${group.zapretStrategy}` : destination(routeId);
+      if (!target) continue;
+      const targetRules = rules;
+      for (const rule of groupRouteRules(group,target)) {
+        targetRules.push('  - '+rule);
         ruleOwners.push({kind:'groups',id:group.id});
+        // mihomo skips UDP-incapable proxies. Catch that fallthrough before any
+        // later rule (including MATCH,DIRECT), using exactly the same match.
+        if(target!=='DIRECT' && target!=='REJECT'){
+          const match=rule.slice(0,rule.lastIndexOf(','));
+          targetRules.push(`  - AND,((NETWORK,udp),(${match})),REJECT`);
+          ruleOwners.push({kind:'groups',id:group.id});
+        }
       }
     }
-  }
+  };
+  // Explicit blocks apply globally; a device's chosen exit precedes site routes.
+  appendGroups(routes.groups.filter(group=>(group.routeId || group.route_id)==='block'));
 
   for (const device of routes.devices) {
     const target = destination(device.route_id || device.routeId);
@@ -203,6 +207,7 @@ export function buildMihomoConfig(settings, { mixedPort = 7890, dnsPort = 15353,
       ruleOwners.push({kind:'devices',id:device.id});
     }
   }
+  appendGroups(routes.groups.filter(group=>(group.routeId || group.route_id)!=='block').reverse());
   onRuleOwners?.([...ruleOwners,null]);
 
   const proxySection = proxies.length ? `proxies:\n${proxies.join('\n')}\n` : '';

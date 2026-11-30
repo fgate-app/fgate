@@ -46,3 +46,13 @@ test('lower allowing rules win and moving changes both runtime priority and owne
  store.moveRouteGroup(b.id,'up');assert.ok(render().indexOf('DOMAIN-SUFFIX,com,DIRECT')<render().indexOf('DOMAIN-SUFFIX,example.com,DIRECT'));
  }finally{store.close();}
 });
+
+test('device routes override domain and IP routes after global blocks, including IPv6 and UDP fallback guards',()=>{
+ let owners;
+ const yaml=buildMihomoConfig(defaultDnsSettings,{onRuleOwners:value=>owners=value},{profiles:[{id:'direct',engine:'direct'},{id:'proxy',engine:'mihomo'}],configs:[{profile_id:'proxy',engine:'mihomo',config:JSON.stringify({type:'socks5',server:'192.0.2.1',port:1080,udp:false})}],devices:[{id:'v4',identifier:'10.20.0.115',routeId:'proxy'},{id:'v6',identifier:'2001:db8::115',routeId:'proxy'},{id:'off',identifier:'10.20.0.116',routeId:'direct',enabled:false}],groups:[{id:'domain',entries:['example.com'],routeId:'direct'},{id:'ip',entries:['203.0.113.1'],routeId:'direct'},{id:'block',entries:['blocked.example'],routeId:'block'}]});
+ const block=yaml.indexOf('DOMAIN-SUFFIX,blocked.example,REJECT'),v4=yaml.indexOf('SRC-IP-CIDR,10.20.0.115/32,p-proxy-grp'),v6=yaml.indexOf('SRC-IP-CIDR,2001:db8::115/128,p-proxy-grp'),domain=yaml.indexOf('DOMAIN-SUFFIX,example.com,DIRECT'),ip=yaml.indexOf('IP-CIDR,203.0.113.1/32,DIRECT');
+ assert.ok(block<v4 && v4<v6 && v6<domain && v6<ip);
+ const guard=yaml.indexOf('AND,((NETWORK,udp),(SRC-IP-CIDR,10.20.0.115/32)),REJECT');assert.ok(v4<guard && guard<domain && guard<ip);
+ assert.ok(!yaml.includes('10.20.0.116'));
+ assert.deepEqual(owners.map(row=>row?.kind||null),['groups','devices','devices','devices','devices','groups','groups',null]);
+});
