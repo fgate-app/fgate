@@ -50,3 +50,7 @@ test('background region reconciliation contains synchronous data errors and supp
  const unavailable=new RegionalGateways({},null);await unavailable.tick();await unavailable.close();
  const broken=new RegionalGateways({connectionGroups:()=>{throw Error('Fixture database unavailable');}},{status:()=>({state:'running'})});await assert.doesNotReject(broken.tick());await broken.close();
 });
+
+test('region labels remain translated when browser Intl returns numeric codes',()=>{
+ const Original=Intl.DisplayNames;try{Intl.DisplayNames=class {of(code){return code;}};for(const lang of ['en-X-region-fallback','ru-X-region-fallback','zh-X-region-fallback']){const rows=geographyOptions(lang).filter(row=>row.kind==='region');assert.ok(rows.length>20);assert.ok(rows.every(row=>!/^\d+$/.test(row.label)));assert.equal(rows.find(row=>row.code==='002').label,lang.startsWith('ru')?'Африка':lang.startsWith('zh')?'非洲':'Africa');}}finally{Intl.DisplayNames=Original;}
+});

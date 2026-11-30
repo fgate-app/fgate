@@ -58,7 +58,12 @@
         "UA",
         "VA",
         "XK"
-      ]
+      ],
+      "names": {
+        "en": "Europe",
+        "ru": "Европа",
+        "zh-CN": "欧洲"
+      }
     },
     "asia": {
       "code": "142",
@@ -114,7 +119,12 @@
         "UZ",
         "VN",
         "YE"
-      ]
+      ],
+      "names": {
+        "en": "Asia",
+        "ru": "Азия",
+        "zh-CN": "亚洲"
+      }
     },
     "africa": {
       "code": "002",
@@ -181,7 +191,12 @@
         "ZA",
         "ZM",
         "ZW"
-      ]
+      ],
+      "names": {
+        "en": "Africa",
+        "ru": "Африка",
+        "zh-CN": "非洲"
+      }
     },
     "oceania": {
       "code": "009",
@@ -219,7 +234,12 @@
         "VU",
         "WF",
         "WS"
-      ]
+      ],
+      "names": {
+        "en": "Oceania",
+        "ru": "Океания",
+        "zh-CN": "大洋洲"
+      }
     },
     "north-america": {
       "code": "003",
@@ -265,7 +285,12 @@
         "VC",
         "VG",
         "VI"
-      ]
+      ],
+      "names": {
+        "en": "North America",
+        "ru": "Северная Америка",
+        "zh-CN": "北美洲"
+      }
     },
     "south-america": {
       "code": "005",
@@ -286,13 +311,23 @@
         "SR",
         "UY",
         "VE"
-      ]
+      ],
+      "names": {
+        "en": "South America",
+        "ru": "Южная Америка",
+        "zh-CN": "南美洲"
+      }
     },
     "antarctica": {
       "code": "AQ",
       "countries": [
         "AQ"
-      ]
+      ],
+      "names": {
+        "en": "Antarctica",
+        "ru": "Антарктида",
+        "zh-CN": "南极洲"
+      }
     },
     "northern-europe": {
       "code": "154",
@@ -314,7 +349,12 @@
         "NO",
         "SE",
         "SJ"
-      ]
+      ],
+      "names": {
+        "en": "Northern Europe",
+        "ru": "Северная Европа",
+        "zh-CN": "北欧"
+      }
     },
     "western-europe": {
       "code": "155",
@@ -328,7 +368,12 @@
         "LU",
         "MC",
         "NL"
-      ]
+      ],
+      "names": {
+        "en": "Western Europe",
+        "ru": "Западная Европа",
+        "zh-CN": "西欧"
+      }
     },
     "eastern-europe": {
       "code": "151",
@@ -343,7 +388,12 @@
         "RU",
         "SK",
         "UA"
-      ]
+      ],
+      "names": {
+        "en": "Eastern Europe",
+        "ru": "Восточная Европа",
+        "zh-CN": "东欧"
+      }
     },
     "southern-europe": {
       "code": "039",
@@ -365,7 +415,12 @@
         "SM",
         "VA",
         "XK"
-      ]
+      ],
+      "names": {
+        "en": "Southern Europe",
+        "ru": "Южная Европа",
+        "zh-CN": "南欧"
+      }
     },
     "central-asia": {
       "code": "143",
@@ -375,7 +430,12 @@
         "TJ",
         "TM",
         "UZ"
-      ]
+      ],
+      "names": {
+        "en": "Central Asia",
+        "ru": "Центральная Азия",
+        "zh-CN": "中亚"
+      }
     },
     "eastern-asia": {
       "code": "030",
@@ -388,7 +448,12 @@
         "MN",
         "MO",
         "TW"
-      ]
+      ],
+      "names": {
+        "en": "Eastern Asia",
+        "ru": "Восточная Азия",
+        "zh-CN": "东亚"
+      }
     },
     "southern-asia": {
       "code": "034",
@@ -402,7 +467,12 @@
         "MV",
         "NP",
         "PK"
-      ]
+      ],
+      "names": {
+        "en": "Southern Asia",
+        "ru": "Южная Азия",
+        "zh-CN": "南亚"
+      }
     },
     "southeastern-asia": {
       "code": "035",
@@ -418,7 +488,12 @@
         "TH",
         "TL",
         "VN"
-      ]
+      ],
+      "names": {
+        "en": "Southeast Asia",
+        "ru": "Юго-Восточная Азия",
+        "zh-CN": "东南亚"
+      }
     },
     "western-asia": {
       "code": "145",
@@ -441,7 +516,12 @@
         "SY",
         "TR",
         "YE"
-      ]
+      ],
+      "names": {
+        "en": "Western Asia",
+        "ru": "Западная Азия",
+        "zh-CN": "西亚"
+      }
     },
     "northern-africa": {
       "code": "015",
@@ -455,7 +535,12 @@
         "MA",
         "SD",
         "TN"
-      ]
+      ],
+      "names": {
+        "en": "Northern Africa",
+        "ru": "Северная Африка",
+        "zh-CN": "北非"
+      }
     },
     "western-africa": {
       "code": "011",
@@ -477,7 +562,12 @@
         "SL",
         "SN",
         "TG"
-      ]
+      ],
+      "names": {
+        "en": "Western Africa",
+        "ru": "Западная Африка",
+        "zh-CN": "西非"
+      }
     },
     "middle-africa": {
       "code": "017",
@@ -491,7 +581,12 @@
         "GQ",
         "ST",
         "TD"
-      ]
+      ],
+      "names": {
+        "en": "Middle Africa",
+        "ru": "Центральная Африка",
+        "zh-CN": "中非"
+      }
     },
     "eastern-africa": {
       "code": "014",
@@ -518,7 +613,12 @@
         "YT",
         "ZM",
         "ZW"
-      ]
+      ],
+      "names": {
+        "en": "Eastern Africa",
+        "ru": "Восточная Африка",
+        "zh-CN": "东非"
+      }
     },
     "southern-africa": {
       "code": "018",
@@ -528,7 +628,12 @@
         "NA",
         "SZ",
         "ZA"
-      ]
+      ],
+      "names": {
+        "en": "Southern Africa",
+        "ru": "Южная Африка",
+        "zh-CN": "南部非洲"
+      }
     },
     "central-america": {
       "code": "013",
@@ -541,7 +646,12 @@
         "NI",
         "PA",
         "SV"
-      ]
+      ],
+      "names": {
+        "en": "Central America",
+        "ru": "Центральная Америка",
+        "zh-CN": "中美洲"
+      }
     },
     "caribbean": {
       "code": "029",
@@ -574,7 +684,12 @@
         "VC",
         "VG",
         "VI"
-      ]
+      ],
+      "names": {
+        "en": "Caribbean",
+        "ru": "Карибы",
+        "zh-CN": "加勒比地区"
+      }
     },
     "australasia": {
       "code": "053",
@@ -585,7 +700,12 @@
         "HM",
         "NF",
         "NZ"
-      ]
+      ],
+      "names": {
+        "en": "Australasia",
+        "ru": "Австралазия",
+        "zh-CN": "澳大拉西亚"
+      }
     },
     "melanesia": {
       "code": "054",
@@ -595,7 +715,12 @@
         "PG",
         "SB",
         "VU"
-      ]
+      ],
+      "names": {
+        "en": "Melanesia",
+        "ru": "Меланезия",
+        "zh-CN": "美拉尼西亚"
+      }
     },
     "micronesia": {
       "code": "057",
@@ -608,7 +733,12 @@
         "NR",
         "PW",
         "UM"
-      ]
+      ],
+      "names": {
+        "en": "Micronesian Region",
+        "ru": "Микронезия",
+        "zh-CN": "密克罗尼西亚地区"
+      }
     },
     "polynesia": {
       "code": "061",
@@ -623,7 +753,12 @@
         "TV",
         "WF",
         "WS"
-      ]
+      ],
+      "names": {
+        "en": "Polynesia",
+        "ru": "Полинезия",
+        "zh-CN": "玻利尼西亚"
+      }
     },
     "european-union": {
       "code": "EU",
@@ -655,7 +790,12 @@
         "SE",
         "SI",
         "SK"
-      ]
+      ],
+      "names": {
+        "en": "European Union",
+        "ru": "Европейский союз",
+        "zh-CN": "欧盟"
+      }
     }
   }
 }

@@ -3,8 +3,8 @@ export {popupPlacement} from './popup-geometry.js';
 
 export function usePopupViewport(place){
  let viewport;
- onMounted(()=>{viewport=window.visualViewport;window.addEventListener('resize',place);window.addEventListener('scroll',place,true);viewport?.addEventListener('resize',place);viewport?.addEventListener('scroll',place);});
- onUnmounted(()=>{window.removeEventListener('resize',place);window.removeEventListener('scroll',place,true);viewport?.removeEventListener('resize',place);viewport?.removeEventListener('scroll',place);});
+ onMounted(()=>{viewport=window.visualViewport;window.addEventListener('resize',place);window.addEventListener('freedomgate:overlay-settled',place);window.addEventListener('scroll',place,true);viewport?.addEventListener('resize',place);viewport?.addEventListener('scroll',place);});
+ onUnmounted(()=>{window.removeEventListener('resize',place);window.removeEventListener('freedomgate:overlay-settled',place);window.removeEventListener('scroll',place,true);viewport?.removeEventListener('resize',place);viewport?.removeEventListener('scroll',place);});
 }
 // Native scrollbar presses can blur the input to the scroller, its modal, or null. Keep the
 // list alive without cancelling the scrollbar's native mouse/touch behaviour.

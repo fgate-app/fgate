@@ -14,10 +14,12 @@ export function regionalMembers(profiles,settings,locations){
  return profiles.filter(p=>p.enabled!==false && !['direct','zapret'].includes(p.engine) && !p.automaticOnly && !p.diagnosticOnly && locations.get(p.id)?.status==='ok' && allowed.has(resolveCountryCode(locations.get(p.id)))).map(p=>p.id);
 }
 const aliases={'country:US':['USA','США'],'country:GB':['UK','Britain'],'region:european-union':['EU','ЕС','Евросоюз','欧盟']};
+export function regionLabel(code,locale='en'){const row=Object.values(data.regions).find(row=>row.code===code);return row?.names?.[locale] || row?.names?.[locale.split('-')[0]==='zh'?'zh-CN':locale.split('-')[0]] || row?.names?.en;}
 const optionsCache=new Map();
 export function geographyOptions(locale='en'){
  if(optionsCache.has(locale))return optionsCache.get(locale);
- const display=new Intl.DisplayNames([locale,'en'],{type:'region'}),names=['en','ru','zh-CN'].map(lang=>new Intl.DisplayNames([lang],{type:'region'}));
- const rows=[...Object.entries(data.regions).map(([id,row])=>({value:'region:'+id,code:row.code,kind:'region'})),...[...countryCodes].map(code=>({value:'country:'+code,code,kind:'country'}))].map(row=>({...row,label:display.of(row.code),searchAliases:[row.code,display.of(row.code),...(aliases[row.value] || []),...names.map(n=>n.of(row.code))],searchText:[display.of(row.code),row.code,row.value,...(aliases[row.value] || []),...names.map(n=>n.of(row.code))].join(' ')}));
+ const display=new Intl.DisplayNames([locale,'en'],{type:'region'}),names=['en','ru','zh-CN'].map(lang=>{const display=new Intl.DisplayNames([lang],{type:'region'});return {of:code=>regionLabel(code,lang) || display.of(code)};});
+ const label=code=>regionLabel(code,locale) || display.of(code);
+ const rows=[...Object.entries(data.regions).map(([id,row])=>({value:'region:'+id,code:row.code,kind:'region'})),...[...countryCodes].map(code=>({value:'country:'+code,code,kind:'country'}))].map(row=>({...row,label:label(row.code),searchAliases:[row.code,label(row.code),...(aliases[row.value] || []),...names.map(n=>n.of(row.code))],searchText:[label(row.code),row.code,row.value,...(aliases[row.value] || []),...names.map(n=>n.of(row.code))].join(' ')}));
  optionsCache.set(locale,rows);return rows;
 }

@@ -14,7 +14,7 @@ function animate(element,opening,done,{kind='popup',upward=false,backdrop=false}
  element.inert=!opening;
  if(opening)element.removeAttribute('aria-hidden');else element.setAttribute('aria-hidden','true');
  element.dataset.overlayState=opening?'entering':'leaving';
- const complete=()=>{element.dataset.overlayState=opening?'open':'closed';done?.();};
+ const complete=()=>{element.dataset.overlayState=opening?'open':'closed';done?.();if(opening)element.dispatchEvent(new Event('freedomgate:overlay-settled',{bubbles:true}));};
  if(matchMedia('(prefers-reduced-motion: reduce)').matches){complete();return;}
  const duration=(opening?overlayDurations:overlayExitDurations)[kind];
  const easing=opening?'cubic-bezier(.2,.8,.2,1)':'ease-out';
