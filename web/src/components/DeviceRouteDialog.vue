@@ -34,7 +34,7 @@ watch(
     if (!open) return;
     name.value = props.device?.name || '';
     identifier.value = props.device?.identifier || '';
-    routeId.value = props.device?.routeId || props.routes[0]?.value || '';
+    routeId.value = props.device?.routeId || props.routes.find(route=>route.value==='builtin-auto')?.value || props.routes[0]?.value || '';
     clients.value=[];
     try{const data=await props.api?.('clients');if(active)clients.value=data?.clients || [];}catch(error){if(active)reportError(error);}
   },

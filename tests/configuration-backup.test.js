@@ -161,3 +161,10 @@ test('restore without network preserves current interfaces and leases while capt
 test('backup capture never replaces a missing master key while reading stored secrets',()=>fixture(async({dir,store,backups})=>{
  const repo=new AccessPointRepository(store.db,{stateDir:dir,present:value=>value});repo.save({id:'source',secrets:{password:'PRIVATE'}});const before=store.db.prepare('SELECT value FROM access_points').get().value;unlinkSync(join(dir,'access-points.key'));assert.throws(()=>backups.capture(),error=>error.status===503 && error.message==='The stored secrets encryption key is missing.');assert.equal(existsSync(join(dir,'access-points.key')),false);assert.equal(store.db.prepare('SELECT value FROM access_points').get().value,before);
 }));
+
+test('Auto settings survive portable restore and old backups acquire safe built-in defaults',()=>fixture(async({store,backups})=>{
+ store.saveConnectionGroup('builtin-auto',{enabled:false,autoSettings:{wakeDisabled:true,allowDirect:true}});
+ const copy=backups.validate(backups.capture());backups.apply(copy);assert.deepEqual(store.connectionGroups()[0].autoSettings,{wakeDisabled:true,allowDirect:true});assert.equal(store.connectionGroups()[0].enabled,false);
+ const old=structuredClone(copy);old.tables.connection_groups=old.tables.connection_groups.filter(g=>g.id!=='builtin-auto');backups.apply(backups.validate(old));const restored=store.connectionGroups()[0];assert.equal(restored.id,'builtin-auto');assert.equal(restored.enabled,true);assert.deepEqual(restored.autoSettings,{wakeDisabled:false,allowDirect:false});
+ const invalid=structuredClone(copy);invalid.tables.connection_groups[0].members='["missing"]';assert.throws(()=>backups.validate(invalid));
+}));

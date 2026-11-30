@@ -62,11 +62,7 @@ const routeDialog = ref({
   item: null
 });
 
-const routeOptions = computed(() => [...props.profiles.map(profile => ({
-  value: profile.id,
-  label: displayName(profile),
-  engine: profile.engine
-})), ...(props.connectionGroups || []).map(group=>({value:group.id,label:group.name+' · '+t('Группа'),engine:'group'}))]);
+const routeOptions = computed(() => [...(props.connectionGroups || []).map(group=>({value:group.id,label:group.name+' · '+t('Группа'),engine:'group'})),...props.profiles.map(profile=>({value:profile.id,label:displayName(profile),engine:profile.engine}))]);
 
 const traffic=ref(null);
 let trafficTimer,trafficController,active=true;

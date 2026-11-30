@@ -2544,5 +2544,9 @@
   "Device-scoped rules cannot contain custom DNS filters.": "Правила для выбранных устройств не могут содержать пользовательские DNS-фильтры.",
   "Global blocking rules have a fixed priority.": "Общие блокировки имеют фиксированный приоритет.",
   "Select a valid AdGuard protection state.": "Укажите корректное состояние защиты AdGuard.",
-  "Could not restore AdGuard settings. Check the service and retry.": "Не удалось восстановить настройки AdGuard. Проверьте службу и повторите попытку."
+  "Could not restore AdGuard settings. Check the service and retry.": "Не удалось восстановить настройки AdGuard. Проверьте службу и повторите попытку.",
+  "Try disabled gateways when enabled gateways are unavailable": "Пробовать выключенные шлюзы, если включённые недоступны",
+  "Allow Direct and DPI bypass when other gateways are unavailable": "Разрешить Direct и обход DPI, если другие шлюзы недоступны",
+  "Enabled automatically": "Включён автоматически",
+  "tableList.more": "ещё {count}"
 }

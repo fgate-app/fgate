@@ -5,7 +5,7 @@ export const httpHealthUrls = Object.freeze([
   'https://www.apple.com/library/test/success.html',
 ]);
 
-export function createHttpHealth(request, {now=Date.now, interval=60000, timeout=4000, report=()=>{}, urls=httpHealthUrls, transport=()=>({state:'ready'})}={}) {
+export function createHttpHealth(request, {now=Date.now, interval=60000, timeout=4000, report=()=>{}, urls=httpHealthUrls, transport=()=>({state:'ready'}),fingerprint=null}={}) {
   let generation=0, timer=null, controller=null, entries=new Map();
   const failures=new Map();
   function emit(event){try{report(event);}catch{}}
@@ -68,9 +68,9 @@ export function createHttpHealth(request, {now=Date.now, interval=60000, timeout
       clearTimeout(timer);controller?.abort();controller=new AbortController();const version=++generation;
       const previous=entries;entries=new Map();
       for(const profile of profiles){
-        if(profile.enabled===false || profile.engine==='block')continue;
-        const old=previous.get(profile.id);
-        entries.set(profile.id,{profile,tag:profile.engine==='direct'?'DIRECT':`p-${profile.id.slice(0,8)}-grp`,history:old?.history || [],metric:old?.metric || {httpStatus:'checking',ping:null,httpHistory:[]}});
+        if(entries.has(profile.id) || profile.enabled===false || profile.engine==='block')continue;
+        const old=previous.get(profile.id),key=fingerprint?.(profile);
+        entries.set(profile.id,{profile,key,nextAt:fingerprint && old?.key===key?old.nextAt:0,tag:profile.engine==='direct'?'DIRECT':`p-${profile.id.slice(0,8)}-grp`,history:fingerprint && old?.key!==key?[]:old?.history || [],metric:(fingerprint && old?.key!==key?null:old?.metric) || {httpStatus:'checking',ping:null,httpHistory:[]}});
       }
       for(const key of failures.keys())if(!entries.has(key.split(':')[0]))failures.delete(key);
       return round(version);

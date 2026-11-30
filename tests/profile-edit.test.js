@@ -6,13 +6,13 @@ test('editing preserves profile identity and group membership, disabling retains
   const g=s.saveConnectionGroup(null,{name:'Group',members:[p.id]});
   const old=s.profileSnapshot(p.id);
   const updated=s.updateProfile(p.id,{name:'Updated',enabled:false});
-  assert.equal(updated.enabled,false);assert.equal(updated.id,p.id);assert.deepEqual(s.connectionGroups()[0].members,[p.id]);
+  assert.equal(updated.enabled,false);assert.equal(updated.id,p.id);assert.deepEqual(s.connectionGroups().find(row=>row.id===g.id).members,[p.id]);
   assert.equal(s.profileSnapshot(p.id).config.config,old.config.config);
   s.updateProfile(p.id,{value:'socks5://127.0.0.1:9998',enabled:true});
   assert.equal(s.profileSnapshot(p.id).config.config,'socks5://127.0.0.1:9998');
   assert.equal(s.profiles().find(row=>row.id===p.id).enabled,true);
   assert.throws(()=>s.updateProfile(p.id,{name:''}));assert.throws(()=>s.updateProfile(p.id,{enabled:'false'}));
-  assert.equal(s.connectionGroups()[0].id,g.id);
+  assert.equal(s.connectionGroups().find(row=>row.id===g.id).id,g.id);
  }finally{s.close();}
 });
 test('disabled group members are skipped; empty groups and individual routes reject without direct fallback',()=>{

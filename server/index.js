@@ -1,3 +1,4 @@
+import {AutoGateway} from './auto-gateway.js';
 import {gephBinary,verifyGeph} from './geph/runtime.js';
 import {recoverConfigurationFiles} from './configuration-files.js';
 import {TelegramNotifications} from './telegram.js';
@@ -98,6 +99,8 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   const telegramTimer=setInterval(()=>{if(!maintenanceBusy)telegram.tick(n=>observeTelegramRuntime(n,{store,supervisor,filter,accessPoints,modulesHelper:async()=>{const result=await modulesHelper('status');if(result.ok)result.modules.push(domainUpdates.snapshot(),diagnosticListUpdates.snapshot());return result;},networkStatus:process.platform==='linux'?networkStatus:null})).catch(()=>{});},5000);telegramTimer.unref();
   diagnosticBlocklist ||= new DiagnosticBlocklist({fetchImpl:diagnosticListFetch || resourceDownload});
   const gatewaySubscriptions=new GatewaySubscriptions(store,{fetchImpl:resourceDownload,probeLocation:createSubscriptionLocationProbe({egressFor:()=>{const direct=store.profiles().find(p=>p.engine==='direct'),endpoint=direct && supervisor?.locationEndpoints?.get(direct.id);return endpoint?{port:endpoint.port,username:'fg-geo',password:endpoint.secret}:null;}}),knownLocation:id=>{const profile=store.profiles().find(p=>p.id===id),value=profile && supervisor?.gatewayLocations?.get(profile);return value?.status==='ok'?{countryCode:value.countryCode}:null;},serialize:action=>inlineChanges.enqueue(action),apply:()=>applyRoutesIfReady(store,supervisor),validate:snapshot=>assertNoResolvedAccessPointGateway([snapshot],()=>accessPoints.repository.all())});
+  const automaticGateways=new AutoGateway(store,supervisor,{serialize:action=>inlineChanges.enqueue(action),canRun:()=>!maintenanceBusy && !diagnosticRunning && !['pending','applying'].includes(inlineChanges.status().state)});
+  const autoTimer=setInterval(()=>{if(!maintenanceBusy && !diagnosticRunning && !['pending','applying'].includes(inlineChanges.status().state))automaticGateways.tick();},5000);autoTimer.unref();
   const subscriptionTimer=setInterval(()=>{if(!maintenanceBusy)gatewaySubscriptions.tick().catch(()=>{});},60000);subscriptionTimer.unref();
   supervisor?.setClientResolver?.(()=>clientsView(store));
   const collectMetrics=createMetricsCollector();
@@ -240,7 +243,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
           const safety=await backups.create();
           inlineChanges.close();
           try{
-            await Promise.all([gatewaySubscriptions.close(),accessPoints.close(),gatewayDeployments.close()]);
+            await Promise.all([automaticGateways.close(),gatewaySubscriptions.close(),accessPoints.close(),gatewayDeployments.close()]);
             await maintenanceRuntime.stop();
             telegram.cancel();
             backups.apply(snapshot);
@@ -399,7 +402,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
           return send(404,{error:'Subscription not found.'});
         }catch(error){return send(error.status || 400,{error:error.message,...(error.code?{code:error.code,inUse:error.inUse}: {})});}
       }
-      if(key==='GET /api/connection-groups') return send(200,store.connectionGroups());
+      if(key==='GET /api/connection-groups') return send(200,automaticGateways.groups());
       if(req.method==='POST' && /^\/api\/profiles\/[\w-]+\/diagnostics$/.test(url.pathname)) {
         const id=url.pathname.split('/')[3];
         let diagnosticProfile=store.profiles().find(profile=>profile.id===id);
@@ -575,18 +578,26 @@ export function createServer(store, { supervisor = null, filter = null, interfac
         }
         finally{try{await releaseGateway?.();}catch{console.error('FreedomGate: failed to restore gateway after diagnostics.');}diagnosticRunning=false;res.removeListener('close',abort);}
       }
-      if(key==='GET /api/profiles/telemetry') return send(200,supervisor?.telemetry ? await supervisor.telemetry(store.profiles(),store.connectionGroups()) : {available:false,profiles:{},groups:{}});
-      if(key==='POST /api/connection-groups') {
-        try {const group=store.saveConnectionGroup(null,body);await applyRoutesIfReady(store,supervisor);return send(201,group);}
-        catch(error){return send(400,{error:error.message});}
-      }
-      if(/^\/api\/connection-groups\/[\w-]+$/.test(url.pathname) && ['PUT','DELETE'].includes(req.method)) {
+      if(key==='GET /api/profiles/telemetry') return send(200,supervisor?.telemetry ? await supervisor.telemetry(store.profiles(),automaticGateways.groups()) : {available:false,profiles:{},groups:{}});
+      if(key==='POST /api/connection-groups' || /^\/api\/connection-groups\/[\w-]+$/.test(url.pathname) && ['PUT','DELETE'].includes(req.method)) {
         try {
-          const id=url.pathname.split('/').pop();
-          const result=req.method==='PUT' ? store.saveConnectionGroup(id,body) : store.removeConnectionGroup(id);
-          if(!result)return send(404,{error:"Group not found."});
-          await applyRoutesIfReady(store,supervisor);
-          return send(200,req.method==='PUT' ? result : {ok:true});
+          const result=await inlineChanges.enqueue(async()=>{
+            const previous=store.db.prepare('SELECT * FROM connection_groups').all();
+            try {
+              const id=req.method==='POST'?null:url.pathname.split('/').pop();
+              const value=req.method==='DELETE'?store.removeConnectionGroup(id):store.saveConnectionGroup(id,body);
+              if(!value)return null;
+              await applyRoutesIfReady(store,supervisor);
+              return req.method==='DELETE'?{ok:true}:value;
+            } catch(error){
+              store.db.exec('DELETE FROM connection_groups');
+              const insert=store.db.prepare('INSERT INTO connection_groups (id,name,members,created_at,builtin,enabled,auto_settings) VALUES (?,?,?,?,?,?,?)');
+              for(const row of previous)insert.run(row.id,row.name,row.members,row.created_at,row.builtin,row.enabled,row.auto_settings);
+              await applyRoutesIfReady(store,supervisor).catch(()=>{});
+              throw error;
+            }
+          });
+          return result?send(req.method==='POST'?201:200,result):send(404,{error:'Group not found.'});
         } catch(error){return send(400,{error:error.message});}
       }
       if(req.method==='GET' && /^\/api\/profiles\/[\w-]+\/config$/.test(url.pathname)) {
@@ -600,7 +611,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
       if(key==='GET /api/profiles') {
         const subscriptionMembership=gatewaySubscriptions.membership();
         const managedIds=new Set(gatewayDeployments.list().map(row=>row.profileId).filter(Boolean));
-        return send(200,store.profiles().map(profile=>({...profile,...subscriptionMembership.get(profile.id),managed:managedIds.has(profile.id),...(profile.engine==='geph'?{geph:supervisor?.geph?.status()?.[profile.id] || {state:'stopped'}}:{}),...(profile.engine==='lantern'?{lantern:supervisor?.lantern?.status()?.[profile.id] || {state:'stopped'}}:{}),...(profile.engine==='tor'?{tor:supervisor?.tor?.status()?.[profile.id] || {state:'stopped'}}:{})})));
+        return send(200,store.profiles().map(profile=>({...profile,...subscriptionMembership.get(profile.id),managed:managedIds.has(profile.id),automaticActive:!!supervisor?.autoEnabledIds?.has(profile.id),...(profile.engine==='geph'?{geph:supervisor?.geph?.status()?.[profile.id] || {state:'stopped'}}:{}),...(profile.engine==='lantern'?{lantern:supervisor?.lantern?.status()?.[profile.id] || {state:'stopped'}}:{}),...(profile.engine==='tor'?{tor:supervisor?.tor?.status()?.[profile.id] || {state:'stopped'}}:{})})));
       }
       if(req.method==='PUT' && /^\/api\/profiles\/[\w-]+$/.test(url.pathname)) {
         const id=url.pathname.split('/').pop(),previous=store.profileSnapshot(id);
@@ -751,12 +762,12 @@ export function createServer(store, { supervisor = null, filter = null, interfac
     return true;
   };
   server.accessPoints=accessPoints;
-  server.once('close',()=>{clearInterval(journalTimer);clearInterval(blockedTimer);clearInterval(subscriptionTimer);gatewaySubscriptions.close();blockedJournal.stop();});
+  server.once('close',()=>{clearInterval(journalTimer);clearInterval(blockedTimer);clearInterval(subscriptionTimer);clearInterval(autoTimer);automaticGateways.close();gatewaySubscriptions.close();blockedJournal.stop();});
   server.once('close',()=>inlineChanges.close());
   server.once('close',()=>{clearInterval(telegramTimer);telegram.stop();});
   server.telegram=telegram;
   server.cleanup=Promise.resolve();
-  server.once('close',()=>{server.cleanup=Promise.allSettled([accessPoints.close(),gatewayDeployments.close(),gatewaySubscriptions.close()]);});
+  server.once('close',()=>{server.cleanup=Promise.allSettled([automaticGateways.close(),accessPoints.close(),gatewayDeployments.close(),gatewaySubscriptions.close()]);});
   return server;
 }
 if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {

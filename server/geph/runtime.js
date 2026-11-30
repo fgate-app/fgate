@@ -43,6 +43,7 @@ export class GephGateway{
 }
 export class GephSupervisor{
  constructor({stateDir=process.env.FREEDOMGATE_STATE_DIR || '/var/lib/freedomgate',create=options=>new GephGateway(options)}={}){Object.assign(this,{stateDir,create});this.entries=new Map();this.pending=false;}
+ async isRateLimited(id){const row=this.entries.get(id);if(!row)return false;try{return (await gephRpc(row.controlPath,'recent_logs')).some(line=>{try{const entry=JSON.parse(line);return Date.parse(entry.timestamp)>=Date.parse(row.startedAt) && /rate[ _-]?limit/i.test(JSON.stringify(entry.fields));}catch{return false;}});}catch{return false;}}
  available(){try{verifyGeph(gephBinary());return true;}catch{return false;}}
  status(){return Object.fromEntries([...this.entries].map(([id,row])=>[id,row.snapshot()]));}
  async prepare(configs){

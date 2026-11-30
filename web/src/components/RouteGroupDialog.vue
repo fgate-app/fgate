@@ -44,7 +44,7 @@ watch(
     dnsRules.value=(props.group?.dnsRules || []).join('\n');
     entries.value = [...(props.group?.manualEntries || props.group?.entries || [])];
     presets.value=(props.group?.presets || []).map(preset=>({...preset}));
-    routeId.value = props.group?.routeId || props.routes[0]?.value || '';
+    routeId.value = props.group?.routeId || props.routes.find(route=>route.value==='builtin-auto')?.value || props.routes[0]?.value || '';
     zapretStrategy.value = props.group?.zapretStrategy || '';
   },
 );

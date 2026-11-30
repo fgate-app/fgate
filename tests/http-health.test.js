@@ -85,3 +85,8 @@ test('Tor transport policy applies to wrapped proxies and leaves other gateways 
  supervisor._routes.profiles[0].enabled=false;assert.equal(supervisor.httpHealthTransport(supervisor._routes.profiles[1]).state,'failed');
  assert.deepEqual(supervisor.httpHealthTransport(direct),{state:'ready'});
 });
+
+test('unchanged reapplies and duplicate profile rows reuse a fresh probe; changed chain invalidates it',async()=>{
+ let count=0,time=10000,key='a';const health=createHttpHealth(async()=>{count++;return {delay:10};},{now:()=>time,fingerprint:()=>key});
+ try{await health.start([direct,direct]);assert.equal(count,1);await health.start([direct]);assert.equal(count,1);key='b';await health.start([direct]);assert.equal(count,2);time+=60001;await health.start([direct]);assert.equal(count,3);}finally{health.stop();}
+});

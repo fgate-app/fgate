@@ -1,4 +1,5 @@
-import {expandConnectionGroup} from '../../../shared/connection-groups.js';
+import {AUTO_GROUP_ID} from '../../../shared/auto-group.js';
+import {connectionGroupContains,expandConnectionGroup} from '../../../shared/connection-groups.js';
 // Use active probe evidence; idle traffic is not a failure.
 export function routeHealth(id,profiles=[],groups=[],telemetry){
  if(id==='block')return null;
@@ -10,10 +11,11 @@ export function routeHealth(id,profiles=[],groups=[],telemetry){
   if(metric?.available===false || ['error','timeout','disabled'].includes(metric?.httpStatus))return 'error';
   return metric?.httpStatus==='ok'?'ok':'unknown';
  }
- if(!groups.some(row=>row.id===id))return 'error';
+ if(!groups.some(row=>row.id===id) || groups.find(row=>row.id===id)?.enabled===false)return 'error';
  let members;
- try{members=expandConnectionGroup(groups,id,{rejectCycles:true});}catch{return 'unknown';}
- const states=members.map(member=>routeHealth(member,profiles,[],telemetry));
+ try{expandConnectionGroup(groups,id,{rejectCycles:true});members=expandConnectionGroup(groups,id);}catch{return 'unknown';}
+ const effective=connectionGroupContains(groups,id,AUTO_GROUP_ID,{activeOnly:true})?profiles.map(p=>p.automaticActive && groups.find(row=>row.id===AUTO_GROUP_ID)?.resolvedMembers?.includes(p.id)?{...p,enabled:true}:p):profiles;
+ const states=members.map(member=>routeHealth(member,effective,[],telemetry));
  if(!members.length || states.every(state=>state==='error'))return 'error';
  const selected=telemetry?.available && telemetry.groups?.[id]?.selectedId,index=members.indexOf(selected);
  return index>=0?states[index]:'unknown';

@@ -1,7 +1,8 @@
+import {AUTO_GROUP_ID,isAutoGroup} from '../shared/auto-group.js';
 import {isGlobalBlock} from '../shared/rule-devices.js';
 import {GephSupervisor} from './geph/runtime.js';
 import {diagnoseXrayConnection} from './xray-diagnostics.js';
-import {expandConnectionGroup} from '../shared/connection-groups.js';
+import {connectionGroupContains,expandConnectionGroup} from '../shared/connection-groups.js';
 import {releaseModule} from './release-modules.js';
 import {LanternSupervisor,lanternBinary} from './lantern/runtime.js';
 import {TorSupervisor} from './tor/runtime.js';
@@ -123,7 +124,7 @@ export function buildMihomoConfig(settings, { mixedPort = 7890, dnsPort = 15353,
 
   const supportedTags = new Set(proxyTags);
   // Keep unsupported saved profiles visible, but never let a group bypass them via DIRECT.
-  const routingProfiles=routes.profiles.map(profile=>profile.diagnosticOnly?{...profile,enabled:false}:profile);
+  const routingProfiles=routes.profiles.map(profile=>(profile.diagnosticOnly || profile.automaticOnly)?{...profile,enabled:false}:profile);
   const routingAvailable=id=>gatewayChainAvailable(routingProfiles,id);
   const groupMembers = new Set([...(routes.connectionGroups || []).flatMap(group => expandConnectionGroup(routes.connectionGroups,group.id)),...routes.profiles.filter(profile=>!routingAvailable(profile.id)).map(profile=>profile.id)]);
   for (const id of groupMembers) {
@@ -135,7 +136,8 @@ export function buildMihomoConfig(settings, { mixedPort = 7890, dnsPort = 15353,
   }
   const connectionGroupTags = new Map();
   for (const group of routes.connectionGroups || []) {
-    const enabled=expandConnectionGroup(routes.connectionGroups,group.id).filter(id=>profileMap.has(id) && routingAvailable(id));
+    const includesAuto=isAutoGroup(group) || connectionGroupContains(routes.connectionGroups,group.id,AUTO_GROUP_ID,{activeOnly:true});
+    const enabled=group.enabled===false?[]:expandConnectionGroup(routes.connectionGroups,group.id).filter(id=>profileMap.has(id) && (routingAvailable(id) || includesAuto && routes.connectionGroups.find(isAutoGroup)?.resolvedMembers?.includes(id) && profileMap.get(id)?.automaticOnly && gatewayChainAvailable(routes.profiles,id)));
     const tag = `cg-${group.id}`;
     connectionGroupTags.set(group.id, tag);
     const memberTag=id=>profileMap.get(id)?.engine==='direct'?'DIRECT':proxyTags.has(`p-${id.slice(0,8)}-grp`)?`p-${id.slice(0,8)}-grp`:'REJECT';
@@ -296,7 +298,7 @@ export class MihomoSupervisor {
     this.controllerPort = controllerPort;
     this.controllerSecret = randomBytes(32).toString('hex');
     this.httpHealthReporter=()=>{};
-    this.httpHealth=createHttpHealth((path,options)=>this.controller(path,options),{report:event=>this.httpHealthReporter(event),transport:profile=>this.httpHealthTransport(profile)});
+    this.httpHealth=createHttpHealth((path,options)=>this.controller(path,options),{report:event=>this.httpHealthReporter(event),transport:profile=>this.httpHealthTransport(profile),fingerprint:profile=>gatewayFingerprint(this._routes.profiles || [],this._routes.configs || [],profile.id)});
     this.collectTelemetry = createTelemetryCollector(path => this.controller(path));
     this.collectUdpTelemetry=createUdpTelemetry(profile=>profile.engine==='direct'?this.directUdpEndpoint(profile):profile.engine==='zapret'?{key:'zapret',probe:zapretProbeUdp}:this.ssRelay.entries?.get(profile.id) || this.xray.entries?.get(profile.id));
     this.locationEndpoints=new Map();
@@ -440,7 +442,7 @@ export class MihomoSupervisor {
     try {
       const result=await this.collectTelemetry(profiles, groups);
       this.gatewayLocations.prune(profiles.map(profile=>profile.id));
-      for(const profile of profiles){const metric=result.profiles[profile.id];if(metric){Object.assign(metric,this.httpHealth.get(profile));metric.location=this.gatewayLocations.get(this.diagnosticEnabledIds?.has(profile.id)?{...profile,enabled:true}:profile);const saved=this.diagnosticLocationResults.get(profile.id);if(profile.enabled===false && !this.diagnosticEnabledIds?.has(profile.id) && saved?.key===gatewayFingerprint(profiles,this._routes.configs || [],profile.id))metric.location=saved.value;metric.udp=gatewayUsesTcpOnly(profiles,profile.id)?{status:'unsupported',delay:null}:this.collectUdpTelemetry(profile);if(profile.engine==='lantern')metric.lantern=this.lantern.status()[profile.id];if(profile.engine==='tor')metric.tor=this.tor.status()[profile.id];if(profile.enabled===false){metric.ping=null;metric.httpStatus='disabled';}}}
+      for(const saved of profiles){const profile=this.autoEnabledIds?.has(saved.id)?{...saved,enabled:true}:saved;const metric=result.profiles[profile.id];if(metric){Object.assign(metric,this.httpHealth.get(profile));metric.location=this.gatewayLocations.get(this.diagnosticEnabledIds?.has(profile.id)?{...profile,enabled:true}:profile);const saved=this.diagnosticLocationResults.get(profile.id);if(profile.enabled===false && !this.diagnosticEnabledIds?.has(profile.id) && saved?.key===gatewayFingerprint(profiles,this._routes.configs || [],profile.id))metric.location=saved.value;metric.udp=gatewayUsesTcpOnly(profiles,profile.id)?{status:'unsupported',delay:null}:this.collectUdpTelemetry(profile);if(profile.engine==='lantern')metric.lantern=this.lantern.status()[profile.id];if(profile.engine==='tor')metric.tor=this.tor.status()[profile.id];if(profile.enabled===false){metric.ping=null;metric.httpStatus='disabled';}}}
       for(const group of groups){const metric=result.groups[group.id];if(metric){const selected=result.profiles[metric.selectedId];if(selected)for(const key of ['ping','httpStatus','httpHistory','httpEndpoint','measuredAt'])metric[key]=selected[key];metric.udp=selected?.udp || {status:'unmeasured',delay:null};}}
       return result;
     }

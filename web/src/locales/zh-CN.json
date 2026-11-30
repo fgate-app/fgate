@@ -2661,5 +2661,9 @@
   "Device-scoped rules cannot contain custom DNS filters.": "设备专用规则不能包含自定义 DNS 过滤器。",
   "Global blocking rules have a fixed priority.": "全局阻止规则具有固定优先级。",
   "Select a valid AdGuard protection state.": "请选择有效的 AdGuard 保护状态。",
-  "Could not restore AdGuard settings. Check the service and retry.": "无法恢复 AdGuard 设置。请检查服务后重试。"
+  "Could not restore AdGuard settings. Check the service and retry.": "无法恢复 AdGuard 设置。请检查服务后重试。",
+  "Try disabled gateways when enabled gateways are unavailable": "已启用网关不可用时尝试已停用的网关",
+  "Allow Direct and DPI bypass when other gateways are unavailable": "其他网关不可用时允许直连和 DPI 绕过",
+  "Enabled automatically": "自动启用",
+  "tableList.more": "另有 {count} 个"
 }

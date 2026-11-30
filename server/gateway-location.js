@@ -5,7 +5,7 @@ import {isIP} from 'node:net';
 
 export function gatewayFingerprint(profiles,configs,id) {
  const seen=new Set(),chain=[];let p=profiles.find(p=>p.id===id);
- while(p && !seen.has(p.id)){seen.add(p.id);chain.push([p.id,p.engine,p.enabled!==false,p.gatewayId || null,configs.find(c=>c.profile_id===p.id)?.config || '']);p=profiles.find(row=>row.id===p.gatewayId);}
+ while(p && !seen.has(p.id)){seen.add(p.id);chain.push([p.id,p.engine,p.enabled!==false,p.gatewayId || null,p.dpiBypass===true,configs.find(c=>c.profile_id===p.id)?.config || '',configs.find(c=>c.profile_id===p.id)?.dpiBypass || false,configs.find(c=>c.profile_id===p.id)?.secret || '']);p=profiles.find(row=>row.id===p.gatewayId);}
  return createHash('sha256').update(JSON.stringify(chain)).digest('hex');
 }
 

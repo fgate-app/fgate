@@ -2544,5 +2544,9 @@
   "Device-scoped rules cannot contain custom DNS filters.": "Device-scoped rules cannot contain custom DNS filters.",
   "Global blocking rules have a fixed priority.": "Global blocking rules have a fixed priority.",
   "Select a valid AdGuard protection state.": "Select a valid AdGuard protection state.",
-  "Could not restore AdGuard settings. Check the service and retry.": "Could not restore AdGuard settings. Check the service and retry."
+  "Could not restore AdGuard settings. Check the service and retry.": "Could not restore AdGuard settings. Check the service and retry.",
+  "Try disabled gateways when enabled gateways are unavailable": "Try disabled gateways when enabled gateways are unavailable",
+  "Allow Direct and DPI bypass when other gateways are unavailable": "Allow Direct and DPI bypass when other gateways are unavailable",
+  "Enabled automatically": "Enabled automatically",
+  "tableList.more": "{count} more"
 }

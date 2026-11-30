@@ -9,7 +9,7 @@ import {createServer} from '../server/index.js';
 test('connection groups accept only existing profiles and protect referenced groups and members',()=>{
  const store=new Store(':memory:');
  try {
-  assert.deepEqual(store.connectionGroups(),[]);
+  assert.equal(store.connectionGroups()[0].id,'builtin-auto');
   const a=store.importProfile({name:'A',value:'socks5://192.0.2.1:1080'});
   const b=store.importProfile({name:'B',value:'socks5://192.0.2.2:1080'});
   assert.throws(()=>store.saveConnectionGroup(null,{name:'test',members:[]}));
@@ -65,8 +65,8 @@ test('telemetry attributes chains once, calculates rates, handles closed/reset f
 });
 
 test('groups API enforces roles and CSRF and passes groups into runtime routes',async()=>{
- const store=new Store(':memory:');let routes;
- const supervisor={status:()=>({state:'running'}),setRoutes:(...args)=>routes=args,reapply:async()=>({ok:true}),telemetry:async()=>({available:true,profiles:{},groups:{}})};
+ const store=new Store(':memory:');let routes,failApply=false;
+ const supervisor={status:()=>({state:'running'}),setRoutes:(...args)=>routes=args,reapply:async()=>({ok:!failApply,error:'Fixture failure'}),telemetry:async()=>({available:true,profiles:{},groups:{}})};
  const server=createServer(store,{supervisor});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const base=`http://127.0.0.1:${server.address().port}`;
  try {
@@ -74,9 +74,11 @@ test('groups API enforces roles and CSRF and passes groups into runtime routes',
   const auth=await setup.json(),cookie=setup.headers.get('set-cookie').split(';')[0];
   const headers={'Content-Type':'application/json',Cookie:cookie,'X-CSRF-Token':auth.csrf};
   const member=store.profiles()[0].id;
+  failApply=true;assert.equal((await fetch(base+'/api/connection-groups/builtin-auto',{method:'PUT',headers,body:JSON.stringify({enabled:false})})).status,400);assert.equal(store.connectionGroups()[0].enabled,true);failApply=false;
+  assert.equal((await fetch(base+'/api/connection-groups/builtin-auto',{method:'DELETE',headers})).status,400);
   assert.equal((await fetch(base+'/api/connection-groups',{method:'POST',headers:{...headers,'X-CSRF-Token':''},body:'{}'})).status,403);
   const response=await fetch(base+'/api/connection-groups',{method:'POST',headers,body:JSON.stringify({name:'Auto',members:[member]})});assert.equal(response.status,201);
-  const group=await response.json();assert.equal(routes[4][0].id,group.id);
+  const group=await response.json();assert.equal(routes[4].find(row=>row.id===group.id).id,group.id);
   const parentResponse=await fetch(base+'/api/connection-groups',{method:'POST',headers,body:JSON.stringify({name:'Parent',members:[group.id]})});assert.equal(parentResponse.status,201);const parent=await parentResponse.json();
   assert.equal((await fetch(base+'/api/connection-groups/'+group.id,{method:'PUT',headers,body:JSON.stringify({members:[parent.id]})})).status,400);
   assert.deepEqual(store.connectionGroups().find(row=>row.id===group.id).members,[member]);
