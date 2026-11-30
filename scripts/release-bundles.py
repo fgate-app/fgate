@@ -41,7 +41,10 @@ def verify(root,platform):
  return True
 
 def prepare(root,platform):
- for id,(version,folder) in layout(root,platform).items():
+ entries=layout(root,platform)
+ for id,(version,folder) in entries.items():
+  print('FG_MODULE_INFO '+json.dumps({'id':id,'name':{'tor':'Tor / Snowflake','lantern':'Lantern','geph':'Geph','outline':'Shadowsocks Outline SDK'}.get(id,id),'version':version}),flush=True)
+ for id,(version,folder) in entries.items():
   print('FG_UPDATE_STAGE '+id,flush=True)
   module_stage(id,'reuse' if folder.exists() else 'downloading' if id=='tor' else 'building',100 if folder.exists() else 15)
   print('FG_UPDATE_ACTION '+('reuse' if folder.exists() else 'download' if id=='tor' else 'build'),flush=True)

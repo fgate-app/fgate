@@ -5,6 +5,21 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {SystemUpdates,sourceCommit} from '../server/system-updates.js';
 const commit='a'.repeat(40);
+test('future release components announce themselves without a hardcoded module list',async()=>{
+ const {componentProgress,mergeComponentProgress}=await import('../server/system-update-progress.js');
+ const info=componentProgress('FG_MODULE_INFO '+JSON.stringify({id:'future-vpn',name:'Future VPN',version:'v2'}));assert.deepEqual(info,{id:'future-vpn',name:'Future VPN',version:'v2'});
+ const waiting=mergeComponentProgress({},info,100);assert.equal(waiting.startedAt,undefined);assert.equal(mergeComponentProgress(waiting,{stage:'building',progress:20},500).startedAt,500);
+ assert.deepEqual(componentProgress('FG_MODULE_STAGE future-vpn building 20'),{id:'future-vpn',stage:'building',progress:20});assert.equal(componentProgress('FG_MODULE_INFO '+JSON.stringify({...info,id:'constructor'})),null);
+ const complete=mergeComponentProgress({stage:'building',progress:20,startedAt:100,download:{downloadPath:'direct'}},{stage:'reuse',progress:100},200);assert.equal(complete.download,null);assert.equal(complete.downloadPath,null);assert.equal(complete.finishedAt,200);
+ assert.deepEqual(mergeComponentProgress(complete,{download:{state:'downloading'}},300),complete);assert.equal(mergeComponentProgress(complete,{stage:'complete',progress:100},400).finishedAt,200);
+ const rebuilt=mergeComponentProgress(complete,{stage:'building',progress:15},500);assert.equal(rebuilt.progress,15);assert.equal(rebuilt.startedAt,500);assert.equal(rebuilt.finishedAt,null);
+});
+test('an in-flight build download keeps its original component after the next stage begins',async()=>{
+ const {startInstallerNetwork}=await import('../server/installer-network.js');let owner='first-module',started,release;const begun=new Promise(resolve=>started=resolve),waiting=new Promise(resolve=>release=resolve),events=[];
+ const network=await startInstallerNetwork({progressForResource:()=>{const id=owner;return value=>events.push({id,...value});},fetchImpl:async(_url,{onProgress})=>{started();await waiting;onProgress({receivedBytes:1});return new Response('x');}});
+ try{const request=fetch(network.environment.FREEDOMGATE_BUILD_PROXY+'resource/'+Buffer.from('https://example.com/archive').toString('base64url'));await begun;owner='second-module';release();await(await request).text();assert.equal(events[0].id,'first-module');}
+ finally{release();await network.close();}
+});
 async function fixture(run){const state=await mkdtemp(join(tmpdir(),'fg-system-'));try{const manager=new SystemUpdates({state,release:join(state,'release'),supported:true,minimumFreeBytes:0,fetchImpl:async()=>new Response(JSON.stringify({sha:commit})),execute:async()=>{}});await run(manager);}finally{await rm(state,{recursive:true,force:true});}}
 test('system update pins the official commit and compares the installed manifest',()=>fixture(async m=>{
  const calls=[];m.fetchImpl=async(url,options)=>{calls.push(url);options.validate(Buffer.from(JSON.stringify({sha:commit})));return new Response(JSON.stringify({sha:commit}));};
@@ -88,7 +103,7 @@ test('npm adapter restores the exact original lockfile and keeps integrity check
  await run(process.execPath,['scripts/configure-build-network.mjs','restore',m.state]);assert.equal(await readFile(join(m.state,'package-lock.json'),'utf8'),original);
 }));
 test('component progress accepts only bounded module events',async()=>{
- const {componentProgress}=await import('../server/system-update-progress.js');assert.deepEqual(componentProgress('FG_MODULE_STAGE lantern building 35'),{id:'lantern',stage:'building',progress:35});assert.equal(componentProgress('FG_MODULE_STAGE shell building 35'),null);assert.equal(componentProgress('FG_MODULE_STAGE lantern building 101'),null);
+ const {componentProgress}=await import('../server/system-update-progress.js');assert.deepEqual(componentProgress('FG_MODULE_STAGE lantern building 35'),{id:'lantern',stage:'building',progress:35});assert.equal(componentProgress('FG_MODULE_STAGE ../shell building 35'),null);assert.equal(componentProgress('FG_MODULE_STAGE lantern building 101'),null);
 });
 
 

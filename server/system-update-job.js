@@ -9,15 +9,15 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {existsSync} from 'node:fs';
 import {createResourceFetch} from './resource-fetch.js';
-import {installerProgress,componentProgress} from './system-update-progress.js';
+import {installerProgress,componentProgress,mergeComponentProgress} from './system-update-progress.js';
 import {startInstallerNetwork} from './installer-network.js';
 import {sourceCommit} from './system-updates.js';
 const exec=promisify(execFile);
 export async function runSystemUpdate({work,execute=exec,healthFetch=fetch,healthAddress=managedHttpAddress,release='/opt/freedomgate/current',prepare=true,transaction=new URL('../scripts/install-transaction.py',import.meta.url).pathname}={}){
 const state=dirname(work),source=join(work,'source');
-async function set(patch){const row=JSON.parse(await readFile(join(state,'system.json'),'utf8'));if(patch.stage && patch.stage!==row.stage && !patch.download)patch.download=null;if(patch.module){const {id,...detail}=patch.module;const previous=row.components?.[id]||{};if(detail.stage && detail.stage!==previous.stage && !detail.download)detail.download=null;if(detail.progress!==undefined)detail.progress=Math.max(previous.progress||0,detail.progress);if(previous.stage==='reuse'&&previous.progress===100&&detail.stage==='complete')detail.stage='reuse';patch={components:{...row.components,[id]:{startedAt:previous.startedAt||Date.now(),...previous,...detail,state:(detail.progress??previous.progress)===100?'complete':'installing'}}};}const file=join(state,'system.worker.next');await writeFile(file,JSON.stringify({...row,...patch}),{mode:0o644});await rename(file,join(state,'system.json'));}
+async function set(patch){const row=JSON.parse(await readFile(join(state,'system.json'),'utf8'));if(patch.stage && patch.stage!==row.stage && !patch.download)patch.download=null;if(patch.module){const {id,...detail}=patch.module;const previous=row.components?.[id]||{};patch={components:{...row.components,[id]:mergeComponentProgress(previous,detail)}};}const file=join(state,'system.worker.next');await writeFile(file,JSON.stringify({...row,...patch}),{mode:0o644});await rename(file,join(state,'system.json'));}
 let backup,network,progressWrites=Promise.resolve(),activeModule='system';
-function progress(line){const module=componentProgress(line);if(module?.id==='system'){progressWrites=progressWrites.then(()=>set({download:module.download})).catch(()=>{});return;}if(module){if(module.stage)activeModule=module.id;progressWrites=progressWrites.then(()=>set({module})).catch(()=>{});return;}const patch=installerProgress(line);if(patch){activeModule='system';progressWrites=progressWrites.then(()=>set(patch)).catch(()=>{});}else if(/^FG_UPDATE_ACTION (reuse|download|build)$/.test(line))progressWrites=progressWrites.then(()=>set({action:line.split(' ')[1]})).catch(()=>{});}
+function progress(line){const module=componentProgress(line);if(module?.id==='system'){progressWrites=progressWrites.then(()=>set({download:module.download})).catch(()=>{});return;}if(module){if(module.stage)activeModule=['reuse','complete'].includes(module.stage)?'system':module.id;progressWrites=progressWrites.then(()=>set({module})).catch(()=>{});return;}const patch=installerProgress(line);if(patch){activeModule='system';progressWrites=progressWrites.then(()=>set(patch)).catch(()=>{});}else if(/^FG_UPDATE_ACTION (reuse|download|build)$/.test(line))progressWrites=progressWrites.then(()=>set({action:line.split(' ')[1]})).catch(()=>{});}
 try{
  const job=JSON.parse(await readFile(join(work,'job.json'),'utf8'));sourceCommit(job.commit);
  const result=await execute('python3',[transaction,'snapshot'],{timeout:30000});backup=result.stdout.trim();
@@ -25,7 +25,7 @@ try{
  if(prepare)await prepareSystemModules({source,release,execute,gateways:job.gateways||[],downloadCache:join(state,'downloads'),progress:async patch=>{await set(patch);}});
  // extract-system records the pinned revision and source manifest before preparation.
  // The native installer creates its own state backup and rollback transaction.
- network=await startInstallerNetwork({gateways:job.gateways||[],onProgress:download=>{const id=activeModule;progressWrites=progressWrites.then(()=>set(id==='system'?{download}:{module:{id,download}})).catch(()=>{});}});
+ network=await startInstallerNetwork({gateways:job.gateways||[],progressForResource:()=>{const id=activeModule;return download=>{progressWrites=progressWrites.then(()=>set(id==='system'?{download}:{module:{id,download}})).catch(()=>{});};}});
  const pending=execute('sh',[join(source,'install.sh')],{cwd:source,timeout:45*60*1000,maxBuffer:8*1024*1024,env:{...process.env,...network.environment,DEBIAN_FRONTEND:'noninteractive',FREEDOMGATE_DEFER_RETENTION:'1',FREEDOMGATE_REUSE_RELEASE:release,FREEDOMGATE_RESOURCE_JOB:join(work,'job.json'),FREEDOMGATE_RESOURCE_NODE:process.execPath,FREEDOMGATE_RESOURCE_SCRIPT:new URL('../scripts/fetch-update-resource.mjs',import.meta.url).pathname}});
  let pendingLine='';pending.child?.stdout?.on('data',chunk=>{pendingLine+=chunk.toString();let end;while((end=pendingLine.indexOf('\n'))>=0){progress(pendingLine.slice(0,end).trim());pendingLine=pendingLine.slice(end+1);}if(pendingLine.length>8192)pendingLine='';});
  const installation=await pending;await progressWrites;

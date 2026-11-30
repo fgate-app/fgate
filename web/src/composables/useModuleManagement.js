@@ -41,10 +41,10 @@ function moduleProgressDetail(row){
  const transfer=downloading?downloadLabel(update.download,updateClock.value,t):'';
  const moduleStages=['torDownload','tor','lantern','geph','outline','frp','modules'];
  const label=component?t(componentStageLabels[component.stage]||'Preparing components'):row.id==='system'?t(moduleStages.includes(update.stage)?'Preparing components':systemStageLabels[update.stage]||moduleStateLabels[update.state]):'';
- const path=component?.download?.downloadPath || component?.downloadPath;
+ const path=downloading?(component?.download?.downloadPath || component?.downloadPath):null;
  const route=path?t(path==='direct'?'Direct download':'Download through a gateway'):'';
- const elapsed=Math.max(0,Math.floor((updateClock.value-(update.startedAt||update.download?.startedAt||updateClock.value))/1000));
- return [moduleIndeterminate(row)?'':Math.round(moduleProgress(row))+'%',transfer,label,route,Math.floor(elapsed/60)+':'+String(elapsed%60).padStart(2,'0')].filter(Boolean).join(' · ');
+ const elapsed=Math.max(0,Math.floor(((component?.finishedAt || updateClock.value)-(update.startedAt||update.download?.startedAt||updateClock.value))/1000));
+ return [moduleIndeterminate(row)?'':Math.round(moduleProgress(row))+'%',transfer,label,route,component && ['reuse','complete'].includes(component.stage) && !component.finishedAt?'':Math.floor(elapsed/60)+':'+String(elapsed%60).padStart(2,'0')].filter(Boolean).join(' · ');
 }
 
 function moduleStatus(row){return row.status;}
@@ -56,7 +56,7 @@ const moduleRows = computed(() => {
   const torStates=Object.values(dnsEngine.value?.tor || {}).map(row=>row.state);
   const torState=dnsEngine.value?.tor==null?'unknown':['unavailable','failed','connecting','waiting','ready'].find(state=>torStates.includes(state)) || 'stopped';
 
-  return [{
+  const rows=[{
     id: 'system',
     name: t('Система (ядро)'),
     version: updateFor('system')?.current && updateFor('system').current!=='—'?updateFor('system').current:status.value?.version || '—',
@@ -110,11 +110,13 @@ const moduleRows = computed(() => {
     name:t('Diagnostic domain list')+' · Re:filter',
     version:versions['diagnostic-blocklist'] || '—',
     status:!updateFor('diagnostic-blocklist')?t('Неизвестно'):t(updateFor('diagnostic-blocklist').loaded?'Работает':'Не загружен')
-  }].map(row=>{const local=updateFor(row.id)?.installation;return local?{...row,version:local.state==='present'?local.version:'—'}:row;});
+  }];
+  const system=updateFor('system');if(['downloading','verifying','installing','restarting'].includes(system?.state))for(const [id,component] of Object.entries(system.components||{})){if(!rows.some(row=>row.id===id))rows.push({id,name:component.name || id,version:'—',status:t('Не установлен'),pendingInstall:true});}
+  return rows.map(row=>{const local=updateFor(row.id)?.installation;return local?{...row,version:local.state==='present'?local.version:'—'}:row;});
 });
 
 function moduleActions(module) {
-  if(releaseManaged(module.id) || module.id==='system' && !updateFor('system')?.supported)return [];
+  if(module.pendingInstall || releaseManaged(module.id) || module.id==='system' && !updateFor('system')?.supported)return [];
   const update=updateFor(module.id);
   return [{value:'check',label:t('Проверить обновление'),disabled:moduleWorking.value || !can('users:write')},...(update?.state==='available' && update.supported?[{value:'update',label:t('Обновить'),disabled:moduleWorking.value || !can('users:write')}]:[])];
 }
