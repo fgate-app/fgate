@@ -5,6 +5,7 @@ import {observeTelegramRuntime} from './telegram-events.js';
 import {inspectRestoreCloud,detachRestoreCloud} from './cloud-restore.js';
 import {ConfigurationBackups,generateBackupSecret,encryptConfiguration,decryptConfiguration} from './configuration-backup.js';
 import {GatewaySubscriptions} from './gateway-subscriptions.js';
+import {createSubscriptionLocationProbe} from './subscription-location-probe.js';
 import {createResourceFetch,downloadGateways} from './resource-fetch.js';
 import {collectNetworkArchitecture} from './network-architecture.js';
 import {isReleaseManagedModule} from '../shared/module-policy.js';
@@ -96,7 +97,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   const telegram=new TelegramNotifications(store,{fetchImpl:resourceDownload,...telegramOptions});
   const telegramTimer=setInterval(()=>{if(!maintenanceBusy)telegram.tick(n=>observeTelegramRuntime(n,{store,supervisor,filter,accessPoints,modulesHelper:async()=>{const result=await modulesHelper('status');if(result.ok)result.modules.push(domainUpdates.snapshot(),diagnosticListUpdates.snapshot());return result;},networkStatus:process.platform==='linux'?networkStatus:null})).catch(()=>{});},5000);telegramTimer.unref();
   diagnosticBlocklist ||= new DiagnosticBlocklist({fetchImpl:diagnosticListFetch || resourceDownload});
-  const gatewaySubscriptions=new GatewaySubscriptions(store,{fetchImpl:resourceDownload,serialize:action=>inlineChanges.enqueue(action),apply:()=>applyRoutesIfReady(store,supervisor),validate:snapshot=>assertNoResolvedAccessPointGateway([snapshot],()=>accessPoints.repository.all())});
+  const gatewaySubscriptions=new GatewaySubscriptions(store,{fetchImpl:resourceDownload,probeLocation:createSubscriptionLocationProbe({egressFor:()=>{const direct=store.profiles().find(p=>p.engine==='direct'),endpoint=direct && supervisor?.locationEndpoints?.get(direct.id);return endpoint?{port:endpoint.port,username:'fg-geo',password:endpoint.secret}:null;}}),knownLocation:id=>{const profile=store.profiles().find(p=>p.id===id),value=profile && supervisor?.gatewayLocations?.get(profile);return value?.status==='ok'?{countryCode:value.countryCode}:null;},serialize:action=>inlineChanges.enqueue(action),apply:()=>applyRoutesIfReady(store,supervisor),validate:snapshot=>assertNoResolvedAccessPointGateway([snapshot],()=>accessPoints.repository.all())});
   const subscriptionTimer=setInterval(()=>{if(!maintenanceBusy)gatewaySubscriptions.tick().catch(()=>{});},60000);subscriptionTimer.unref();
   supervisor?.setClientResolver?.(()=>clientsView(store));
   const collectMetrics=createMetricsCollector();

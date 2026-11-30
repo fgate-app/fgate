@@ -22,8 +22,8 @@ function connectionSignature(snapshot){
  return createHash('sha256').update(JSON.stringify([engine,stable(data)])).digest('hex');
 }
 export class GatewaySubscriptions{
- constructor(store,{fetchImpl,validate=async()=>{},apply=async()=>{},serialize=action=>action(),stateDir=process.env.FREEDOMGATE_STATE_DIR || dirname(process.env.FREEDOMGATE_DB || '.data/freedomgate.sqlite')}={}){
-  Object.assign(this,{store,fetchImpl,validate,apply,serialize});this.controller=new AbortController();this.previews=new Map();this.busy=new Set();this.tasks=new Set();this.closed=false;
+ constructor(store,{fetchImpl,validate=async()=>{},apply=async()=>{},serialize=action=>action(),probeLocation=null,knownLocation=()=>null,stateDir=process.env.FREEDOMGATE_STATE_DIR || dirname(process.env.FREEDOMGATE_DB || '.data/freedomgate.sqlite')}={}){
+  Object.assign(this,{store,fetchImpl,validate,apply,serialize,probeLocation,knownLocation});this.controller=new AbortController();this.previews=new Map();this.busy=new Set();this.tasks=new Set();this.closed=false;
   this.repository=new AccessPointRepository(store.db,{stateDir,table:'gateway_subscriptions',present:publicRow,notFound:'Subscription not found.'});
  }
  run(action){if(this.closed)return Promise.reject(Object.assign(new PublicError('Subscriptions are shutting down.'),{status:503}));const promise=Promise.resolve().then(action);this.tasks.add(promise);promise.then(()=>this.tasks.delete(promise),()=>this.tasks.delete(promise));return promise;}
@@ -48,6 +48,31 @@ export class GatewaySubscriptions{
    for(const item of incoming){const key=candidates.get(item[field]);if(!matches.has(item) && key && !used.has(key)){matches.set(item,key);used.add(key);}}
   }
   return incoming.map(item=>matches.has(item)?{...item.record,key:matches.get(item)}:item.record);
+ }
+ async reconcileDownloadedRecords(source,records,{signal}={}){
+  const rows=source?this.reconcileRecords(source,records):records;
+  if(!this.probeLocation)return rows;
+  const abort=AbortSignal.any([this.controller.signal,...(signal?[signal]:[])]),oldKeys=new Set(source?.members.map(m=>m.key)),previous=source?.secrets.records || [];
+  const pending=rows.filter(record=>!oldKeys.has(record.key));let cursor=0;
+  await Promise.all(Array.from({length:Math.min(2,pending.length)},async()=>{
+   while(cursor<pending.length){if(abort.aborted)throw Error('Subscription location check cancelled.');const record=pending[cursor++];
+    try{await this.validate(record.snapshot);this.store.validateGateway?.(record.snapshot);const location=await this.probeLocation(record.snapshot,{signal:abort});record.location=location?.countryCode && /^[A-Z]{2}$/.test(location.countryCode)?{countryCode:location.countryCode}:null;}catch{record.location=null;}
+   }
+  }));
+  if(abort.aborted)throw Error('Subscription location check cancelled.');
+  const reserved=new Set(rows.filter(record=>oldKeys.has(record.key)).map(record=>record.key));
+  // Preserve confirmed countries for unchanged records without probing them again.
+  for(const record of rows)if(oldKeys.has(record.key))record.location=this.knownLocation(source.members.find(m=>m.key===record.key).profileId) || previous.find(r=>r.key===record.key)?.location || null;
+  const replacements=new Set();
+  for(const member of source?.members || []){
+   if(reserved.has(member.key))continue;
+   const label=member.providerName || this.store.profileSnapshot(member.profileId)?.profile.name || '',emoji=label.match(/[\u{1F1E6}-\u{1F1FF}]{2}/u)?.[0];
+   const country=this.knownLocation(member.profileId)?.countryCode || previous.find(r=>r.key===member.key)?.location?.countryCode || (emoji?Array.from(emoji,c=>String.fromCharCode(c.codePointAt(0)-0x1F1E6+65)).join(''):null);
+   const candidates=pending.filter(record=>record.location && !replacements.has(record));
+   const replacement=candidates.find(record=>country && record.location.countryCode===country) || candidates[0];
+   if(replacement){replacements.add(replacement);replacement.key=member.key;reserved.add(member.key);}
+  }
+  return rows;
  }
  cachedRecords(row){const records=Array.isArray(row.secrets.records)?row.secrets.records:row.members.flatMap(member=>{const snapshot=this.store.profileSnapshot(member.profileId);return snapshot?.config?[{key:member.key,label:member.providerName || snapshot.profile.name,type:gatewayEditor(snapshot).type,snapshot}]:[];});return this.reconcileRecords(row,records);}
 
@@ -75,8 +100,8 @@ export class GatewaySubscriptions{
  }
  async performPreview(input,{signal}={}){
   if(this.closed)fail('Subscriptions are shutting down.',503);const config=settings(input),url=resourceUrl(input.url);
-  const rows=await this.download(url,signal);for(const [id,p] of this.previews)if(p.expires<Date.now())this.previews.delete(id);if(this.previews.size>=20)fail('Wait for a subscription preview to expire.',409);
-  const token=randomUUID();this.previews.set(token,{...config,url,rows,expires:Date.now()+300000});const old=input.id?this.repository.get(input.id):null;if(old){const reconciled=this.reconcileRecords(old,rows);rows.splice(0,rows.length,...reconciled);}
+  let rows=await this.download(url,signal);for(const [id,p] of this.previews)if(p.expires<Date.now())this.previews.delete(id);if(this.previews.size>=20)fail('Wait for a subscription preview to expire.',409);
+  const token=randomUUID();this.previews.set(token,{...config,url,rows,expires:Date.now()+300000});const old=input.id?this.repository.get(input.id):null;rows=await this.reconcileDownloadedRecords(old,rows,{signal});Object.assign(this.previews.get(token),{rows,expires:Date.now()+300000});
   return {token,records:old?this.nodeDetails(old,rows):rows.map(({key,label,type})=>({key,label,type})),selected:old?old.members.filter(m=>rows.some(r=>r.key===m.key)).map(m=>m.key):rows.map(row=>row.key)};
  }
  async performSave(id,input){
@@ -102,7 +127,7 @@ export class GatewaySubscriptions{
  }
  async performRefresh(id,{profileId,signal}={}){
   if(this.busy.has(id))fail('This subscription is already updating.',409);this.busy.add(id);
-  try{const row=this.repository.get(id);if(profileId && !row.members.some(m=>m.profileId===profileId))fail('This gateway does not belong to the subscription.');const rows=this.reconcileRecords(row,await this.download(row.secrets.url,signal));return await this.sync(row,rows,{profileId,locked:true});}
+  try{const row=this.repository.get(id);if(profileId && !row.members.some(m=>m.profileId===profileId))fail('This gateway does not belong to the subscription.');const rows=await this.reconcileDownloadedRecords(row,await this.download(row.secrets.url,signal),{signal});return await this.sync(row,rows,{profileId,locked:true});}
   catch(error){const row=this.repository.get(id);row.error='Could not update the subscription. Previous configurations were preserved.';row.nextAt=new Date(Date.now()+15*60000).toISOString();this.repository.save(row);throw error;}
   finally{this.busy.delete(id);}
  }
