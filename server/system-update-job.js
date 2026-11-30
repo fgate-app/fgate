@@ -1,21 +1,23 @@
+import {createUpdateStateWriter} from './system-update-state.js';
 import {recordInstalledRelease} from './system-release.js';
 import {installHealth,managedHttpAddress} from '../scripts/install-health.mjs';
 import {verifiedResource} from './verified-resource.js';
 // Runs in a separate systemd unit so restarting the application/helper cannot
 // terminate the update. No user-provided commands or repository URLs are used.
-import {readFile,writeFile,rename,rm,mkdir,cp,realpath} from 'node:fs/promises';
+import {readFile,writeFile,rm,mkdir,cp,realpath} from 'node:fs/promises';
 import {join,dirname} from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {existsSync} from 'node:fs';
 import {createResourceFetch} from './resource-fetch.js';
-import {installerProgress,componentProgress,mergeComponentProgress} from './system-update-progress.js';
+import {installerProgress,componentProgress,systemUpdatePatch} from './system-update-progress.js';
 import {startInstallerNetwork} from './installer-network.js';
 import {sourceCommit} from './system-updates.js';
 const exec=promisify(execFile);
 export async function runSystemUpdate({work,execute=exec,healthFetch=fetch,healthAddress=managedHttpAddress,release='/opt/freedomgate/current',prepare=true,prepareModules=prepareSystemModules,transaction=new URL('../scripts/install-transaction.py',import.meta.url).pathname}={}){
 const state=dirname(work),source=join(work,'source');
-async function set(patch){const row=JSON.parse(await readFile(join(state,'system.json'),'utf8'));if(patch.progress!==undefined && !patch.phase){patch.progress=Math.max(row.progress||0,row.phase==='core'?Math.round(8+patch.progress*0.36):row.phase==='modules'?Math.round(45+patch.progress*0.54):patch.progress);}if(patch.stage && patch.stage!==row.stage && !patch.download)patch.download=null;if(patch.module){const {id,...detail}=patch.module;const previous=row.components?.[id]||{};patch={components:{...row.components,[id]:mergeComponentProgress(previous,detail)}};}const file=join(state,'system.worker.next');await writeFile(file,JSON.stringify({...row,...patch}),{mode:0o644});await rename(file,join(state,'system.json'));}
+const writeState=createUpdateStateWriter(join(state,'system.json'),{work});
+const set=patch=>writeState(row=>systemUpdatePatch(row,patch));
 let backup,originalRelease,network,progressWrites=Promise.resolve(),activeModule='system';
 function progress(line){const module=componentProgress(line);if(module?.id==='system'){progressWrites=progressWrites.then(()=>set({download:module.download})).catch(()=>{});return;}if(module){if(module.stage)activeModule=['reuse','complete'].includes(module.stage)?'system':module.id;progressWrites=progressWrites.then(()=>set({module})).catch(()=>{});return;}const patch=installerProgress(line);if(patch){activeModule='system';progressWrites=progressWrites.then(()=>set(patch)).catch(()=>{});}else if(/^FG_UPDATE_ACTION (reuse|download|build)$/.test(line))progressWrites=progressWrites.then(()=>set({action:line.split(' ')[1]})).catch(()=>{});}
 try{

@@ -33,3 +33,19 @@ export function mergeComponentProgress(previous={},detail={},now=Date.now()){
  else if(restarting)value.finishedAt=null;
  value.state=value.progress===100?'complete':'installing';return value;
 }
+
+// One normalization path for module events and both application install passes.
+export function systemUpdatePatch(row,patch){
+ const next={...patch};
+ if(next.progress!==undefined && !next.phase){
+  const scaled=row.phase==='core'?Math.round(8+next.progress*0.36):row.phase==='modules'?Math.round(45+next.progress*0.54):next.progress;
+  next.progress=Math.max(row.progress||0,scaled);
+ }
+ if(next.stage && next.stage!==row.stage && !next.download)next.download=null;
+ if(next.module){
+  const {id,...detail}=next.module;
+  next.components={...row.components,[id]:mergeComponentProgress(row.components?.[id],detail)};
+  delete next.module;
+ }
+ return next;
+}

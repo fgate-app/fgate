@@ -1,6 +1,7 @@
-import {readFile,writeFile,rename} from 'node:fs/promises';
+import {readFile} from 'node:fs/promises';
 import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {createUpdateStateWriter} from '../server/system-update-state.js';
 import {freezeLegacyUpdater,updateWorkPattern} from '../server/update-runtime.js';
 const root=dirname(dirname(fileURLToPath(import.meta.url))),work=process.argv[2];
 if(!updateWorkPattern.test(work||''))throw Error('Invalid system update workspace.');
@@ -11,6 +12,5 @@ try{
  const {runSystemUpdate}=await import('../server/system-update-job.js');
  await runSystemUpdate({work});
 }catch{
- const path=join(dirname(work),'system.json'),row=JSON.parse(await readFile(path,'utf8'));
- await writeFile(path+'.coordinator.next',JSON.stringify({...row,state:'error',error:'Could not start the target update coordinator.'}),{mode:0o644});await rename(path+'.coordinator.next',path);process.exitCode=1;
+ await createUpdateStateWriter(join(dirname(work),'system.json'),{work})({state:'error',error:'Could not start the target update coordinator.'});process.exitCode=1;
 }

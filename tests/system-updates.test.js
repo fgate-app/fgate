@@ -62,7 +62,7 @@ test('independent system job records success and restores on failed post-install
  const {runSystemUpdate}=await import('../server/system-update-job.js');
  for(const [ready,admin,cleanupFails] of [[true,true,false],[false,true,false],[true,false,false],[true,true,true]])await fixture(async m=>{
   const work=join(m.state,'system-work-fixture'),backup=join(m.state,'backup');await mkdir(join(work,'source'),{recursive:true});await mkdir(backup);await mkdir(m.release);await writeFile(join(m.release,'system-release.json'),JSON.stringify({commit,localChanges:false}));
-  await writeFile(join(work,'job.json'),JSON.stringify({commit}));await m.set({state:'installing'});const commands=[],phases=[];
+  await writeFile(join(work,'job.json'),JSON.stringify({commit}));await m.set({state:'installing',work});const commands=[],phases=[];
   await runSystemUpdate({work,prepare:false,release:m.release,execute:async(command,args,options)=>{commands.push([command,...args]);if(command==='sh'){phases.push(options.env.FREEDOMGATE_INSTALL_PHASE);assert.equal(options.env.FREEDOMGATE_REUSE_RELEASE,await realpath(m.release));assert.equal(options.env.FREEDOMGATE_ROLLBACK_RELEASE,await realpath(m.release));assert.equal(options.env.FREEDOMGATE_DEFER_RETENTION,'1');assert.equal(options.env.FREEDOMGATE_UPDATER_COMMIT,commit);assert.ok(options.timeout>45*60*1000);}if(args.includes('--prune-snapshots') && cleanupFails)throw Error('Cleanup fixture');return {stdout:args.includes('snapshot')?backup:'installer output',stderr:''};},healthAddress:()=> 'http://127.0.0.1:8088',healthFetch:async url=>{assert.ok(url.startsWith('http://127.0.0.1:8088/'));return new Response(JSON.stringify(url.endsWith('/api/health')?{ready}:admin?{setupRequired:false}:{}));}});
   assert.deepEqual(phases,ready&&admin?['core','full']:['core']);assert.equal(m.snapshot().state,ready&&admin?'updated':'error');assert.equal(commands.some(args=>args.includes('restore')),!(ready&&admin));assert.equal(commands.some(args=>args.includes('--prune-snapshots')),ready&&admin);if(ready&&admin)assert.equal(m.snapshot().current,commit.slice(0,7));
  });
@@ -155,4 +155,10 @@ test('new application health precedes module preparation and failure in the seco
 test('an intermediate application cannot be mistaken for a complete installation or suppress retry',()=>fixture(async m=>{
  const {recordInstalledRelease}=await import('../server/system-release.js');await mkdir(m.release);await writeFile(join(m.release,'system-release.json'),JSON.stringify({commit,localChanges:false,updatePhase:'modules-pending'}));
  await m.check();assert.equal(m.snapshot().state,'available');assert.throws(()=>recordInstalledRelease(m.release,commit),/revision/);
+}));
+
+test('a new update drops previous phase, backup and core version before downloading',()=>fixture(async m=>{
+ await m.set({phase:'modules',backup:'/old/backup',coreVersion:'old',components:{old:{stage:'building'}}});await m.check();
+ m.fetchImpl=async()=>{const row=m.snapshot();assert.equal(row.phase,null);assert.equal(row.backup,null);assert.equal(row.coreVersion,null);assert.deepEqual(row.components,{});assert.ok(row.work.includes('system-work-'));return new Response('archive');};
+ m.execute=async()=>{};await m.update(commit);assert.equal(m.snapshot().state,'installing');
 }));

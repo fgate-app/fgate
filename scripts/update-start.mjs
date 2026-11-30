@@ -1,13 +1,15 @@
-import {readFile,writeFile,rename} from 'node:fs/promises';
+import {readFile} from 'node:fs/promises';
 import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawn} from 'node:child_process';
 import {ensureUpdateNode,freezeLegacyUpdater,updateWorkPattern} from '../server/update-runtime.js';
+import {createUpdateStateWriter} from '../server/system-update-state.js';
 import {startInstallerNetwork} from '../server/installer-network.js';
 const root=dirname(dirname(fileURLToPath(import.meta.url))),metadata=JSON.parse(await readFile(join(root,'updater.json'),'utf8')),work=process.argv[2];
 if(metadata.work!==work || !updateWorkPattern.test(work||''))throw Error('Invalid updater bootstrap workspace.');
 let network,writes=Promise.resolve();const state=join(dirname(work),'system.json');
-async function progress(download){const row=JSON.parse(await readFile(state,'utf8'));await writeFile(state+'.bootstrap.next',JSON.stringify({...row,stage:'updater',progress:6,download}),{mode:0o644});await rename(state+'.bootstrap.next',state);}
+const writeState=createUpdateStateWriter(state,{work});
+const progress=download=>writeState({stage:'updater',progress:6,download});
 try{
  await freezeLegacyUpdater(metadata);
  const job=JSON.parse(await readFile(join(work,'job.json'),'utf8'));
@@ -17,5 +19,5 @@ try{
  const child=spawn(node,[join(root,'scripts/update-coordinator.mjs'),work],{stdio:'inherit'});
  process.exitCode=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',code=>resolve(code??1));});
 }catch{
- await writes.catch(()=>{});const row=JSON.parse(await readFile(state,'utf8'));await writeFile(state+'.bootstrap.next',JSON.stringify({...row,state:'error',error:'Could not prepare the target updater runtime.'}),{mode:0o644});await rename(state+'.bootstrap.next',state);process.exitCode=1;
+ await writes.catch(()=>{});await writeState({state:'error',error:'Could not prepare the target updater runtime.'});process.exitCode=1;
 }finally{await network?.close();}
