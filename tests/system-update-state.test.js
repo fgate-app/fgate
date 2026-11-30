@@ -45,3 +45,20 @@ test('phase progress never goes backwards and combined module updates keep phase
  assert.equal(systemUpdatePatch({phase:'core',progress:8},{progress:98}).progress,43);
  assert.equal(systemUpdatePatch({phase:'modules',progress:45},{progress:98}).progress,98);
 });
+
+
+test('cleanup removes only the workspace owned by its prepared runtime, including missing state',async()=>{
+ for(const missing of [false,true]){
+  const root='/opt/freedomgate/module-updates/updater-abc',work='/opt/freedomgate/module-updates/system-work-abc',removed=[];
+  const action=finishUpdateRuntime({root,metadata:{work},read:async()=>{if(missing)throw Error('Missing');return JSON.stringify({work:null,state:'updated'});},stopLegacy:async()=>{},remove:async path=>removed.push(path)});
+  if(missing)await assert.rejects(action);else await action;
+  assert.deepEqual(removed,[work,root]);
+ }
+});
+test('cleanup never removes a foreign workspace and preserves evidence on workspace removal failure',async()=>{
+ const root='/opt/freedomgate/module-updates/updater-abc',foreign='/opt/freedomgate/module-updates/system-work-def',removed=[];
+ await finishUpdateRuntime({root,metadata:{work:foreign},read:async()=>JSON.stringify({work:null,state:'updated'}),stopLegacy:async()=>{},remove:async path=>removed.push(path)});
+ assert.deepEqual(removed,[root]);
+ const work='/opt/freedomgate/module-updates/system-work-abc',attempts=[];
+ await assert.rejects(finishUpdateRuntime({root,metadata:{work},read:async()=>JSON.stringify({work:null,state:'error'}),stopLegacy:async()=>{},remove:async path=>{attempts.push(path);throw Error('Fixture failure');}}));assert.deepEqual(attempts,[work]);
+});

@@ -45,7 +45,7 @@ try{
  recordInstalledRelease(release,job.commit);
  await set({state:'updated',phase:'complete',stage:'complete',progress:100,installedVersion:job.commit,updatedAt:Date.now(),error:null,work:null});
  // Cleanup follows both installer and outer readiness, after the update is committed.
- try{await execute('python3',[join(release,'scripts/release-retention.py'),'--complete-backup',backup,'--apply','--prune-snapshots'],{timeout:120000});}catch{console.error('FreedomGate: release cleanup deferred after successful update.');}
+ try{await execute('python3',[join(release,'scripts/release-retention.py'),'--mark-ready','--previous',originalRelease,'--backup',backup],{timeout:30000});await execute('python3',[join(release,'scripts/release-retention.py'),'--apply','--prune-snapshots'],{timeout:120000});}catch{console.error('FreedomGate: release cleanup deferred after successful update.');}
 }catch(error){
  await progressWrites.catch(()=>{});
  if(backup)await writeFile(join(backup,'web-update.log'),String(error.stdout||'')+'\n'+String(error.stderr||error.message||'Update failed'),{mode:0o600}).catch(()=>{});

@@ -11,7 +11,7 @@ class Retention:
         except (ValueError,IndexError):return None
     def references(self,paths):
         found=set()
-        roots=[self.releases,self.base/'deploy-backups',self.base/'.retention-trash']
+        roots=[self.releases,self.base/'deploy-backups',self.base/'.retention-trash',self.base/'build-tools']
         for path in paths:
             if path.is_symlink():
                 resolved=path.resolve()
@@ -43,6 +43,25 @@ class Retention:
                 if maps.exists():protected.update(self.references([maps]))
             except (FileNotFoundError,ProcessLookupError):pass
         return protected
+    def snapshot_references(self,path):
+        data=json.loads((path/'transaction.json').read_text())
+        found=self.references([path/name for name in ['freedomgate.service','freedomgate-network.service','env']])
+        for row in data.get('records',{}).values():
+            target=row.get('target')
+            if target:
+                resolved=pathlib.Path(target) if os.path.isabs(target) else pathlib.Path(row.get('path',str(self.base/'current'))).parent/target
+                release=self.release(resolved)
+                if release:found.add(release)
+        return found
+    def build_candidates(self,protected):
+        # Only private scratch directories made by our builder. Toolchains and
+        # reusable Cargo/Go/npm/download caches are deliberately outside this list.
+        root=self.base/'build-tools'
+        if root.is_symlink() or not root.is_dir():return []
+        cutoff=time.time()-3600
+        return [p for p in root.iterdir() if not p.is_symlink() and p.is_dir()
+                and p.name.startswith(('.geph-build-','.geph-rust-'))
+                and p.stat().st_mtime<cutoff and p not in protected]
     def run(self,previous,prune_snapshots=False,apply=False):
         self.base.mkdir(parents=True,exist_ok=True)
         with (self.base/'.retention.lock').open('a') as lock:
@@ -58,6 +77,9 @@ class Retention:
             selected_backup=pathlib.Path(ready.get('backup','')).resolve()
             if selected_backup.parent!=self.base/'deploy-backups' or not (selected_backup/'transaction.json').is_file():raise ValueError('The rollback snapshot is missing or invalid.')
             protected=self.protected(current,previous)
+            update=self.base/'module-updates/system.json'
+            if update.is_file() and json.loads(update.read_text()).get('state') in ['downloading','verifying','installing','restarting']:
+                protected.update(self.references([update]))
             snapshots=self.base/'deploy-backups';snapshot_candidates=[]
             for path in snapshots.iterdir() if snapshots.exists() else []:
                 if path.is_symlink() or not path.is_dir() or '-installer-' not in path.name:continue
@@ -70,30 +92,25 @@ class Retention:
                 if removable:snapshot_candidates.append(path)
                 if not removable or not prune_snapshots:
                     # Retained snapshots must remain usable for code/runtime rollback.
-                    data=json.loads((path/'transaction.json').read_text())
-                    protected.update(self.references([path/name for name in ['freedomgate.service','freedomgate-network.service','env']]))
-                    for row in data.get('records',{}).values():
-                        if row.get('kind')=='link' or row.get('target'):
-                            target=row.get('target')
-                            if target:
-                                resolved=pathlib.Path(target) if os.path.isabs(target) else pathlib.Path(row.get('path',str(self.base/'current'))).parent/target
-                                release=self.release(resolved)
-                                if release:protected.add(release)
+                    protected.update(self.snapshot_references(path))
             while True:
                 extra=set()
                 for path in protected:
-                    if path.exists():extra.update(self.references(p for p in path.rglob('*') if p.is_symlink()))
+                    if path.exists():
+                        extra.update(self.references(p for p in path.rglob('*') if p.is_symlink()))
+                        if path.parent==snapshots and (path/'transaction.json').is_file():extra.update(self.snapshot_references(path))
                 if extra<=protected:break
                 protected.update(extra)
             snapshot_candidates=[p for p in snapshot_candidates if p not in protected]
             candidates=[p for p in self.releases.iterdir() if p.is_dir() and not p.is_symlink() and p not in protected]
-            report={'version':1,'time':time.time(),'current':str(current),'rollback':str(previous) if previous else None,'protected':sorted(map(str,protected)),'releaseCandidates':sorted(map(str,candidates)),'snapshotCandidates':sorted(map(str,snapshot_candidates)),'removed':[],'freedBytes':0,'applied':apply}
+            builds=self.build_candidates(protected)
+            report={'buildCandidates':sorted(map(str,builds)),'version':1,'time':time.time(),'current':str(current),'rollback':str(previous) if previous else None,'protected':sorted(map(str,protected)),'releaseCandidates':sorted(map(str,candidates)),'snapshotCandidates':sorted(map(str,snapshot_candidates)),'removed':[],'freedBytes':0,'applied':apply}
             if apply:
                 def save():
                     pending=self.base/'retention-report.next';pending.write_text(json.dumps(report));pending.chmod(0o600);pending.replace(self.base/'retention-report.json')
                 report['state']='running';save()
                 before=shutil.disk_usage(self.base).free
-                for path in ([*snapshot_candidates] if prune_snapshots else [])+candidates:
+                for path in ([*snapshot_candidates] if prune_snapshots else [])+candidates+builds:
                     # A rename confines interrupted deletion to a resumable quarantine.
                     if self.release(self.base/'current')!=current:raise ValueError('Current release changed during retention.')
                     trash=self.base/'.retention-trash';trash.mkdir(exist_ok=True,mode=0o700)
@@ -104,7 +121,7 @@ class Retention:
                 trash=self.base/'.retention-trash'
                 if trash.exists():
                     for path in trash.iterdir():
-                        if path not in protected and path.is_dir() and not path.is_symlink() and path.name.startswith(('releases--','deploy-backups--')):shutil.rmtree(path)
+                        if path not in protected and path.is_dir() and not path.is_symlink() and path.name.startswith(('releases--','deploy-backups--','build-tools--')):shutil.rmtree(path)
                 report['freedBytes']=max(0,shutil.disk_usage(self.base).free-before)
                 report['state']='complete';save()
             return report
