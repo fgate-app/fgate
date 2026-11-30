@@ -81,6 +81,8 @@ export function createGatewayLocations(endpointFor,{probe=probeGatewayLocation,n
     if(cache.get(profile.id)!==item){complete();return;}
     try{
      const result=await probe(endpoint,{signal:item.controller.signal});
+     // Workers may finish after cancellation; stale results must not mutate shared identities.
+     if(cache.get(profile.id)!==item || item.controller.signal.aborted)return;
      const known=identities.get(result.ip);
      // Prefer the primary provider when available, and use one identity per IP.
      const identity=known && now()-known.time<ttl && (known.value.source==='ipwho.is' || result.source!=='ipwho.is')?known.value:result;

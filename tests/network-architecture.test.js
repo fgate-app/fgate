@@ -79,3 +79,12 @@ test('map shows only confirmed connected local and remote clients, removes stale
 test('regional graph uses resolved primary members and explicit reserve edges',()=>{
  const data=snapshot();data.connectionGroups=[{id:'g',name:'EU',kind:'region',members:[],resolvedMembers:['vless-id'],regionSettings:{locations:['region:european-union'],fallbackId:'direct-id'}}];data.telemetry.groups.g={selectedId:'direct-id',fallbackActive:true};const graph=buildNetworkArchitecture(data);assert.ok(graph.edges.some(e=>e.source==='gateway:vless-id' && e.target==='group:g'));assert.ok(graph.edges.some(e=>e.source==='gateway:direct-id' && e.target==='group:g'));
 });
+
+test('regional reserve traffic is attributed to the actual gateway including nested groups',()=>{
+ const data=snapshot();data.profiles.push({id:'reserve-id',engine:'xray',enabled:true});
+ data.connectionGroups=[{id:'g',members:['region']},{id:'region',kind:'region',members:[],resolvedMembers:['vless-id'],regionSettings:{locations:['country:US'],fallbackId:'reserve-id'}}];
+ data.telemetry.profiles['reserve-id']={httpStatus:'ok'};data.telemetry.groups={g:{selectedId:'reserve-id'},region:{selectedId:'reserve-id',fallbackActive:true}};
+ data.observations.paths[0].chains=['cg-g','cg-region','p-reserve--grp'];
+ const graph=buildNetworkArchitecture(data),edge=graph.edges.find(row=>row.source==='gateway:reserve-id' && row.target==='group:g');
+ assert.ok(edge);assert.equal(edge.downloadRate,20);assert.equal(edge.uploadRate,5);
+});

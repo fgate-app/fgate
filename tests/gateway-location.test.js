@@ -145,3 +145,16 @@ test('location endpoints retain the selected proxy and include the Tor session i
  const before=supervisor.locationEndpoint(profiles[2]).key;session={...session,state:'ready',startedAt:'second'};assert.notEqual(supervisor.locationEndpoint(profiles[2]).key,before);assert.equal(supervisor.locationEndpoint(profiles[2]).transportState,'ready');assert.equal(supervisor.locationEndpoint(profiles[3]),supervisor.locationEndpoints.get('direct'));
  supervisor.gatewayLocations.stop();
 });
+
+test('a late cancelled location lookup cannot overwrite another gateway or seed shared identity',async()=>{
+ const pending=new Map(),profiles=[{id:'old'},{id:'current'}];
+ const collector=createGatewayLocations(p=>({key:p.id,port:28000,secret:'fixture'}),{probe:endpoint=>new Promise(resolve=>pending.set(endpoint.key,resolve))});
+ try{
+  collector.start(profiles);await tick();
+  pending.get('current')({ip:'203.0.113.5',countryCode:'PT',source:'api.ipapi.is'});await tick();
+  collector.invalidate('old');pending.get('old')({ip:'203.0.113.5',countryCode:'US',source:'ipwho.is'});await tick();
+  assert.equal(collector.get(profiles[1]).countryCode,'PT');
+  collector.start([...profiles.slice(1),{id:'next'}]);await tick();pending.get('next')({ip:'203.0.113.5',countryCode:'PT',source:'api.ipapi.is'});await tick();
+  assert.equal(collector.get({id:'next'}).countryCode,'PT');
+ }finally{collector.stop();}
+});

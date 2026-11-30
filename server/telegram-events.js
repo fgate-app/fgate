@@ -1,3 +1,4 @@
+import {resolveGatewayGroups} from './gateway-groups.js';
 import {expandConnectionGroup} from '../shared/connection-groups.js';
 const updateActive=new Set(['downloading','building','verifying','installing','restarting','extracting','preparing','stopping','starting']);
 const componentId=id=>String(id).replace(/[^a-zA-Z0-9-]/g,'').slice(0,12);
@@ -8,18 +9,18 @@ export async function observeTelegramRuntime(notifier,{store,supervisor,filter,a
  if(runtime?.state==='running')health('service-app','ready','FreedomGate');
  if(runtime){health('service-mihomo',runtime.state,'mihomo');if(runtime.xray?.state!=='stopped' || notifier.state.observations['service-xray'])health('service-xray',runtime.xray?.state,'Xray');}
  const dns=filter?.status?.();if(dns?.state!=='stopped' || notifier.state.observations['service-adguard'])health('service-adguard',dns?.state,'AdGuard Home');
- const profiles=store.profiles(),groups=store.connectionGroups();
+ const profiles=store.profiles().map(p=>supervisor?.autoEnabledIds?.has(p.id)?{...p,enabled:true}:p),groups=resolveGatewayGroups(store,supervisor);
  const used=new Set([...store.routeGroups(),...store.deviceRoutes()].filter(r=>r.enabled!==false).map(r=>r.routeId));
- for(const group of groups)if(used.has(group.id))for(const id of expandConnectionGroup(groups,group.id))used.add(id);
+ for(const group of groups)if(used.has(group.id))for(const id of expandConnectionGroup(groups,group.id,{includeFallback:true}))used.add(id);
  for(const profile of profiles.filter(p=>used.has(p.id)&&p.enabled!==false)){
   const metric=supervisor?.httpHealth?.get?.(profile);if(['ok','error'].includes(metric?.httpStatus))health('gateway-'+profile.id,metric.httpStatus==='ok'?'ready':'failed','Gateway '+componentId(profile.id),'gateways');
  }
  if(runtime?.state==='running' && groups.some(g=>used.has(g.id))){
   let registry;try{registry=(await supervisor.controller('/proxies')).proxies;}catch{}if(!current())return;
   for(const group of groups.filter(g=>used.has(g.id))){const proxy=registry?.['cg-'+group.id];if(!proxy)continue;
-   const ids=expandConnectionGroup(groups,group.id),states=ids.map(id=>profiles.find(p=>p.id===id)).filter(Boolean).filter(p=>p.enabled!==false).map(p=>supervisor.httpHealth?.get?.(p)?.httpStatus);
-   if(states.length && states.every(x=>['ok','error'].includes(x)))health('group-health-'+group.id,states.every(x=>x==='error')?'failed':'ready','Gateway group '+componentId(group.id),'gateways');
+   const ids=expandConnectionGroup(groups,group.id,{includeFallback:true}),states=ids.map(id=>profiles.find(p=>p.id===id)).filter(Boolean).filter(p=>p.enabled!==false).map(p=>supervisor.httpHealth?.get?.(p)?.httpStatus);
    let selected=proxy.now;const seen=new Set();while(registry[selected]?.now && !selected.startsWith('p-') && !seen.has(selected)){seen.add(selected);selected=registry[selected].now;}
+   if(selected==='REJECT' || group.enabled===false || states.length && states.every(x=>['ok','error'].includes(x)))health('group-health-'+group.id,selected==='REJECT' || group.enabled===false || states.every(x=>x==='error')?'failed':'ready','Gateway group '+componentId(group.id),'gateways');
    if(selected && selected!=='REJECT')notifier.observe('group-selection-'+group.id,selected,{category:'gateways',component:'Gateway group '+componentId(group.id)+' → '+(selected==='DIRECT'?'Direct':componentId(selected)),kind:'switched'});
   }
  }

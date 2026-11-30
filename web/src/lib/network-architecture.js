@@ -1,4 +1,4 @@
-import {expandConnectionGroup} from '../../../shared/connection-groups.js';
+import {connectionGroupRuntimeLinks,expandConnectionGroup} from '../../../shared/connection-groups.js';
 import {resolveCountryCode} from './countries.js';
 import {gatewayChainAvailable} from '../../../shared/gateway-wrap.js';
 const list=value=>Array.isArray(value)?value:[];
@@ -36,11 +36,11 @@ export function buildNetworkArchitecture(snapshot,{unavailable=false,loading=fal
   addNode({id:'gateway:'+profile.id,kind:'gateway',icon:'public',name:profile.name,detail:[profile.engine,profile.protocol].filter(Boolean).join(' · '),country:resolveCountryCode(metric?.location),enabled:profile.enabled!==false,state},2);
  }
  for(const group of groups){
-  const memberIds=expandConnectionGroup(groups,group.id),selected=telemetry?.groups?.[group.id]?.selectedId;
+  const memberIds=expandConnectionGroup(groups,group.id,{includeFallback:true}),selected=telemetry?.groups?.[group.id]?.selectedId;
   const state=group.enabled===false?'disabled':telemetry?.groups?.[group.id]?.blocked?'blocked':selected?(telemetry?.groups?.[group.id]?.httpStatus==='ok'?'healthy':byId.get('gateway:'+selected)?.state || 'unknown'):memberIds.length&&memberIds.every(id=>['error','disabled','blocked'].includes(byId.get('gateway:'+id)?.state))?'blocked':'unknown';
   addNode({id:'group:'+group.id,kind:'gatewayGroup',icon:'connections',name:group.name,detailKey:'architecture.connectionGroup',state},2);
  }
- for(const group of groups)for(const id of new Set([...list(group.resolvedMembers || group.members),...(group.kind==='region' && group.regionSettings?.fallbackId?[group.regionSettings.fallbackId]:[])])){const selected=telemetry?.groups?.[group.id]?.selectedId,active=id===selected || expandConnectionGroup(groups,id,{includeFallback:true}).includes(selected);addEdge((groups.some(row=>row.id===id)?'group:':'gateway:')+id,'group:'+group.id,{state:active?byId.get('gateway:'+selected)?.state:'unknown'});}
+ for(const group of groups)for(const id of new Set(connectionGroupRuntimeLinks(group,{includeFallback:true}))){const selected=telemetry?.groups?.[group.id]?.selectedId,active=id===selected || expandConnectionGroup(groups,id,{includeFallback:true}).includes(selected);addEdge((groups.some(row=>row.id===id)?'group:':'gateway:')+id,'group:'+group.id,{state:active?byId.get('gateway:'+selected)?.state:'unknown'});}
  const target=routeId=>byId.has('gateway:'+routeId)?'gateway:'+routeId:byId.has('group:'+routeId)?'group:'+routeId:null;
  const ruleRows=[...list(snapshot.rules?.groups).map(row=>({...row,routeKind:'groups'})),...list(snapshot.rules?.devices).map(row=>({...row,routeKind:'devices'}))];
  for(const row of ruleRows){
@@ -80,7 +80,12 @@ export function buildNetworkArchitecture(snapshot,{unavailable=false,loading=fal
   if(parent){
    addEdge(parent,rule,rates);
    const group=groups.find(group=>'group:'+group.id===parent);
-   if(group){const member=expandConnectionGroup(groups,group.id).map(id=>profiles.find(row=>row.id===id)).filter(Boolean).find(profile=>profile.engine!=='direct'&&list(path.chains).some(tag=>tag===`p-${profile.id.slice(0,8)}`||tag===`p-${profile.id.slice(0,8)}-grp`)) || (list(path.chains).includes('DIRECT')?profiles.find(profile=>profile.engine==='direct'&&expandConnectionGroup(groups,group.id).includes(profile.id)):null);if(member)addEdge('gateway:'+member.id,parent,rates);}
+   if(group){
+    const memberIds=new Set(expandConnectionGroup(groups,group.id,{includeFallback:true})),chains=new Set(list(path.chains));
+    const member=profiles.find(profile=>memberIds.has(profile.id) && profile.engine!=='direct' && (chains.has(`p-${profile.id.slice(0,8)}`) || chains.has(`p-${profile.id.slice(0,8)}-grp`)))
+     || (chains.has('DIRECT')?profiles.find(profile=>profile.engine==='direct' && memberIds.has(profile.id)):null);
+    if(member)addEdge('gateway:'+member.id,parent,rates);
+   }
   }
  }
  // Explicit device assignments are configuration evidence even without a flow.

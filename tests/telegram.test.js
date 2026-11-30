@@ -118,3 +118,12 @@ test('Telegram rate limit pauses every recipient until retry_after expires',()=>
  notifier.fetch=async(_url,options)=>{sent.push(JSON.parse(options.body).chat_id);return new Response(limited?'{'+'"ok":false,"error_code":429,"parameters":{"retry_after":30}}':'{"ok":true}');};
  await notifier.deliver();advance(10001);await notifier.deliver();assert.deepEqual(sent,['123']);limited=false;advance(19999);await notifier.deliver();assert.deepEqual(sent,['123','123']);advance(10000);await notifier.deliver();assert.deepEqual(sent,['123','123','-456']);
 }));
+
+test('Telegram follows regional runtime members, reserve health and the closed geographic gate',()=>fixture(async({notifier,store,advance})=>{
+ notifier.configure(config);const primary=store.importProfile({value:'socks5://primary.example:1080'}),reserve=store.importProfile({value:'socks5://reserve.example:1080'});
+ const group=store.saveConnectionGroup(null,{name:'US exits',kind:'region',regionSettings:{locations:['country:US'],fallbackId:reserve.id}});store.addRouteGroup({name:'Regional route',entries:['example.com'],routeId:group.id});
+ let blocked=false;const supervisor={status:()=>({state:'running'}),gatewayLocations:{get:p=>({status:'ok',countryCode:p.id===primary.id?'US':'PT'})},httpHealth:{get:p=>({httpStatus:p.id===reserve.id?'ok':'error'})},controller:async()=>({proxies:{['cg-'+group.id]:{now:blocked?'REJECT':`p-${reserve.id.slice(0,8)}-grp`}}})};
+ const snapshot=()=>observeTelegramRuntime(notifier,{store,supervisor,modulesHelper:async()=>({modules:[]})});
+ await snapshot();assert.equal(notifier.state.observations['group-health-'+group.id]?.value,'ready');assert.equal(notifier.state.observations['gateway-'+reserve.id]?.value,'ready');
+ blocked=true;await snapshot();advance(15001);await snapshot();assert.equal(notifier.state.observations['group-health-'+group.id]?.value,'failed');
+}));

@@ -1,3 +1,4 @@
+const udpOnlyProtocols=new Set(['wireguard','hysteria2','hysteria','tuic','shadowquic','masque','tailscale','zerotier','easytier']);
 const engines=new Set(['tor','geph','lantern','outline','xray','socks5','mihomo']);
 export const canWrapGateway=profile=>!!profile && (['tor','geph','lantern'].includes(profile.engine) || !profile.builtin && engines.has(profile.engine));
 export function gatewayWrapCandidates(profiles,id){
@@ -22,9 +23,8 @@ export function validateGatewayWrap(profiles,id,gatewayId){
  if(gatewayId!==null && (typeof gatewayId!=='string' || !gatewayId))throw Error("Select an outer gateway.");
  if(gatewayId===null)return;
  if(profiles.find(p=>p.id===id)?.engine==='tor' || !canWrapGateway(profiles.find(p=>p.id===id)))throw Error("This connection cannot be wrapped in a gateway.");
- if(gatewayInChain(profiles,gatewayId,'geph') && ['wireguard','hysteria2','hysteria','tuic','shadowquic','masque','tailscale','zerotier','easytier'].includes(profiles.find(row=>row.id===id)?.protocol))throw Error('This UDP-only proxy cannot use a TCP-only gateway.');
- if(gatewayUsesLantern(profiles,gatewayId) && ['wireguard','hysteria2','hysteria','tuic','shadowquic','masque','tailscale','zerotier','easytier'].includes(profiles.find(row=>row.id===id)?.protocol))throw Error('This UDP-only proxy cannot use a TCP-only gateway.');
- if(gatewayUsesTor(profiles,gatewayId) && ['wireguard','hysteria2','hysteria','tuic','shadowquic','masque','tailscale','zerotier','easytier'].includes(profiles.find(row=>row.id===id)?.protocol))throw Error('This UDP-only proxy cannot use a Tor gateway.');
+ const protocol=profiles.find(row=>row.id===id)?.protocol;
+ if(udpOnlyProtocols.has(protocol) && gatewayUsesTcpOnly(profiles,gatewayId))throw Error(gatewayUsesTor(profiles,gatewayId)?'This UDP-only proxy cannot use a Tor gateway.':'This UDP-only proxy cannot use a TCP-only gateway.');
  if(!gatewayWrapCandidates(profiles,id).some(p=>p.id===gatewayId))throw Error("Select another gateway: the connection is missing or creates a cycle.");
 }
 
