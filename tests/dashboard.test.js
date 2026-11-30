@@ -37,3 +37,9 @@ test('top proxies attribute each flow once, retain closed-flow bytes and rank fi
  time=5000;connections=[{...connections[6],download:650}];const second=await collect();assert.equal(second.topProxies[0].download,650);assert.equal(second.topProxies[1].download,500,'closed flows remain in observed totals');
  time=10000;connections=[];assert.equal((await collect()).topProxies[0].download,650);
 });
+
+test('dashboard accounts shared provider tags and aliases once per flow',async()=>{
+ let time=0;const profile={id:'gateway1',name:'Gateway',enabled:true,engine:'mihomo'};
+ const collect=createDashboardTraffic(async()=>({uploadTotal:10,downloadTotal:30,connections:[{id:'one',upload:10,download:30,chains:['p-gateway1-grp','p-gateway1','cg-one']}]}),{now:()=>time,profiles:()=>[profile]});
+ assert.deepEqual((await collect()).topProxies,[{id:profile.id,name:profile.name,upload:10,download:30}]);time+=2000;assert.equal((await collect()).topProxies[0].download,30);
+});

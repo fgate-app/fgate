@@ -1,3 +1,7 @@
+import {parse as parseYaml,stringify as stringifyYaml} from 'yaml';
+import {configureSharedHealth} from './shared-health-config.js';
+import {SharedGatewayHealth} from './shared-health.js';
+import {gatewayHealthTimeout,gatewayHealthInterval,gatewayHealthUrls} from './gateway-health-policy.js';
 import {isRegionalGroup} from '../shared/geography.js';
 import {AUTO_GROUP_ID,isAutoGroup} from '../shared/auto-group.js';
 import {isGlobalBlock} from '../shared/rule-devices.js';
@@ -60,7 +64,7 @@ const delay = milliseconds => new Promise(resolve => setTimeout(resolve, millise
 
 // Full config for the managed instance: DNS block from the admin plus a
 // loopback-only mixed port. Client traffic is captured by the TUN.
-export function buildMihomoConfig(settings, { mixedPort = 7890, dnsPort = 15353, lanSubnets = [], controllerPort = 19090, controllerSecret = randomBytes(32).toString('hex'), onRuleOwners = null, onLocationListeners = null, locationPorts = null, remoteAccessEnabled = false, remoteUsers = [], remotePort = 17990, wrapperEndpoints = new Map() } = {}, routes = { devices: [], groups: [], profiles: [], configs: [] }) {
+export function buildMihomoConfig(settings, { mixedPort = 7890, dnsPort = 15353, lanSubnets = [], controllerPort = 19090, controllerSecret = randomBytes(32).toString('hex'), onRuleOwners = null, onLocationListeners = null, locationPorts = null, remoteAccessEnabled = false, remoteUsers = [], remotePort = 17990, wrapperEndpoints = new Map(), sharedHealth=false, onSharedHealth=null } = {}, routes = { devices: [], groups: [], profiles: [], configs: [] }) {
   routes={...routes,groups:routes.groups.filter(rule=>rule.enabled!==false),devices:routes.devices.filter(rule=>rule.enabled!==false),profiles:routes.profiles.map(profile=>profile.engine==='direct'?{...profile,enabled:true}:profile)};
   lanSubnets=[...new Set([...lanSubnets,...Object.values(routes.bridges || {}).flatMap(bridge=>bridge.addresses || [bridge.address]).filter(address=>net.isIP(address)).map(address=>`${address}/${net.isIP(address)===6?128:32}`)])];
   // Disabled wrapping chains reject traffic and must not override the saved DNS mode.
@@ -147,7 +151,7 @@ export function buildMihomoConfig(settings, { mixedPort = 7890, dnsPort = 15353,
     const memberTag=id=>groupMap.has(id)?`cg-${id}`:profileMap.get(id)?.engine==='direct'?'DIRECT':proxyTags.has(`p-${id.slice(0,8)}-grp`)?`p-${id.slice(0,8)}-grp`:'REJECT';
     const primary=enabled.filter(id=>!['direct','zapret'].includes(profileMap.get(id)?.engine)).map(memberTag);
     const reserve=[...enabled.filter(id=>profileMap.get(id)?.engine==='zapret'),...enabled.filter(id=>profileMap.get(id)?.engine==='direct')].map(memberTag);
-    const health=['    url: https://www.gstatic.com/generate_204','    interval: 60','    timeout: 5000','    lazy: false'];
+    const health=[`    url: ${gatewayHealthUrls[0]}`,`    interval: ${gatewayHealthInterval/1000}`,`    timeout: ${gatewayHealthTimeout}`,'    lazy: false'];
     if(isRegionalGroup(group)){
       const primaryTag=`${tag}-primary`,choiceTag=`${tag}-choice`,fallbackId=group.regionSettings?.fallbackId;
       const fallbackGroup=groupMap.get(fallbackId),fallbackProfile=profileMap.get(fallbackId);
@@ -238,7 +242,7 @@ export function buildMihomoConfig(settings, { mixedPort = 7890, dnsPort = 15353,
   const wrapListeners=[...wrapperEndpoints].filter(([id])=>routes.profiles.some(p=>(p.gatewayId===id || p.engine==='geph' && !p.gatewayId && routes.profiles.find(row=>row.id===id)?.engine==='direct') && p.enabled!==false)).map(([id,entry])=>'  - '+JSON.stringify({name:'fg-wrap-'+id,type:'socks',listen:'127.0.0.1',port:entry.port,udp:true,proxy:routes.profiles.find(p=>p.id===id)?.engine==='direct'?'DIRECT':routes.profiles.some(p=>p.id===id && p.enabled!==false) && supportedTags.has(`p-${id.slice(0,8)}-grp`)?`p-${id.slice(0,8)}`:'REJECT',users:[{username:entry.username,password:entry.password}]})).join('\n');
   const listenerSection=(wrapListeners?wrapListeners+'\n':'')+(remoteAccessEnabled?'  - name: fg-remote\n    type: socks\n    listen: 127.0.0.1\n    port: '+remotePort+'\n    udp: true\n    users: '+JSON.stringify(remoteUsers)+'\n':'')+locations.map(entry=>'  - '+JSON.stringify({name:'fg-geo-'+entry.id,type:'mixed',udp:true,listen:'127.0.0.1',port:entry.port,proxy:entry.tag,users:[{username:'fg-geo',password:entry.secret}]})).join('\n')+(locations.length?'\n':'');
 
-  return `mixed-port: ${mixedPort}
+  const rendered=`mixed-port: ${mixedPort}
 external-controller: 127.0.0.1:${controllerPort}
 secret: ${JSON.stringify(controllerSecret)}
 allow-lan: false
@@ -259,6 +263,9 @@ tun:
 ${lanSubnets.filter(Boolean).map(subnet => `    - ${subnet}`).join('\n')}${lanSubnets.filter(Boolean).length ? '\n' : ''}${proxySection}${groupSection}${dns}rules:${rulesSection}
   - MATCH,DIRECT
 `;
+  if(!sharedHealth)return rendered;
+  const shared=configureSharedHealth(parseYaml(rendered),{profiles:routes.profiles,configs:routes.configs,...(typeof sharedHealth==='object'?sharedHealth:{})});
+  onSharedHealth?.(shared.plan);return stringifyYaml(shared.config);
 }
 
 function tcpOpen(port, timeout = 400) {
@@ -294,7 +301,9 @@ export class MihomoSupervisor {
     tor = null,
     lantern = null,
     geph = null,
+    healthPolicy = {},
   } = {}) {
+    this.healthPolicy={urls:gatewayHealthUrls,interval:gatewayHealthInterval,timeout:gatewayHealthTimeout,...healthPolicy};
     this.lantern=lantern || new LanternSupervisor({stateDir});
     this.geph=geph || new GephSupervisor({stateDir});
     this.tor=tor || new TorSupervisor({stateDir});
@@ -312,8 +321,9 @@ export class MihomoSupervisor {
     this.controllerPort = controllerPort;
     this.controllerSecret = randomBytes(32).toString('hex');
     this.httpHealthReporter=()=>{};
-    this.httpHealth=createHttpHealth((path,options)=>this.controller(path,options),{report:event=>this.httpHealthReporter(event),transport:profile=>this.httpHealthTransport(profile),fingerprint:profile=>gatewayFingerprint(this._routes.profiles || [],this._routes.configs || [],profile.id)});
-    this.collectTelemetry = createTelemetryCollector(path => this.controller(path));
+    this.sharedHealth=new SharedGatewayHealth((path,options)=>this.controller(path,options),{serialize:run=>{const task=this.queue.then(run,run);this.queue=task.catch(()=>{});return task;},alternateMetric:entry=>{const profile=this._routes.profiles.find(p=>p.id===entry.id);return profile?this.httpHealth.get(profile):null;},transportState:entry=>this.httpHealthTransport(this._routes.profiles.find(p=>p.id===entry.id)).state,isCurrent:entry=>entry.key===gatewayFingerprint(this._routes.profiles || [],this._routes.configs || [],entry.id)});
+    this.httpHealth=createHttpHealth((path,options)=>this.controller(path,options),{urls:this.healthPolicy.urls,interval:this.healthPolicy.interval,timeout:this.healthPolicy.timeout,sharedCurrent:profile=>this.sharedHealth.current(profile),sharedSource:(profile,options)=>this.sharedHealth.primary(profile,options),sharedRequest:(profile,primary,url,timeout)=>this.sharedHealth.supplement(profile,primary,url,timeout),report:event=>this.httpHealthReporter(event),transport:profile=>this.httpHealthTransport(profile),fingerprint:profile=>gatewayFingerprint(this._routes.profiles || [],this._routes.configs || [],profile.id)});
+    this.collectTelemetry = createTelemetryCollector(path=>path==='/proxies'?this.sharedHealth.read():this.controller(path));
     this.collectUdpTelemetry=createUdpTelemetry(profile=>profile.engine==='direct'?this.directUdpEndpoint(profile):profile.engine==='zapret'?{key:'zapret',probe:zapretProbeUdp}:this.ssRelay.entries?.get(profile.id) || this.xray.entries?.get(profile.id));
     this.locationEndpoints=new Map();
     this.locationPorts=new Map();
@@ -366,7 +376,7 @@ export class MihomoSupervisor {
 
   async stop() {
     this.gatewayLocations.stop();
-    this.httpHealth.stop();
+    this.httpHealth.stop();this.sharedHealth.stop();
     this.routeTrafficActive=false;clearTimeout(this.routeTrafficTimer);this.routeTrafficCollector.pause();
     await this.routeTrafficCollector.sample();this.routeTrafficCollector.flush();
     // Cancel bridge restart timers immediately, before waiting for any child.
@@ -622,7 +632,7 @@ export class MihomoSupervisor {
       prepared=await this.xray.prepare(activeConfigs);
       ssPrepared=await this.ssRelay.prepare(activeConfigs);
       const result=await this.#applyManaged(settings,{...prepared.bridges,...ssPrepared.bridges,...torPrepared.bridges,...lanternPrepared.bridges,...gephPrepared.bridges});
-      if(result.ok){await prepared.commit();await ssPrepared.commit();await torPrepared.commit();await lanternPrepared.commit();await gephPrepared.commit();this.httpHealth.start(this._routes.profiles || []);}else{await prepared.rollback();await ssPrepared.rollback();await torPrepared.rollback();await lanternPrepared.rollback();await gephPrepared.rollback();}
+      if(result.ok){await prepared.commit();await ssPrepared.commit();await torPrepared.commit();await lanternPrepared.commit();await gephPrepared.commit();this.httpHealth.start(this._routes.profiles || []).catch(()=>{});this.sharedHealth.start();}else{await prepared.rollback();await ssPrepared.rollback();await torPrepared.rollback();await lanternPrepared.rollback();await gephPrepared.rollback();}
       return result;
     }catch(error){
       await prepared?.rollback();
@@ -643,8 +653,8 @@ export class MihomoSupervisor {
     }
     mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     const candidate = `${this.configPath}.new`;
-    let candidateOwners=[],candidateLocations=[];
-    writeFileSync(candidate, buildMihomoConfig(settings, { wrapperEndpoints:this.wrapperEndpoints,mixedPort: this.mixedPort, dnsPort: this.dnsPort, lanSubnets: [...this.lanSubnets,...(this.accessPointHosts || [])], remoteAccessEnabled:this.remoteAccessEnabled, remoteUsers:this.remoteAccessUsers || [], controllerPort: this.controllerPort, controllerSecret: this.controllerSecret,onRuleOwners:owners=>{candidateOwners=owners;},locationPorts:this.locationPorts,onLocationListeners:listeners=>{candidateLocations=listeners;} }, {...this._routes,bridges}), { mode: 0o600 });
+    let candidateOwners=[],candidateLocations=[],candidateHealth;
+    writeFileSync(candidate, buildMihomoConfig(settings, { sharedHealth:{url:this.healthPolicy.urls[0],interval:this.healthPolicy.interval/1000,timeoutForProfile:profile=>this.httpHealthTransport(profile).timeout || this.healthPolicy.timeout},onSharedHealth:plan=>{candidateHealth=plan;},wrapperEndpoints:this.wrapperEndpoints,mixedPort: this.mixedPort, dnsPort: this.dnsPort, lanSubnets: [...this.lanSubnets,...(this.accessPointHosts || [])], remoteAccessEnabled:this.remoteAccessEnabled, remoteUsers:this.remoteAccessUsers || [], controllerPort: this.controllerPort, controllerSecret: this.controllerSecret,onRuleOwners:owners=>{candidateOwners=owners;},locationPorts:this.locationPorts,onLocationListeners:listeners=>{candidateLocations=listeners;} }, {...this._routes,bridges}), { mode: 0o600 });
     chmodSync(candidate, 0o600);
     const validation = await this.#validate(candidate);
     if (!validation.ok) {
@@ -698,7 +708,7 @@ export class MihomoSupervisor {
         this.state='error';this.error=ready.error;return {ok:false,error:this.error};
       }
     }
-    this._lastSettings=settings;
+    this._lastSettings=settings;this.sharedHealth.configure(candidateHealth);
     this.locationEndpoints=new Map(candidateLocations.map(entry=>[entry.id,entry]));
     this.gatewayLocations.start(this._routes.profiles || []);
     this._appliedRuleOwners=candidateOwners;
@@ -733,7 +743,7 @@ export class MihomoSupervisor {
   }
 
   #spawn(path) {
-    this.collectTelemetry = createTelemetryCollector(path => this.controller(path));
+    this.collectTelemetry = createTelemetryCollector(path=>path==='/proxies'?this.sharedHealth.read():this.controller(path));
     const fd = openSync(join(this.dir, 'mihomo.log'), 'a', 0o600);
     const child = spawn(this.binary, ['-d', this.dir, '-f', path], { stdio: ['ignore', fd, fd] });
     closeSync(fd);

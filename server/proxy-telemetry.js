@@ -21,13 +21,13 @@ export function createTelemetryCollector(request, {now = Date.now, cacheMs = 100
       for (const [tag, id] of groupTags) {
         let selected=proxies[tag]?.now;
         const visited=new Set([tag]);
-        while(selected && !tags.has(selected) && !visited.has(selected)){
+        while(selected && selected!=='REJECT' && !tags.has(selected) && !visited.has(selected)){
           visited.add(selected);selected=proxies[selected]?.now;
         }
         const measured = latency(selected);
-        result.groups[id] = {selectedId: tags.get(selected) || null, ...measured};
+        result.groups[id] = {selectedId: tags.get(selected) || null, ...measured,...(selected==='REJECT'?{blocked:true}:{})};
         const group=groups.find(g=>g.id===id);
-        if(group?.kind==='region'){result.groups[id].blocked=proxies[tag]?.now==='REJECT';result.groups[id].fallbackActive=!!group.regionSettings?.fallbackId && !!tags.get(selected) && proxies[`${tag}-choice`]?.now!==`${tag}-primary`;}
+        if(group?.kind==='region'){result.groups[id].blocked=selected==='REJECT';result.groups[id].fallbackActive=!!group.regionSettings?.fallbackId && !!tags.get(selected) && proxies[`${tag}-choice`]?.now!==`${tag}-primary`;}
       }
       const current = new Map();
       for (const connection of snapshot.connections || []) {

@@ -12,7 +12,7 @@ export function createDashboardTraffic(request,{now=Date.now,cacheMs=1000,profil
    const upload=Number(snapshot.uploadTotal),download=Number(snapshot.downloadTotal);
    if(!Number.isFinite(upload)||!Number.isFinite(download)||upload<0||download<0||!Array.isArray(snapshot.connections))throw Error('Invalid counters');
    const gateways=profiles().filter(profile=>profile.enabled!==false && profile.engine!=='direct');
-   const tags=new Map(gateways.map(profile=>['p-'+profile.id.slice(0,8),profile]));
+   const tags=new Map(gateways.flatMap(profile=>[['p-'+profile.id.slice(0,8),profile],['p-'+profile.id.slice(0,8)+'-grp',profile]]));
    const current=new Map();
    for(const flow of snapshot.connections){
     const profile=(flow.chains || []).map(tag=>tags.get(tag)).find(Boolean);
