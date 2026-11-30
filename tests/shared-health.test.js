@@ -90,3 +90,47 @@ test('unchanged reapply joins the same in-flight supplementary request',async()=
  const primary={state:'error',time:Date.now(),expiresAt:Date.now()+60000},health=createHttpHealth(async()=>{throw Error('Unexpected public request');},{urls:['https://canonical.example/','https://other.example/'],fingerprint:()=> 'one',sharedSource:async()=>primary,sharedRequest:(p,v,u,t)=>shared.supplement(p,v,u,t)});
  try{const first=health.start([{id:'a'}]);await new Promise(r=>setImmediate(r));const second=health.start([{id:'a'}]);await new Promise(r=>setImmediate(r));assert.equal(calls,1);release({delay:18});await Promise.all([first,second]);assert.equal(health.get({id:'a'}).httpStatus,'ok');assert.equal(health.get({id:'a'}).httpHistory.length,1);}finally{release?.({delay:18});health.stop();shared.stop();}
 });
+
+test('shared nested groups are evaluated once per selection round',async()=>{
+ let reads=0;
+ const leaf={state:'ok',delay:10,time:1000};
+ const proxies={leaf:{now:'gateway'}};
+ const groups=[];
+ for(let i=0;i<12;i++){
+  const choices=i?['left'+(i-1),'right'+(i-1)]:['leaf'];
+  for(const side of ['left','right']){const name=side+i;groups.push({name,kind:'fastest',choices,tolerance:0});proxies[name]={now:choices[0]};}
+ }
+ const shared=new SharedGatewayHealth(async path=>path==='/proxies'?{proxies}:{providers:{}});
+ shared.configure({entries:[{id:'gateway',tag:'gateway'}],groups});shared.closed=false;
+ shared.metric=()=>{reads++;return leaf;};
+ await shared.synchronize();shared.stop();
+ assert.ok(reads<=2,`Expected shared leaf evaluation, received ${reads} evaluations`);
+});
+
+test('selection memo separates canonical and alternate evidence and expires each round',async()=>{
+ let available=true,primaryReads=0,alternateReads=0;
+ const proxies={pool:{now:'gateway'},native:{now:'REJECT'},parent:{now:'REJECT'}};
+ const shared=new SharedGatewayHealth(async(path,options)=>{
+  if(options?.method==='PUT'){proxies[path.split('/').at(-1)].now=options.body.name;return;}
+  return path==='/proxies'?{proxies}:{providers:{}};
+ });
+ shared.configure({entries:[{id:'gateway',tag:'gateway'}],groups:[
+  {name:'native',kind:'native',pool:'pool',nativeType:'url-test',choices:['pool','gateway'],tolerance:0},
+  {name:'parent',kind:'fastest',choices:['native','gateway'],tolerance:0},
+ ]});shared.closed=false;
+ shared.metric=()=>{primaryReads++;return {state:'error'};};
+ shared.overall=()=>{alternateReads++;return {state:available?'ok':'error',delay:10};};
+ try{
+  await shared.synchronize();assert.equal(proxies.native.now,'gateway');assert.equal(proxies.parent.now,'native');
+  assert.equal(primaryReads,1);assert.equal(alternateReads,1);
+  available=false;await shared.synchronize();assert.equal(proxies.native.now,'REJECT');assert.equal(proxies.parent.now,'REJECT');
+  assert.equal(primaryReads,2);assert.equal(alternateReads,2);
+ }finally{shared.stop();}
+});
+
+test('a malformed selection cycle remains closed without recursive overflow',async()=>{
+ const proxies={a:{now:'REJECT'},b:{now:'REJECT'}};
+ const shared=new SharedGatewayHealth(async path=>path==='/proxies'?{proxies}:{providers:{}});
+ shared.configure({groups:[{name:'a',kind:'fallback',choices:['b']},{name:'b',kind:'fallback',choices:['a']}]});shared.closed=false;
+ try{await shared.synchronize();assert.equal(proxies.a.now,'REJECT');assert.equal(proxies.b.now,'REJECT');}finally{shared.stop();}
+});

@@ -55,23 +55,46 @@ export class SharedGatewayHealth {
   await this.serialize(async()=>{
    if(this.closed || version!==this.version)return;
    const data=await this.read();if(this.closed || version!==this.version)return;
-   const plans=new Map(this.plans.map(p=>[p.name,p])),byTag=new Map([...this.entries.values()].map(e=>[e.tag,e.id])),choices=new Map();
-   const evaluate=(tag,seen=new Set(),canonical=false)=>{
-    if(tag==='REJECT' || seen.has(tag))return {state:'error'};
-    if(byTag.has(tag))return canonical?this.metric(byTag.get(tag),data):this.overall(byTag.get(tag),data);
-    const path=new Set([...seen,tag]),plan=plans.get(tag);
-    if(!plan)return evaluate(data.proxies[tag]?.now || 'REJECT',path,canonical);
-    const candidates=plan.choices.map(name=>({...evaluate(name,path,plan.kind==='native' && name===plan.pool),name}));let best;
-    const priority=rows=>{let waiting=false;for(const candidate of rows){if(candidate.state==='checking')waiting=true;else if(candidate.state==='ok' && (!waiting || !candidate.local))return candidate;}};
-    if(plan.kind==='native' && candidates[0]?.state==='ok')best=candidates[0];
-    else if(plan.kind==='fallback' || plan.kind==='native' && plan.nativeType==='fallback')best=priority(plan.kind==='native'?candidates.slice(1):candidates);
-    else{
-     const eligible=plan.kind==='native'?candidates.slice(1):candidates;
-     best=eligible.filter(c=>c.state==='ok').sort((a,b)=>a.delay-b.delay)[0];
-     const current=eligible.find(c=>c.name===data.proxies[tag]?.now && c.state==='ok');if(best && current && current.delay-best.delay<=plan.tolerance)best=current;
+   const plans=new Map(this.plans.map(plan=>[plan.name,plan]));
+   const byTag=new Map([...this.entries.values()].map(entry=>[entry.tag,entry.id]));
+   const choices=new Map(),evaluated=new Map();
+   let cycleDetected=false;
+   const priority=rows=>{
+    let waiting=false;
+    for(const candidate of rows){
+     if(candidate.state==='checking')waiting=true;
+     else if(candidate.state==='ok' && (!waiting || !candidate.local))return candidate;
     }
-    choices.set(tag,best?.name || 'REJECT');
-    return best || {state:candidates.some(c=>c.state==='checking')?'checking':'error'};
+   };
+   const evaluate=(tag,seen=new Set(),canonical=false)=>{
+    if(tag==='REJECT')return {state:'error'};
+    if(seen.has(tag)){cycleDetected=true;return {state:'error'};}
+    // Native pools use the canonical endpoint; reserve layers may also use a
+    // verified alternate. Keep those two views separate within this snapshot.
+    const key=JSON.stringify([tag,canonical]);
+    if(evaluated.has(key))return evaluated.get(key);
+    const path=new Set([...seen,tag]),plan=plans.get(tag);
+    let result;
+    if(byTag.has(tag))result=canonical?this.metric(byTag.get(tag),data):this.overall(byTag.get(tag),data);
+    else if(!plan)result=evaluate(data.proxies[tag]?.now || 'REJECT',path,canonical);
+    else{
+     const candidates=plan.choices.map(name=>({...evaluate(name,path,plan.kind==='native' && name===plan.pool),name}));
+     let best;
+     if(plan.kind==='native' && candidates[0]?.state==='ok')best=candidates[0];
+     else if(plan.kind==='fallback' || plan.kind==='native' && plan.nativeType==='fallback')best=priority(plan.kind==='native'?candidates.slice(1):candidates);
+     else{
+      const eligible=plan.kind==='native'?candidates.slice(1):candidates;
+      best=eligible.filter(candidate=>candidate.state==='ok').sort((a,b)=>a.delay-b.delay)[0];
+      const current=eligible.find(candidate=>candidate.name===data.proxies[tag]?.now && candidate.state==='ok');
+      if(best && current && current.delay-best.delay<=plan.tolerance)best=current;
+     }
+     choices.set(tag,best?.name || 'REJECT');
+     result=best || {state:candidates.some(candidate=>candidate.state==='checking')?'checking':'error'};
+    }
+    // A malformed cyclic graph is path-dependent; do not memoize its result.
+    // Normal validated groups form a DAG and each shared branch is read once.
+    if(!cycleDetected)evaluated.set(key,result);
+    return result;
    };
    for(const plan of this.plans)evaluate(plan.name);
    for(const [name,choice]of choices){if(this.closed || version!==this.version)return;if(data.proxies[name]?.now!==choice){await this.request('/proxies/'+encodeURIComponent(name),{method:'PUT',body:{name:choice}});if(version!==this.version)return;if(data.proxies[name])data.proxies[name].now=choice;}}
