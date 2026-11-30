@@ -36,6 +36,7 @@
   "release_artifacts.py",
   "reuse-release-modules.py",
   "seed-container-modules.py",
+  "stage-core-modules.py",
   "system-update-worker.mjs",
   "update-bootstrap.mjs",
   "update-cleanup.mjs",

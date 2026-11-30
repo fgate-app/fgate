@@ -45,4 +45,31 @@ class ReuseTests(unittest.TestCase):
   self.assertEqual(result.returncode,0,result.stderr);self.assertEqual(before,[p.stat().st_mtime_ns for p in [binary,manifest]])
  def test_tampered_or_wrong_architecture_cache_is_rejected(self):
   (self.source/'server/outline/bin/linux-arm64/outline-bridge').write_bytes(b'bad');self.assertEqual(reuse.reuse(self.source,self.target,'linux-arm64'),[]);self.assertEqual(reuse.reuse(self.source,self.target,'linux-amd64'),[])
+
+class IntermediateModuleTests(unittest.TestCase):
+ setUp=ReuseTests.setUp
+ def test_core_keeps_verified_old_pins_and_target_sources_unchanged(self):
+  from release_artifacts import write_metadata,verify
+  metadata={'commit':'a'*40,'localChanges':False,'source':'archive'}
+  write_metadata(self.source,metadata)
+  (self.target/'packaging/geph.lock.json').write_text(json.dumps({'version':'new'}))
+  (self.target/'packaging/tor.lock.json').write_text(json.dumps({'version':'new'}))
+  write_metadata(self.target,{'commit':'b'*40,'localChanges':False,'source':'archive'})
+  core=pathlib.Path(self.tmp.name)/'core';shutil.copytree(self.target,core)
+  spec=importlib.util.spec_from_file_location('core_modules',ROOT/'scripts/stage-core-modules.py');module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+  module.stage(self.source,core,'linux-arm64')
+  self.assertEqual(json.loads((core/'packaging/tor.lock.json').read_text())['version'],'1')
+  self.assertEqual(json.loads((self.target/'packaging/tor.lock.json').read_text())['version'],'new')
+  self.assertFalse((core/'server/geph/bin').exists())
+  self.assertEqual(verify(core)['updatePhase'],'modules-pending')
+  self.assertEqual(verify(core)['commit'],'b'*40)
+  self.assertTrue(reuse.bundles.verify(core,'linux-arm64'))
+  verify(self.source)
+ def test_damaged_old_module_cannot_enter_intermediate_release(self):
+  from release_artifacts import write_metadata
+  write_metadata(self.source,{'commit':'a'*40,'localChanges':False,'source':'archive'})
+  (self.source/'server/outline/bin/linux-arm64/outline-bridge').write_bytes(b'corrupt')
+  spec=importlib.util.spec_from_file_location('core_modules',ROOT/'scripts/stage-core-modules.py');module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+  with self.assertRaises(ValueError):module.stage(self.source,self.target,'linux-arm64')
+
 if __name__=='__main__':unittest.main()

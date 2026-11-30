@@ -34,7 +34,7 @@ export async function prepareUpdateRuntime(work,{execute=run,base='/opt/freedomg
 }
 
 export function coordinatorArguments(runtime,work,{legacy=false}={}){
- return ['--unit='+ (legacy?'freedomgate-update-runtime':'freedomgate-update'),'--collect','--property=Type=exec','--property=RuntimeMaxSec=10800','--property=ExecStopPost='+(runtime.bootstrapNode||runtime.node)+' '+runtime.cleanup,runtime.bootstrapNode||runtime.node,runtime.starter||runtime.worker,work];
+ return ['--unit='+ (legacy?'freedomgate-update-runtime':'freedomgate-update'),'--collect','--property=Type=exec','--property=RuntimeMaxSec=10800','--property=TimeoutStopSec=240','--property=ExecStopPost='+(runtime.bootstrapNode||runtime.node)+' '+runtime.cleanup,runtime.bootstrapNode||runtime.node,runtime.starter||runtime.worker,work];
 }
 
 export function isLegacyUpdater(command,work){

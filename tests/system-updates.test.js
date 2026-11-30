@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,writeFile,readFile,stat,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,writeFile,readFile,stat,rm,realpath} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {SystemUpdates,sourceCommit} from '../server/system-updates.js';
@@ -62,9 +62,9 @@ test('independent system job records success and restores on failed post-install
  const {runSystemUpdate}=await import('../server/system-update-job.js');
  for(const [ready,admin,cleanupFails] of [[true,true,false],[false,true,false],[true,false,false],[true,true,true]])await fixture(async m=>{
   const work=join(m.state,'system-work-fixture'),backup=join(m.state,'backup');await mkdir(join(work,'source'),{recursive:true});await mkdir(backup);await mkdir(m.release);await writeFile(join(m.release,'system-release.json'),JSON.stringify({commit,localChanges:false}));
-  await writeFile(join(work,'job.json'),JSON.stringify({commit}));await m.set({state:'installing'});const commands=[];
-  await runSystemUpdate({work,prepare:false,release:m.release,execute:async(command,args,options)=>{commands.push([command,...args]);if(command==='sh'){assert.equal(options.env.FREEDOMGATE_DEFER_RETENTION,'1');assert.equal(options.env.FREEDOMGATE_UPDATER_COMMIT,commit);assert.ok(options.timeout>45*60*1000);}if(args.includes('--prune-snapshots') && cleanupFails)throw Error('Cleanup fixture');return {stdout:args.includes('snapshot')?backup:'installer output',stderr:''};},healthAddress:()=> 'http://127.0.0.1:8088',healthFetch:async url=>{assert.ok(url.startsWith('http://127.0.0.1:8088/'));return new Response(JSON.stringify(url.endsWith('/api/health')?{ready}:admin?{setupRequired:false}:{}));}});
-  assert.equal(m.snapshot().state,ready&&admin?'updated':'error');assert.equal(commands.some(args=>args.includes('restore')),!(ready&&admin));assert.equal(commands.some(args=>args.includes('--prune-snapshots')),ready&&admin);if(ready&&admin)assert.equal(m.snapshot().current,commit.slice(0,7));
+  await writeFile(join(work,'job.json'),JSON.stringify({commit}));await m.set({state:'installing'});const commands=[],phases=[];
+  await runSystemUpdate({work,prepare:false,release:m.release,execute:async(command,args,options)=>{commands.push([command,...args]);if(command==='sh'){phases.push(options.env.FREEDOMGATE_INSTALL_PHASE);assert.equal(options.env.FREEDOMGATE_REUSE_RELEASE,await realpath(m.release));assert.equal(options.env.FREEDOMGATE_ROLLBACK_RELEASE,await realpath(m.release));assert.equal(options.env.FREEDOMGATE_DEFER_RETENTION,'1');assert.equal(options.env.FREEDOMGATE_UPDATER_COMMIT,commit);assert.ok(options.timeout>45*60*1000);}if(args.includes('--prune-snapshots') && cleanupFails)throw Error('Cleanup fixture');return {stdout:args.includes('snapshot')?backup:'installer output',stderr:''};},healthAddress:()=> 'http://127.0.0.1:8088',healthFetch:async url=>{assert.ok(url.startsWith('http://127.0.0.1:8088/'));return new Response(JSON.stringify(url.endsWith('/api/health')?{ready}:admin?{setupRequired:false}:{}));}});
+  assert.deepEqual(phases,ready&&admin?['core','full']:['core']);assert.equal(m.snapshot().state,ready&&admin?'updated':'error');assert.equal(commands.some(args=>args.includes('restore')),!(ready&&admin));assert.equal(commands.some(args=>args.includes('--prune-snapshots')),ready&&admin);if(ready&&admin)assert.equal(m.snapshot().current,commit.slice(0,7));
  });
 });
 
@@ -140,4 +140,19 @@ test('installed revision is checked before atomic metadata stamping',()=>fixture
  const original=JSON.stringify({commit,localChanges:true,source:'archive'});await writeFile(path,original);
  assert.throws(()=>recordInstalledRelease(m.release,'b'.repeat(40)),/revision/);assert.equal(await readFile(path,'utf8'),original);
  recordInstalledRelease(m.release,commit);const row=JSON.parse(await readFile(path,'utf8'));assert.equal(row.source,'archive');assert.equal(row.localChanges,true);assert.ok(row.installedAt);assert.equal((await stat(path)).mode&0o777,0o644);
+}));
+
+test('new application health precedes module preparation and failure in the second pass restores the original release',async()=>{
+ const {runSystemUpdate}=await import('../server/system-update-job.js');
+ for(const fail of [false,true])await fixture(async m=>{
+  const work=join(m.state,'system-work-fixture'),backup=join(m.state,'backup');await mkdir(join(work,'source'),{recursive:true});await mkdir(backup);await mkdir(m.release);await writeFile(join(m.release,'system-release.json'),JSON.stringify({commit,localChanges:false}));await writeFile(join(work,'job.json'),JSON.stringify({commit}));await m.set({state:'installing',work});
+  const events=[],percentages=[];
+  await runSystemUpdate({work,release:m.release,prepareModules:async({release,progress})=>{events.push('modules');assert.equal(release,await realpath(m.release));assert.equal(m.snapshot().phase,'modules');assert.equal(m.snapshot().state,'installing');await progress({stage:'cache',progress:6});percentages.push(m.snapshot().progress);},execute:async(command,args,options)=>{if(command==='sh'){events.push(options.env.FREEDOMGATE_INSTALL_PHASE);if(fail && options.env.FREEDOMGATE_INSTALL_PHASE==='full')throw Error('Module build failed');}if(args.includes('restore'))events.push('restore');return {stdout:args.includes('snapshot')?backup:'output',stderr:''};},healthAddress:()=> 'http://127.0.0.1',healthFetch:async url=>{if(url.endsWith('/api/health'))events.push('health');return new Response(JSON.stringify(url.endsWith('/api/health')?{ready:true}:{setupRequired:false}));}});
+  assert.deepEqual(events,fail?['core','health','modules','full','restore']:['core','health','modules','full','health']);assert.equal(percentages[0],45);assert.equal(m.snapshot().state,fail?'error':'updated');
+ });
+});
+
+test('an intermediate application cannot be mistaken for a complete installation or suppress retry',()=>fixture(async m=>{
+ const {recordInstalledRelease}=await import('../server/system-release.js');await mkdir(m.release);await writeFile(join(m.release,'system-release.json'),JSON.stringify({commit,localChanges:false,updatePhase:'modules-pending'}));
+ await m.check();assert.equal(m.snapshot().state,'available');assert.throws(()=>recordInstalledRelease(m.release,commit),/revision/);
 }));

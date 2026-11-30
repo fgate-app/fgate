@@ -86,3 +86,5 @@ server/geph/bin
 !scripts/update-coordinator.mjs
 !scripts/update-cleanup.mjs
 !scripts/update-start.mjs
+
+!scripts/stage-core-modules.py

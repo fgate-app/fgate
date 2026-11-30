@@ -129,16 +129,22 @@ else
 fi
 FREEDOMGATE_DOWNLOAD_CACHE="$build_cache/downloads";export FREEDOMGATE_DOWNLOAD_CACHE
 export GOPATH GOMODCACHE GOCACHE npm_config_cache GOMAXPROCS GOFLAGS TMPDIR
-go_dir=$(ensure_runtime go)
+go_dir=
+if [ "${FREEDOMGATE_INSTALL_PHASE:-full}" = full ];then go_dir=$(ensure_runtime go);fi
 node_dir=$(ensure_runtime node)
-PATH="$node_dir/bin:$go_dir/bin:$PATH";export PATH
+PATH="$node_dir/bin:${go_dir:+$go_dir/bin:}$PATH";export PATH
 FREEDOMGATE_DOWNLOAD_PROGRESS=1;export FREEDOMGATE_DOWNLOAD_PROGRESS
+install_phase=${FREEDOMGATE_INSTALL_PHASE:-full}
+case "$install_phase" in core|full) :;; *) echo "Invalid installation phase." >&2;exit 1;; esac
+if [ "$install_phase" = full ];then
 update_stage reuse
 if [ -n "${FREEDOMGATE_REUSE_RELEASE:-}" ];then python3 scripts/reuse-release-modules.py --source "$FREEDOMGATE_REUSE_RELEASE" --target "$ROOT" --platform "linux-$arch";fi
 python3 scripts/release-bundles.py --platform "linux-$arch" --prepare
+fi
 update_stage backup
 previous_release=''
 if [ -e /opt/freedomgate/current ];then previous_release=$(readlink -f /opt/freedomgate/current);fi
+previous_release=${FREEDOMGATE_ROLLBACK_RELEASE:-$previous_release}
 install_backup=$(python3 scripts/install-transaction.py snapshot)
 install_committed=0
 activation_started=0
@@ -153,10 +159,12 @@ if [ ! -f web/dist/index.html ] || [ ! -f node_modules/yaml/package.json ];then
 fi
 if [ -n "${FREEDOMGATE_BUILD_PROXY:-}" ];then node scripts/configure-build-network.mjs restore "$ROOT";fi
 if [ ! -f web/dist/index.html ];then npm run build;fi
+if [ "$install_phase" = full ];then
 update_stage frp
 python3 scripts/fetch-access-modules.py --platform "linux-$arch"
 update_stage modules
 python3 scripts/prepare-modules.py --platform "linux-$arch" --output /opt/freedomgate/modules
+fi
 if ! id freedomgate >/dev/null 2>&1;then useradd --system --home-dir /var/lib/freedomgate --shell /usr/sbin/nologin freedomgate;fi
 install -d -m 0755 /opt/freedomgate/releases /opt/freedomgate/module-updates /etc/freedomgate
 if [ ! -d /var/lib/freedomgate ];then install -d -m 0700 -o freedomgate -g freedomgate /var/lib/freedomgate;fi
@@ -164,6 +172,9 @@ update_stage package
 release_dir=/opt/freedomgate/releases/$(date -u +%Y%m%dT%H%M%SZ)-$$
 mkdir "$release_dir"
 python3 scripts/package-tree.py --source "$ROOT" --target "$release_dir"
+if [ "$install_phase" = core ];then
+ python3 scripts/stage-core-modules.py --installed "$FREEDOMGATE_REUSE_RELEASE" --target "$release_dir" --platform "linux-$arch"
+fi
 chown -R root:root "$release_dir"
 chmod -R a+rX,go-w "$release_dir"
 if [ ! -f /etc/freedomgate/freedomgate.env ];then printf 'HOST=0.0.0.0\nPORT=80\n' > /etc/freedomgate/freedomgate.env;chmod 600 /etc/freedomgate/freedomgate.env;fi

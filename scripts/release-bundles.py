@@ -12,9 +12,10 @@ def layout(root,platform):
   geph=json.loads((root/'packaging/geph.lock.json').read_text());result['geph']=(geph['version'],root/'server/geph/bin'/platform/geph['version'])
  result['outline']=(outline['bridgeVersion'],root/'server/outline/bin'/platform)
  return result
-def inventory(root,platform):
+def inventory(root,platform,allow_missing=False):
  modules={}
  for id,(version,folder) in layout(root,platform).items():
+  if allow_missing and not folder.exists():continue
   required=TOR_FILES if id=='tor' else ['lantern-headless','manifest.json','COPYING.txt','corresponding-source.tar.gz'] if id=='lantern' else ['geph-client','manifest.json','COPYING.txt','corresponding-source.tar.gz'] if id=='geph' else ['outline-bridge']
   if any(not (folder/name).is_file() for name in required):raise ValueError('Missing release bundle: '+id+' '+platform)
   for name in (['tor/tor','tor/pluggable_transports/lyrebird'] if id=='tor' else ['lantern-headless'] if id=='lantern' else ['geph-client'] if id=='geph' else ['outline-bridge']):
@@ -37,7 +38,10 @@ def inventory(root,platform):
 def verify(root,platform):
  manifest=root/'packaging/release-bundles'/(platform+'.json')
  if not manifest.is_file():raise ValueError('The complete release bundle is missing. Use a prepared FreedomGate release.')
- if json.loads(manifest.read_text())!=inventory(root,platform):raise ValueError('The release bundle checksum or version does not match')
+ pending=False
+ try:pending=json.loads((root/'system-release.json').read_text()).get('updatePhase')=='modules-pending'
+ except (OSError,ValueError):pass
+ if json.loads(manifest.read_text())!=inventory(root,platform,allow_missing=pending):raise ValueError('The release bundle checksum or version does not match')
  return True
 
 def prepare(root,platform):

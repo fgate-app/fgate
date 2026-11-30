@@ -3,7 +3,7 @@ import {installHealth,managedHttpAddress} from '../scripts/install-health.mjs';
 import {verifiedResource} from './verified-resource.js';
 // Runs in a separate systemd unit so restarting the application/helper cannot
 // terminate the update. No user-provided commands or repository URLs are used.
-import {readFile,writeFile,rename,rm,mkdir,cp} from 'node:fs/promises';
+import {readFile,writeFile,rename,rm,mkdir,cp,realpath} from 'node:fs/promises';
 import {join,dirname} from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
@@ -13,27 +13,35 @@ import {installerProgress,componentProgress,mergeComponentProgress} from './syst
 import {startInstallerNetwork} from './installer-network.js';
 import {sourceCommit} from './system-updates.js';
 const exec=promisify(execFile);
-export async function runSystemUpdate({work,execute=exec,healthFetch=fetch,healthAddress=managedHttpAddress,release='/opt/freedomgate/current',prepare=true,transaction=new URL('../scripts/install-transaction.py',import.meta.url).pathname}={}){
+export async function runSystemUpdate({work,execute=exec,healthFetch=fetch,healthAddress=managedHttpAddress,release='/opt/freedomgate/current',prepare=true,prepareModules=prepareSystemModules,transaction=new URL('../scripts/install-transaction.py',import.meta.url).pathname}={}){
 const state=dirname(work),source=join(work,'source');
-async function set(patch){const row=JSON.parse(await readFile(join(state,'system.json'),'utf8'));if(patch.stage && patch.stage!==row.stage && !patch.download)patch.download=null;if(patch.module){const {id,...detail}=patch.module;const previous=row.components?.[id]||{};patch={components:{...row.components,[id]:mergeComponentProgress(previous,detail)}};}const file=join(state,'system.worker.next');await writeFile(file,JSON.stringify({...row,...patch}),{mode:0o644});await rename(file,join(state,'system.json'));}
-let backup,network,progressWrites=Promise.resolve(),activeModule='system';
+async function set(patch){const row=JSON.parse(await readFile(join(state,'system.json'),'utf8'));if(patch.progress!==undefined && !patch.phase){patch.progress=Math.max(row.progress||0,row.phase==='core'?Math.round(8+patch.progress*0.36):row.phase==='modules'?Math.round(45+patch.progress*0.54):patch.progress);}if(patch.stage && patch.stage!==row.stage && !patch.download)patch.download=null;if(patch.module){const {id,...detail}=patch.module;const previous=row.components?.[id]||{};patch={components:{...row.components,[id]:mergeComponentProgress(previous,detail)}};}const file=join(state,'system.worker.next');await writeFile(file,JSON.stringify({...row,...patch}),{mode:0o644});await rename(file,join(state,'system.json'));}
+let backup,originalRelease,network,progressWrites=Promise.resolve(),activeModule='system';
 function progress(line){const module=componentProgress(line);if(module?.id==='system'){progressWrites=progressWrites.then(()=>set({download:module.download})).catch(()=>{});return;}if(module){if(module.stage)activeModule=['reuse','complete'].includes(module.stage)?'system':module.id;progressWrites=progressWrites.then(()=>set({module})).catch(()=>{});return;}const patch=installerProgress(line);if(patch){activeModule='system';progressWrites=progressWrites.then(()=>set(patch)).catch(()=>{});}else if(/^FG_UPDATE_ACTION (reuse|download|build)$/.test(line))progressWrites=progressWrites.then(()=>set({action:line.split(' ')[1]})).catch(()=>{});}
 try{
  const job=JSON.parse(await readFile(join(work,'job.json'),'utf8'));sourceCommit(job.commit);
  const result=await execute('python3',[transaction,'snapshot'],{timeout:30000});backup=result.stdout.trim();
  await set({state:'installing',backup,error:null});
- if(prepare)await prepareSystemModules({source,release,execute,gateways:job.gateways||[],downloadCache:join(state,'downloads'),progress:async patch=>{await set(patch);}});
- // extract-system records the pinned revision and source manifest before preparation.
- // The native installer creates its own state backup and rollback transaction.
+ originalRelease=await realpath(release);
+ // The coordinator and network adapter survive both application restarts.
  network=await startInstallerNetwork({gateways:job.gateways||[],progressForResource:()=>{const id=activeModule;return download=>{progressWrites=progressWrites.then(()=>set(id==='system'?{download}:{module:{id,download}})).catch(()=>{});};}});
- const pending=execute('sh',[join(source,'install.sh')],{cwd:source,timeout:2*60*60*1000,maxBuffer:8*1024*1024,env:{...process.env,...network.environment,DEBIAN_FRONTEND:'noninteractive',FREEDOMGATE_DEFER_RETENTION:'1',FREEDOMGATE_UPDATER_COMMIT:job.commit,FREEDOMGATE_REUSE_RELEASE:release,FREEDOMGATE_RESOURCE_JOB:join(work,'job.json'),FREEDOMGATE_RESOURCE_NODE:process.execPath,FREEDOMGATE_RESOURCE_SCRIPT:new URL('../scripts/fetch-update-resource.mjs',import.meta.url).pathname}});
- let pendingLine='';pending.child?.stdout?.on('data',chunk=>{pendingLine+=chunk.toString();let end;while((end=pendingLine.indexOf('\n'))>=0){progress(pendingLine.slice(0,end).trim());pendingLine=pendingLine.slice(end+1);}if(pendingLine.length>8192)pendingLine='';});
- const installation=await pending;await progressWrites;
- await writeFile(join(backup,'web-update.log'),installation.stdout+'\n'+installation.stderr,{mode:0o600});
- await set({state:'restarting',stage:'health',progress:98,stageStartedAt:Date.now()});
- if(!await installHealth({address:healthAddress,fetchImpl:healthFetch}))throw Error('Readiness failed');
+ async function install(phase){
+  const pending=execute('sh',[join(source,'install.sh')],{cwd:source,timeout:2*60*60*1000,maxBuffer:8*1024*1024,env:{...process.env,...network.environment,DEBIAN_FRONTEND:'noninteractive',FREEDOMGATE_DEFER_RETENTION:'1',FREEDOMGATE_INSTALL_PHASE:phase,FREEDOMGATE_ROLLBACK_RELEASE:originalRelease,FREEDOMGATE_UPDATER_COMMIT:job.commit,FREEDOMGATE_REUSE_RELEASE:originalRelease,FREEDOMGATE_RESOURCE_JOB:join(work,'job.json'),FREEDOMGATE_RESOURCE_NODE:process.execPath,FREEDOMGATE_RESOURCE_SCRIPT:new URL('../scripts/fetch-update-resource.mjs',import.meta.url).pathname}});
+  let pendingLine='';pending.child?.stdout?.on('data',chunk=>{pendingLine+=chunk.toString();let end;while((end=pendingLine.indexOf('\n'))>=0){progress(pendingLine.slice(0,end).trim());pendingLine=pendingLine.slice(end+1);}if(pendingLine.length>8192)pendingLine='';});
+  const installation=await pending;await progressWrites;
+  await writeFile(join(backup,'web-update-'+phase+'.log'),installation.stdout+'\n'+installation.stderr,{mode:0o600});
+  await set({state:'restarting',stage:'health',stageStartedAt:Date.now()});
+  if(!await installHealth({address:healthAddress,fetchImpl:healthFetch}))throw Error('Readiness failed');
+ }
+ await set({phase:'core',state:'installing',progress:8});
+ await install('core');
+ // Persist the boundary before preparing any target module. Do not advertise a
+ // completed update or prune the original rollback release here.
+ await set({phase:'modules',state:'installing',progress:45,stage:'cache',stageStartedAt:Date.now(),coreVersion:job.commit});
+ if(prepare)await prepareModules({source,release:originalRelease,execute,gateways:job.gateways||[],downloadCache:join(state,'downloads'),progress:async patch=>{const detail={...patch};delete detail.progress;await set(detail);}});
+ await install('full');
  recordInstalledRelease(release,job.commit);
- await set({state:'updated',stage:'complete',progress:100,installedVersion:job.commit,updatedAt:Date.now(),error:null,work:null});
+ await set({state:'updated',phase:'complete',stage:'complete',progress:100,installedVersion:job.commit,updatedAt:Date.now(),error:null,work:null});
  // Cleanup follows both installer and outer readiness, after the update is committed.
  try{await execute('python3',[join(release,'scripts/release-retention.py'),'--complete-backup',backup,'--apply','--prune-snapshots'],{timeout:120000});}catch{console.error('FreedomGate: release cleanup deferred after successful update.');}
 }catch(error){
