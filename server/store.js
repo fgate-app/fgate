@@ -1,3 +1,4 @@
+import {normalizeRuleDevices,isGlobalBlock} from '../shared/rule-devices.js';
 import {AccessPointRepository} from './access-points/repository.js';
 import {parseAmneziaProfile} from './amnezia-profile.js';
 import {recoverConfigurationFiles} from './configuration-files.js';
@@ -60,10 +61,11 @@ export class Store {
       if(!this.db.prepare('PRAGMA table_info('+table+')').all().some(column=>column.name==='enabled'))this.db.exec('ALTER TABLE '+table+' ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1');
     }
     if(!this.db.prepare('PRAGMA table_info(route_groups)').all().some(column=>column.name==='dns_policy'))this.db.exec("ALTER TABLE route_groups ADD COLUMN dns_policy TEXT NOT NULL DEFAULT '{}'");
+    if(!this.db.prepare('PRAGMA table_info(route_groups)').all().some(column=>column.name==='devices'))this.db.exec("ALTER TABLE route_groups ADD COLUMN devices TEXT NOT NULL DEFAULT '[]'");
     if(!this.db.prepare('PRAGMA table_info(route_groups)').all().some(column=>column.name==='domain_presets'))this.db.exec("ALTER TABLE route_groups ADD COLUMN domain_presets TEXT NOT NULL DEFAULT '[]'");
     this.db.exec('CREATE TABLE IF NOT EXISTS adguard_settings (id INTEGER PRIMARY KEY CHECK(id=1),value TEXT NOT NULL)');
     if(!this.filterRuleState().bottomPriority){const rows=this.routeGroups(),ordered=[...rows.filter(row=>row.routeId!=='block').reverse(),...rows.filter(row=>row.routeId==='block')];ordered.forEach((row,index)=>this.db.prepare('UPDATE route_groups SET position=? WHERE id=?').run(index,row.id));this.saveFilterRuleState({...this.filterRuleState(),bottomPriority:true});}
-    this.pinBlockGroups();
+    this.migrateRouteOrder();
     this.db.exec(`CREATE TABLE IF NOT EXISTS static_leases (mac TEXT PRIMARY KEY, ip TEXT NOT NULL UNIQUE, hostname TEXT, created_at TEXT NOT NULL);`);
     this.db.exec('CREATE TABLE IF NOT EXISTS connection_groups (id TEXT PRIMARY KEY, name TEXT NOT NULL, members TEXT NOT NULL, created_at TEXT NOT NULL)');
     // Migrate databases created before engines existed.
@@ -318,7 +320,13 @@ export class Store {
   adGuardSettings(){const raw=this.db.prepare('SELECT value FROM adguard_settings WHERE id=1').get()?.value;if(!raw)return null;try{return normalizeAdGuardSettings(JSON.parse(raw));}catch{return normalizeAdGuardSettings();}}
   saveAdGuardSettings(input){const value=normalizeAdGuardSettings(input);this.db.prepare('INSERT INTO adguard_settings VALUES (1,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value').run(JSON.stringify(value));return value;}
   readDnsPolicy(row){try{return normalizeDnsPolicy({...JSON.parse(row.dnsPolicy || '{}'),routeId:row.routeId});}catch{return {dnsFilters:[],dnsRules:[]};}}
-  pinBlockGroups(){const rows=this.routeGroups();rows.sort((a,b)=>Number(a.routeId==='block')-Number(b.routeId==='block'));rows.forEach((row,index)=>this.db.prepare('UPDATE route_groups SET position=? WHERE id=?').run(index,row.id));}
+  migrateRouteOrder(){
+    if(this.filterRuleState().firstMatchOrder)return;
+    this.db.exec('SAVEPOINT migrate_route_order');
+    try{const rows=this.routeGroups(),ordered=[...rows.filter(row=>row.routeId==='block'),...rows.filter(row=>row.routeId!=='block').reverse()];ordered.forEach((row,index)=>this.db.prepare('UPDATE route_groups SET position=? WHERE id=?').run(index,row.id));this.saveFilterRuleState({...this.filterRuleState(),firstMatchOrder:true});this.db.exec('RELEASE migrate_route_order');}
+    catch(error){this.db.exec('ROLLBACK TO migrate_route_order; RELEASE migrate_route_order');throw error;}
+  }
+
   filterRuleState() {
     const value=this.db.prepare('SELECT value FROM filter_rule_state WHERE id=1').get()?.value;
     return value ? {...{imported:false,managed:[]},...JSON.parse(value)} : {imported:false,managed:[]};
@@ -332,13 +340,14 @@ export class Store {
   }
   moveRouteGroup(id, direction) {
     if (!['up','down'].includes(direction)) throw new Error("Invalid direction.");
-    const rows=this.routeGroups(), index=rows.findIndex(row=>row.id===id);
+    const all=this.routeGroups(),selected=all.find(row=>row.id===id);
+    if(selected && isGlobalBlock(selected))throw Error('Global blocking rules have a fixed priority.');
+    const rows=all.filter(row=>!isGlobalBlock(row)), index=rows.findIndex(row=>row.id===id);
     if(index<0) throw new Error("Group not found.");
     const next=index+(direction==='up'?-1:1);
     if(next<0 || next>=rows.length)return;
-    if(rows[index].routeId==='block' || rows[next].routeId==='block')throw Error("Blocking rules cannot be reordered.");
     [rows[index],rows[next]]=[rows[next],rows[index]];
-    return transaction(this.db,()=>{rows.forEach((row,position)=>this.db.prepare('UPDATE route_groups SET position=? WHERE id=?').run(position,row.id));});
+    return transaction(this.db,()=>{[...all.filter(isGlobalBlock),...rows].forEach((row,position)=>this.db.prepare('UPDATE route_groups SET position=? WHERE id=?').run(position,row.id));});
   }
   setRouteEnabled(kind,id,enabled) {
     const table={groups:'route_groups',devices:'device_routes',locals:'local_routes'}[kind];
@@ -349,12 +358,12 @@ export class Store {
     return {id,enabled};
   }
   routeGroups() {
-    return this.db.prepare('SELECT id,name,entries,route_id AS routeId,zapret_strategy AS zapretStrategy,dns_policy AS dnsPolicy,domain_presets AS domainPresets,enabled,created_at AS createdAt FROM route_groups ORDER BY position ASC,created_at DESC,rowid DESC').all()
-      .map(row => ({ ...presentRoutePresets(row), ...this.readDnsPolicy(row), enabled:row.enabled!==0, zapretStrategy: ZAPRET_PRESETS.some(preset=>preset.id===row.zapretStrategy) ? row.zapretStrategy : null }));
+    return this.db.prepare('SELECT id,name,entries,route_id AS routeId,zapret_strategy AS zapretStrategy,dns_policy AS dnsPolicy,domain_presets AS domainPresets,devices,enabled,created_at AS createdAt FROM route_groups ORDER BY position ASC,created_at DESC,rowid DESC').all()
+      .map(row => ({ ...presentRoutePresets(row), devices:normalizeRuleDevices(JSON.parse(row.devices || '[]'),isIP), ...this.readDnsPolicy(row), enabled:row.enabled!==0, zapretStrategy: ZAPRET_PRESETS.some(preset=>preset.id===row.zapretStrategy) ? row.zapretStrategy : null })).sort((a,b)=>Number(isGlobalBlock(b))-Number(isGlobalBlock(a)));
   }
   routeGroup(id) {
-    const row = this.db.prepare('SELECT id,name,entries,route_id AS routeId,zapret_strategy AS zapretStrategy,dns_policy AS dnsPolicy,domain_presets AS domainPresets,enabled,created_at AS createdAt FROM route_groups WHERE id=?').get(id);
-    return row ? { ...presentRoutePresets(row), ...this.readDnsPolicy(row), enabled:row.enabled!==0, zapretStrategy: ZAPRET_PRESETS.some(preset=>preset.id===row.zapretStrategy) ? row.zapretStrategy : null } : null;
+    const row = this.db.prepare('SELECT id,name,entries,route_id AS routeId,zapret_strategy AS zapretStrategy,dns_policy AS dnsPolicy,domain_presets AS domainPresets,devices,enabled,created_at AS createdAt FROM route_groups WHERE id=?').get(id);
+    return row ? { ...presentRoutePresets(row), devices:normalizeRuleDevices(JSON.parse(row.devices || '[]'),isIP), ...this.readDnsPolicy(row), enabled:row.enabled!==0, zapretStrategy: ZAPRET_PRESETS.some(preset=>preset.id===row.zapretStrategy) ? row.zapretStrategy : null } : null;
   }
   refreshDomainPresets({strict=true}={}){
     for(const row of this.db.prepare('SELECT id,entries,domain_presets FROM route_groups').all()){
@@ -374,7 +383,9 @@ export class Store {
   addRouteGroup(input) {
     const name = String(input?.name ?? '').trim();
     if (!name || name.length > 100) throw new Error("Specify a group name of up to 100 characters.");
+    const devices=normalizeRuleDevices(input?.devices,isIP);
     const policy=normalizeDnsPolicy(input);
+    if(devices.length && hasDnsPolicy(policy))throw Error('Device-scoped rules cannot contain custom DNS filters.');
     const refs=bindRoutePresets(input?.presetIds ?? []);
     const rawEntries=input?.entries;
     const entries = (hasDnsPolicy(policy) || refs.length) && (!rawEntries || (Array.isArray(rawEntries)?!rawEntries.length:!String(rawEntries).trim()))?[]:normalizeRouteEntries(rawEntries);
@@ -384,9 +395,7 @@ export class Store {
     if (routeId !== 'block' && (!routeId || !this.hasRoute(routeId))) throw new Error("Select a route from the connections list.");
     const zapretStrategy=this.groupZapretStrategy(input?.zapretStrategy,routeId);
     const item = { id: randomUUID(), name, entries, routeId, zapretStrategy,...policy, createdAt: new Date().toISOString() };
-    this.db.prepare('INSERT INTO route_groups (id,name,entries,route_id,created_at,zapret_strategy,position,dns_policy,domain_presets) VALUES (?,?,?,?,?,?,?,?,?)').run(item.id, item.name, JSON.stringify(item.entries), item.routeId, item.createdAt,item.zapretStrategy,this.db.prepare('SELECT COALESCE(MAX(position),-1)+1 AS position FROM route_groups').get().position,JSON.stringify(policy),JSON.stringify(refs));
-    if(routeId==='block'){this.db.prepare("UPDATE route_groups SET position=-1 WHERE id=?").run(item.id);}
-    this.pinBlockGroups();
+    this.db.prepare('INSERT INTO route_groups (id,name,entries,route_id,created_at,zapret_strategy,position,dns_policy,domain_presets,devices) VALUES (?,?,?,?,?,?,?,?,?,?)').run(item.id, item.name, JSON.stringify(item.entries), item.routeId, item.createdAt,item.zapretStrategy,this.db.prepare('SELECT COALESCE(MAX(position),-1)+1 AS position FROM route_groups').get().position,JSON.stringify(policy),JSON.stringify(refs),JSON.stringify(devices));
     return this.routeGroup(item.id);
   }
   updateRouteGroup(id, input) {
@@ -394,7 +403,9 @@ export class Store {
     if (!current) return null;
     const name = String(input?.name ?? current.name).trim();
     if (!name || name.length > 100) throw new Error("Specify a group name of up to 100 characters.");
+    const devices=normalizeRuleDevices(input?.devices ?? current.devices,isIP);
     const policy=normalizeDnsPolicy({...current,...input});
+    if(devices.length && hasDnsPolicy(policy))throw Error('Device-scoped rules cannot contain custom DNS filters.');
     const previous=readRoutePresets(this.db.prepare('SELECT domain_presets FROM route_groups WHERE id=?').get(id).domain_presets);
     const refs=bindRoutePresets(input?.presetIds ?? current.presetIds,previous);
     const rawEntries=input?.entries ?? current.manualEntries;
@@ -404,8 +415,7 @@ export class Store {
     const routeId = input?.routeId === undefined ? current.routeId : (input.routeId ? String(input.routeId) : null);
     if (routeId !== 'block' && (!routeId || !this.hasRoute(routeId))) throw new Error("Select a route from the connections list.");
     const zapretStrategy=this.groupZapretStrategy(input?.zapretStrategy===undefined?current.zapretStrategy:input.zapretStrategy,routeId);
-    this.db.prepare('UPDATE route_groups SET name=?,entries=?,route_id=?,zapret_strategy=?,dns_policy=?,domain_presets=? WHERE id=?').run(name, JSON.stringify(entries), routeId,zapretStrategy,JSON.stringify(policy),JSON.stringify(refs), id);
-    this.pinBlockGroups();
+    this.db.prepare('UPDATE route_groups SET name=?,entries=?,route_id=?,zapret_strategy=?,dns_policy=?,domain_presets=?,devices=? WHERE id=?').run(name, JSON.stringify(entries), routeId,zapretStrategy,JSON.stringify(policy),JSON.stringify(refs),JSON.stringify(devices), id);
     return this.routeGroup(id);
   }
   removeRouteGroup(id) {

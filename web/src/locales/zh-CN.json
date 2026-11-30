@@ -2653,5 +2653,12 @@
   "Geph network": "Geph 网络",
   "The Geph client is running.": "Geph 客户端正在运行。",
   "Geph could not connect.": "Geph 无法连接。",
-  "Preparing update coordinator": "准备更新协调器"
+  "Preparing update coordinator": "准备更新协调器",
+  "Devices": "设备",
+  "All devices": "所有设备",
+  "Enter up to 256 device IP addresses.": "最多输入 256 个设备 IP 地址。",
+  "Enter a valid device IP address.": "请输入有效的设备 IP 地址。",
+  "Device-scoped rules cannot contain custom DNS filters.": "设备专用规则不能包含自定义 DNS 过滤器。",
+  "Global blocking rules have a fixed priority.": "全局阻止规则具有固定优先级。",
+  "Select a valid AdGuard protection state.": "请选择有效的 AdGuard 保护状态。"
 }

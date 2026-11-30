@@ -58,7 +58,7 @@ export class FilterPolicy {
     if(this.#available() && this.filter.reconcileUserRules) {
       const state=this.store.filterRuleState();
       const groups=this.store.routeGroups().filter(group=>group.enabled!==false && group.routeId==='block');
-      const desired=[...new Set(groups.flatMap(group=>[...groupDnsEntries(group).map(domainRule).filter(Boolean),...(group.dnsRules || [])]))];
+      const desired=[...new Set(groups.flatMap(group=>[...(!group.devices?.length?groupDnsEntries(group).map(domainRule).filter(Boolean):[]),...(group.dnsRules || [])]))];
       for(const {alias,target} of this.store.localRoutes().filter(route=>route.enabled!==false)) {
         // CIDR routes describe networks, not individual DNS answers.
         if(target.includes('/'))continue;

@@ -29,6 +29,7 @@ export function buildAdGuardConfig({
   listenPort = 53053,
   upstreamPort = 15353,
   webPort = 13000,
+  protectionEnabled = true,
   filterUrl = 'https://adguardteam.github.io/HostlistsRegistry/assets/filter_1.txt',
 } = {}) {
   return `schema_version: 34
@@ -36,6 +37,7 @@ http:
   address: 127.0.0.1:${webPort}
 users: []
 dns:
+  protection_enabled: ${protectionEnabled}
   bind_hosts:
     - 0.0.0.0
   port: ${listenPort}
@@ -112,6 +114,7 @@ export class AdGuardSupervisor {
     this.error = null;
     this.appliedAt = null;
     this.filtering = false;
+    this.protectionEnabled=true;
     this.queue = Promise.resolve();
   }
 
@@ -125,6 +128,7 @@ export class AdGuardSupervisor {
       listenPort: this.listenPort,
       upstreamPort: this.upstreamPort,
       filtering: this.filtering,
+      protectionEnabled:this.protectionEnabled,
       binary: this.binary,
       configPath: this.configPath,
     };
@@ -173,15 +177,17 @@ export class AdGuardSupervisor {
   setSettingsResolver(resolve){this.settingsResolver=resolve;}
   async configuration(){
     const [dns,log]=await Promise.all([this.#control('dns_info'),this.#control('querylog/config')]);
-    return normalizeAdGuardSettings({cacheSize:dns.cache_enabled===false?0:dns.cache_size,blockedTtl:dns.blocked_response_ttl,logEnabled:log.enabled,logInterval:log.interval});
+    return normalizeAdGuardSettings({protectionEnabled:dns.protection_enabled,cacheSize:dns.cache_enabled===false?0:dns.cache_size,blockedTtl:dns.blocked_response_ttl,logEnabled:log.enabled,logInterval:log.interval});
   }
   async configure(input){
     const settings=normalizeAdGuardSettings(input),before=await this.configuration(),logBefore=await this.#control('querylog/config');
     const apply=async value=>{
+      await this.#control('protection',{enabled:value.protectionEnabled});
       await this.#control('dns_config',{cache_size:value.cacheSize,cache_enabled:value.cacheSize>0,blocked_response_ttl:value.blockedTtl});
       await this.#control('querylog/config/update',{...logBefore,enabled:value.logEnabled,interval:value.logInterval},5000,'PUT');
     };
     try{await apply(settings);}catch(error){await apply(before).catch(()=>{});throw error;}
+    this.protectionEnabled=settings.protectionEnabled;this.filtering=settings.protectionEnabled;this.error=null;
     return settings;
   }
   async policySnapshot(){const data=await this.#control('filtering/status');return {filters:data.filters || [],userRules:await this.userRules()};}
@@ -246,7 +252,7 @@ export class AdGuardSupervisor {
     }
     mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     const candidate = `${this.configPath}.new`;
-    let config = buildAdGuardConfig({ listenPort: this.listenPort, upstreamPort: this.upstreamPort, webPort: this.webPort });
+    let config = buildAdGuardConfig({ listenPort: this.listenPort, upstreamPort: this.upstreamPort, webPort: this.webPort,protectionEnabled:this.settingsResolver?.()?.protectionEnabled ?? true });
     if (existsSync(this.configPath)){const previousConfig=readFileSync(this.configPath,'utf8');config=preserveAdGuardPolicy(preserveAdGuardUserRules(config,previousConfig),previousConfig);}
     writeFileSync(candidate, config, { mode: 0o600 });
     chmodSync(candidate, 0o600);
@@ -282,10 +288,11 @@ export class AdGuardSupervisor {
     }
     this.state = 'running';
     if(this.settingsResolver?.())await this.configure(this.settingsResolver());
-    this.filtering = ready.filtering;
+    if(this.protectionEnabled && !ready.filtering){const checked=await this.#waitReady();ready.filtering=checked.filtering===true;}
+    this.filtering = this.protectionEnabled && ready.filtering;
     this.appliedAt = new Date().toISOString();
-    this.error = ready.filtering ? null : "Filtering is unconfirmed: the test domain was not blocked.";
-    return { ok: true, filtering: ready.filtering, warning: this.error || undefined };
+    this.error = !this.protectionEnabled || ready.filtering ? null : "Filtering is unconfirmed: the test domain was not blocked.";
+    return { ok: true, filtering: this.filtering, warning: this.error || undefined };
   }
 
   #validate(path) {

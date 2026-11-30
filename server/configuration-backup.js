@@ -1,3 +1,5 @@
+import {normalizeRuleDevices} from '../shared/rule-devices.js';
+import {isIP} from 'node:net';
 import {replaceConfigurationFile,beginConfigurationFiles,commitConfigurationFiles,finishConfigurationFiles,recoverConfigurationFiles,CONFIGURATION_FILES} from './configuration-files.js';
 import {telegramRepository,readTelegram,writeTelegram,normalizeTelegram} from './telegram-settings.js';
 import {expandConnectionGroup} from '../shared/connection-groups.js';
@@ -74,13 +76,14 @@ export class ConfigurationBackups{
    for(const table of TABLES){const rows=snapshot.tables[table];if(!Array.isArray(rows)||rows.length>100000)throw fail('Invalid configuration file.');const columns=temp.db.prepare(`PRAGMA table_info(${table})`).all().map(c=>c.name);
     for(const row of rows)if(!row||typeof row!=='object'||Array.isArray(row)||Object.keys(row).some(c=>!columns.includes(c))||Object.values(row).some(v=>v!==null&&!['string','number'].includes(typeof v)))throw fail('Invalid configuration file.');
    }
-   const jsonFields={settings:['value'],dns_settings:['value'],zapret_settings:['value'],filter_rule_state:['value'],network_settings:['value'],route_groups:['entries','dns_policy','domain_presets'],adguard_settings:['value'],connection_groups:['members']};
+   const jsonFields={settings:['value'],dns_settings:['value'],zapret_settings:['value'],filter_rule_state:['value'],network_settings:['value'],route_groups:['entries','dns_policy','domain_presets','devices'],adguard_settings:['value'],connection_groups:['members']};
    if(snapshot.tables.settings.length!==1)throw fail('Invalid configuration file.');
    for(const [table,fields]of Object.entries(jsonFields))for(const row of snapshot.tables[table])for(const field of fields)if(row[field]!==undefined){
-    const parsed=JSON.parse(row[field]),array=['entries','domain_presets','members'].includes(field);
+    const parsed=JSON.parse(row[field]),array=['entries','domain_presets','members','devices'].includes(field);
     if(array?!Array.isArray(parsed):!parsed || typeof parsed!=='object' || Array.isArray(parsed))throw fail('Invalid configuration file.');
    }
    for(const row of snapshot.tables.route_groups){
+    normalizeRuleDevices(JSON.parse(row.devices || '[]'),isIP);
     const refs=JSON.parse(row.domain_presets || '[]');
     if(!Array.isArray(refs)||refs.length>64||readRoutePresets(row.domain_presets).length!==refs.length||new Set(refs.map(ref=>ref.id)).size!==refs.length)throw fail('Invalid configuration file.');
    }
@@ -125,7 +128,7 @@ export class ConfigurationBackups{
       continue;
      }
      writeFile(file,snapshot.files[file]===undefined?null:base64(snapshot.files[file]));
-    }this.store.refreshDomainPresets();commitConfigurationFiles(this.store.db,journal);});}
+    }this.store.migrateRouteOrder();this.store.refreshDomainPresets();commitConfigurationFiles(this.store.db,journal);});}
   catch(error){
    let rollbackFailed=false;for(const file of [...new Set(changed)].reverse())try{replaceConfigurationFile(join(this.stateDir,file),previous[file]);}catch{rollbackFailed=true;}
    if(!rollbackFailed)try{finishConfigurationFiles(this.stateDir);}catch{rollbackFailed=true;}

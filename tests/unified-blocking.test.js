@@ -30,10 +30,9 @@ test('subscriptions migrate into DNS settings once, preserve disabled sources an
  await policy.change(()=>store.saveAdGuardSettings({...store.adGuardSettings(),subscriptions:[]}));assert.deepEqual(filters,[]);await policy.load();assert.equal(store.adGuardSettings().subscriptions.length,0);
  }finally{store.close();}
 });
-test('block zone is last, new blocks are inserted at its start and cannot move',()=>{
- const store=new Store(':memory:');try{const direct=store.profiles().find(p=>p.engine==='direct');
- const first=store.addRouteGroup({name:'First',entries:['first.example'],routeId:'block'}),allow=store.addRouteGroup({name:'Allow',entries:['example.com'],routeId:direct.id}),second=store.addRouteGroup({name:'Second',entries:['second.example'],routeId:'block'});
- assert.deepEqual(store.routeGroups().map(g=>g.id),[allow.id,second.id,first.id]);assert.throws(()=>store.moveRouteGroup(second.id,'up'));assert.throws(()=>store.moveRouteGroup(allow.id,'down'));
+test('global blocks remain first and fixed while scoped blocks can move among routes',()=>{
+ const store=new Store(':memory:');try{const direct=store.profiles().find(p=>p.engine==='direct'),allow=store.addRouteGroup({name:'Allow',entries:['example.com'],routeId:direct.id}),block=store.addRouteGroup({name:'Global',entries:['blocked.example'],routeId:'block'}),scoped=store.addRouteGroup({name:'Scoped',devices:['192.0.2.1'],entries:['scoped.example'],routeId:'block'});
+ assert.deepEqual(store.routeGroups().map(g=>g.id),[block.id,allow.id,scoped.id]);assert.throws(()=>store.moveRouteGroup(block.id,'down'),/fixed priority/);store.moveRouteGroup(scoped.id,'up');assert.deepEqual(store.routeGroups().map(g=>g.id),[block.id,scoped.id,allow.id]);store.moveRouteGroup(scoped.id,'up');assert.deepEqual(store.routeGroups().map(g=>g.id),[block.id,scoped.id,allow.id]);store.updateRouteGroup(block.id,{devices:['192.0.2.2']});store.moveRouteGroup(block.id,'down');assert.deepEqual(store.routeGroups().map(g=>g.id),[scoped.id,block.id,allow.id]);
  }finally{store.close();}
 });
 
@@ -72,6 +71,7 @@ test('AdGuard settings API requires write permission and CSRF; persists only val
   assert.equal((await req('dns/adguard','GET',null,viewer)).status,200);assert.equal((await req('dns/adguard','PUT',current,viewer)).status,403);
   assert.equal((await req('dns/adguard','PUT',{...current,cacheSize:-1},admin)).status,400);assert.equal(configured,0);assert.equal(store.adGuardSettings(),null);
   assert.equal((await req('dns/adguard','PUT',{...current,cacheSize:8388608},admin)).status,200);assert.equal(store.adGuardSettings().cacheSize,8388608);
+  assert.equal((await req('dns/adguard','PUT',{protectionEnabled:false},viewer)).status,403);assert.equal((await req('dns/adguard','PUT',{protectionEnabled:false},admin)).status,200);assert.equal(store.adGuardSettings().protectionEnabled,false);const routes=await req('routes','GET',null,admin);assert.equal(routes.data.adguard.protectionEnabled,false);assert.equal(routes.data.adguard.available,true);assert.equal(store.adGuardSettings().cacheSize,8388608);
  }finally{await new Promise(r=>server.close(r));store.close();}
 });
 

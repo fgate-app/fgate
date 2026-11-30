@@ -2536,5 +2536,12 @@
   "Geph network": "Geph network",
   "The Geph client is running.": "The Geph client is running.",
   "Geph could not connect.": "Geph could not connect.",
-  "Preparing update coordinator": "Preparing update coordinator"
+  "Preparing update coordinator": "Preparing update coordinator",
+  "Devices": "Devices",
+  "All devices": "All devices",
+  "Enter up to 256 device IP addresses.": "Enter up to 256 device IP addresses.",
+  "Enter a valid device IP address.": "Enter a valid device IP address.",
+  "Device-scoped rules cannot contain custom DNS filters.": "Device-scoped rules cannot contain custom DNS filters.",
+  "Global blocking rules have a fixed priority.": "Global blocking rules have a fixed priority.",
+  "Select a valid AdGuard protection state.": "Select a valid AdGuard protection state."
 }

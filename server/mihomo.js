@@ -1,3 +1,4 @@
+import {isGlobalBlock} from '../shared/rule-devices.js';
 import {GephSupervisor} from './geph/runtime.js';
 import {diagnoseXrayConnection} from './xray-diagnostics.js';
 import {expandConnectionGroup} from '../shared/connection-groups.js';
@@ -179,7 +180,10 @@ export function buildMihomoConfig(settings, { mixedPort = 7890, dnsPort = 15353,
       const target = group.zapretStrategy && routingAvailable(routeId) && profileMap.get(routeId)?.engine==='zapret' ? `zapret-${group.zapretStrategy}` : destination(routeId);
       if (!target) continue;
       const targetRules = rules;
-      for (const rule of groupRouteRules(group,target)) {
+      for (const rawRule of groupRouteRules(group,target)) {
+        const sources=(group.devices || []).map(ip=>`SRC-IP-CIDR,${ip}/${net.isIP(ip)===6?128:32}`);
+        const source=sources.length===1?sources[0]:`OR,(${sources.map(rule=>`(${rule})`).join(',')})`;
+        const rule=sources.length?`AND,((${source}),(${rawRule.slice(0,rawRule.lastIndexOf(','))})),${target}`:rawRule;
         targetRules.push('  - '+rule);
         ruleOwners.push({kind:'groups',id:group.id});
         // mihomo skips UDP-incapable proxies. Catch that fallthrough before any
@@ -192,8 +196,8 @@ export function buildMihomoConfig(settings, { mixedPort = 7890, dnsPort = 15353,
       }
     }
   };
-  // Explicit blocks apply globally; a device's chosen exit precedes site routes.
-  appendGroups(routes.groups.filter(group=>(group.routeId || group.route_id)==='block'));
+  // Global blocking is fixed above pinned exits and ordered scoped rules.
+  appendGroups(routes.groups.filter(isGlobalBlock));
 
   for (const device of routes.devices) {
     const target = destination(device.route_id || device.routeId);
@@ -207,7 +211,7 @@ export function buildMihomoConfig(settings, { mixedPort = 7890, dnsPort = 15353,
       ruleOwners.push({kind:'devices',id:device.id});
     }
   }
-  appendGroups(routes.groups.filter(group=>(group.routeId || group.route_id)!=='block').reverse());
+  appendGroups(routes.groups.filter(group=>!isGlobalBlock(group)));
   onRuleOwners?.([...ruleOwners,null]);
 
   const proxySection = proxies.length ? `proxies:\n${proxies.join('\n')}\n` : '';

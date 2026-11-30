@@ -40,3 +40,23 @@ test('AdGuard dashboard statistics use native history, cache and do not turn fai
  const [a,b]=await Promise.all([filter.statistics(),filter.statistics()]);assert.deepEqual(a,b);assert.equal(requests,1);assert.equal(a.queries,120);assert.equal(a.blocked,20);assert.equal(a.samples[1].time-a.samples[0].time,3600000);assert.deepEqual(a.samples.map(s=>s.queries),[80,40]);await filter.statistics();assert.equal(requests,1);
  const failed=new AdGuardSupervisor({request:async()=>{throw Error('offline');}});assert.deepEqual(await failed.statistics(),{available:false,samples:[]});
 });
+
+test('AdGuard protection defaults on for older settings and validates explicit states',async()=>{
+ const {normalizeAdGuardSettings}=await import('../shared/adguard-policy.js');assert.equal(normalizeAdGuardSettings({}).protectionEnabled,true);assert.equal(normalizeAdGuardSettings({protectionEnabled:false}).protectionEnabled,false);assert.throws(()=>normalizeAdGuardSettings({protectionEnabled:'false'}));assert.match(buildAdGuardConfig({protectionEnabled:false}),/protection_enabled: false/);
+});
+test('AdGuard protection uses the official control endpoint and rolls back failed configuration',async()=>{
+ const {AdGuardSupervisor}=await import('../server/adguard.js');let enabled=true,fail=false;const updates=[];
+ const filter=new AdGuardSupervisor({request:async(url,options)=>{
+  if(url.endsWith('/dns_info'))return Response.json({protection_enabled:enabled,cache_size:4194304,cache_enabled:true,blocked_response_ttl:10});
+  if(url.endsWith('/querylog/config'))return Response.json({enabled:true,interval:86400000});
+  if(url.endsWith('/protection')){enabled=JSON.parse(options.body).enabled;updates.push(enabled);}
+  if(fail&&url.endsWith('/querylog/config/update')){fail=false;return new Response('',{status:500});}
+  return new Response('',{status:200});
+ }});
+ assert.equal((await filter.configuration()).protectionEnabled,true);await filter.configure({protectionEnabled:false});assert.equal(enabled,false);assert.equal(filter.status().protectionEnabled,false);assert.deepEqual(updates,[false]);
+ fail=true;await assert.rejects(filter.configure({protectionEnabled:true}));assert.equal(enabled,false);assert.deepEqual(updates,[false,true,false]);assert.equal(filter.status().protectionEnabled,false);
+});
+test('disabled AdGuard protection survives portable configuration restore',async()=>{
+ const {Store}=await import('../server/store.js'),{Auth}=await import('../server/auth.js'),{ConfigurationBackups}=await import('../server/configuration-backup.js'),{mkdtempSync,rmSync}=await import('node:fs'),{join}=await import('node:path'),{tmpdir}=await import('node:os');const dir=mkdtempSync(join(tmpdir(),'fg-protection-backup-')),other=mkdtempSync(join(tmpdir(),'fg-protection-restore-')),store=new Store(':memory:'),target=new Store(':memory:');
+ try{await new Auth(store.db).create({username:'admin',password:'Fixture password 12345'},true);new Auth(target.db);store.saveAdGuardSettings({protectionEnabled:false,subscriptions:[{url:'https://fixture.invalid/list',enabled:true}]});const backup=new ConfigurationBackups(store,{stateDir:dir,present:v=>v}),restore=new ConfigurationBackups(target,{stateDir:other,present:v=>v});restore.apply(restore.validate(backup.capture()));assert.equal(target.adGuardSettings().protectionEnabled,false);assert.equal(target.adGuardSettings().subscriptions[0].enabled,true);}finally{store.close();target.close();rmSync(dir,{recursive:true,force:true});rmSync(other,{recursive:true,force:true});}
+});

@@ -51,6 +51,11 @@ try {
   const importedBlock=page.getByTestId('route-group-row').filter({hasText:'metrika.yandex.ru'});
   await importedBlock.waitFor();
   assert.equal(await importedBlock.getByTestId('route-label').textContent(),'Block');
+  assert.equal(await page.getByTestId('route-group-list').getByRole('columnheader',{name:'Devices',exact:true}).count(),0);
+  assert.equal(await importedBlock.getByTestId('rule-devices').count(),0);
+  assert.equal(await importedBlock.getByRole('button',{name:'Move up',exact:true}).count(),0);assert.equal(await importedBlock.getByRole('button',{name:'Move down',exact:true}).count(),0);
+  const checkSession=await(await page.request.get(base+'/api/auth/session')).json(),checkRoutes=await(await page.request.get(base+'/api/routes')).json(),globalBlock=checkRoutes.groups.find(r=>r.name==='metrika.yandex.ru');
+  assert.equal((await page.request.post(base+'/api/routes/groups/'+globalBlock.id+'/move',{headers:{'X-CSRF-Token':checkSession.csrf},data:{direction:'down'}})).status(),400);
   assert.equal(await importedBlock.getByTestId('group-zapret-strategy').count(),0);
   await importedBlock.locator('.name-cell').click();
   assert.equal(await page.getByRole('dialog').getByLabel('Group name').inputValue(),'metrika.yandex.ru');
@@ -77,8 +82,14 @@ try {
   await page.getByTestId('add-route-group').click();
   await page.mouse.click(outside.x, outside.y);
   await groupDialog.waitFor({state:'hidden'});
+  await page.route('**/api/clients',route=>route.fulfill({json:{clients:[{hostname:'Pinned offline',ip:'192.0.2.10',staticIp:'192.0.2.10',online:false},{hostname:'Online phone',ip:'192.0.2.11',online:true},{hostname:'Offline',ip:'192.0.2.12',online:false}]}}));
   await page.getByTestId('add-route-group').click();
   await groupDialog.getByLabel('Group name').fill('youtube');
+  const deviceTags=groupDialog.locator('input[aria-label="Devices"]');await deviceTags.click();
+  await page.getByRole('option',{name:'Pinned offline · 192.0.2.10',exact:true}).click();
+  await deviceTags.click();await page.getByRole('option',{name:'Online phone · 192.0.2.11',exact:true}).click();
+  await deviceTags.fill('192.0.2.99');await deviceTags.press('Enter');
+  await page.unroute('**/api/clients');
   for(const value of ['youtube.com','youtu.be','142.250.0.0/16']){const entry=groupDialog.getByTestId('route-entry-tags').locator('input.tag-input');await entry.fill(value);await entry.press('Enter');}
   await groupDialog.getByLabel('Route',{exact:true}).click();
   await page.getByRole('option',{name:'DPI bypass',exact:true}).click();
@@ -111,13 +122,16 @@ try {
   await groupRows.first().waitFor();
   assert.match(await groupRows.first().textContent(), /youtube/);
   assert.equal((await (await page.request.get(base+'/api/routes')).json()).groups.find(group=>group.name==='youtube').entries.length,3);
+  assert.deepEqual((await (await page.request.get(base+'/api/routes')).json()).groups.find(group=>group.name==='youtube').devices,['192.0.2.10','192.0.2.11','192.0.2.99']);
+  assert.match(await groupRows.first().getByTestId('rule-devices').textContent(),/192.0.2.99/);
+  assert.equal(await page.getByTestId('route-group-list').getByRole('columnheader',{name:'Devices',exact:true}).count(),1);assert.equal((await importedBlock.getByTestId('rule-devices').textContent()).trim(),'');
   assert.equal(await groupRows.first().getByTestId('route-label').textContent(), 'DPI bypass', 'group uses the selected connection');
   assert.match(await groupRows.first().getByTestId('group-zapret-strategy').textContent(),/Packet interception v2/);
   await page.waitForFunction(()=>[...document.querySelectorAll('[data-testid="route-group-row"]')].find(row=>row.textContent.includes('youtube'))?.querySelector('[data-testid="route-traffic"]')?.textContent.includes('2.0 KB'));
   assert.equal(await groupRows.first().getByTestId('route-traffic').textContent(),'↓ 2.0 KB · ↑ 1.0 KB');
   const routeColumns=()=>page.getByTestId('route-group-list').locator('thead th').evaluateAll(nodes=>nodes.map(node=>({x:node.getBoundingClientRect().x,width:node.getBoundingClientRect().width})));
   const routeWidths=await routeColumns();routeVolume={upload:999.9*1024**4,download:999.9*1024**4};
-  await page.waitForFunction(()=>document.querySelector('[data-testid="route-traffic"]')?.textContent.includes('999.9 TB'));
+  await page.waitForFunction(()=>[...document.querySelectorAll('[data-testid="route-group-row"]')].find(row=>row.textContent.includes('youtube'))?.querySelector('[data-testid="route-traffic"]')?.textContent.includes('999.9 TB'));
   assert.deepEqual(await routeColumns(),routeWidths,'route traffic updates cannot resize columns');
 
   const strategyCell=groupRows.first().getByTestId('group-zapret-strategy').locator('..');
@@ -126,6 +140,9 @@ try {
   await page.screenshot({path:join(tmpdir(),'freedomgate-routes-traffic.png')});
   await groupRows.first().locator('.name-cell').click();
   assert.equal(await strategySelect.inputValue(),'Packet interception v2','saved preset reopens');
+  for(const theme of ['light','dark']){await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.equal(await groupDialog.locator('input[aria-label="Devices"]').count(),1);await page.screenshot({path:join(tmpdir(),'freedomgate-scoped-rule-'+theme+'-mobile.png')});}
+  await page.setViewportSize({width:1280,height:900});
+
   await strategySelect.click();
   await page.getByRole('option',{name:'Inherit global',exact:true}).click();
   await groupDialog.getByTestId('dialog-save-group').click();
@@ -205,6 +222,7 @@ try {
   await page.getByTestId('confirm-delete').click();
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="route-group-row"]').length === 1);
   assert.equal(await importedBlock.count(),1,'removing a different group retains the imported block');
+  assert.equal(await page.getByTestId('route-group-list').getByRole('columnheader',{name:'Devices',exact:true}).count(),0);
 
   // Remounting extracted pages must restore data and URL-driven tabs.
   await page.getByRole('button', { name: 'Overview', exact: true }).click();

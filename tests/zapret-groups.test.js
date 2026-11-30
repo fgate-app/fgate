@@ -62,7 +62,7 @@ test('mihomo selects preset marks per group and keeps device rules ahead of grou
  assert.match(config,/DOMAIN-SUFFIX,inherited.example,p-zapret-i-grp/);
  assert.match(config,/DOMAIN-SUFFIX,direct.example,DIRECT/);
  assert.doesNotMatch(config,/name: zapret-md5sum/);
- assert.ok(config.indexOf('DOMAIN-SUFFIX,metrika.yandex.ru,REJECT')<config.indexOf('SRC-IP-CIDR,10.20.0.115/32'),'explicit blocks must not be bypassed by a device exit');
+ assert.ok(config.indexOf('DOMAIN-SUFFIX,metrika.yandex.ru,REJECT')<config.indexOf('SRC-IP-CIDR,10.20.0.115/32'),'global blocks must precede a device exit');
  assert.ok(config.indexOf('SRC-IP-CIDR,10.20.0.115/32,p-zapret-i-grp')<config.indexOf('DOMAIN-SUFFIX,googlevideo.com'));
 });
 

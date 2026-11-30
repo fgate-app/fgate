@@ -21,7 +21,7 @@ test('duplicate rules retain first owner, and pause discards in-flight samples d
 test('generated route ownership follows blocks, device overrides and saved domain order',()=>{
  let owners;
  buildMihomoConfig(defaultDnsSettings,{onRuleOwners:value=>owners=value},{profiles:[{id:'direct',engine:'direct'},{id:'missing',engine:'outline'}],configs:[],devices:[{id:'phone',identifier:'10.20.0.5',routeId:'direct'}],groups:[{id:'normal',entries:['normal.example'],routeId:'direct'},{id:'block',entries:['full:exact.example'],routeId:'block'},{id:'skip',entries:['skip.example'],routeId:'missing'}]});
- assert.deepEqual(owners,[{kind:'groups',id:'block'},{kind:'devices',id:'phone'},{kind:'groups',id:'skip'},{kind:'groups',id:'normal'},null]);
+ assert.deepEqual(owners,[{kind:'groups',id:'block'},{kind:'devices',id:'phone'},{kind:'groups',id:'normal'},{kind:'groups',id:'skip'},null]);
 });
 
 test('traffic survives rule removal/re-enable and a collector restart independently of configuration',async()=>{

@@ -1,4 +1,5 @@
 <script setup>
+import {isGlobalBlock} from '../../../shared/rule-devices.js';
 import RouteHealth from '../components/RouteHealth.vue';
 import {routeHealth} from '../lib/route-health.js';
 import {formatBinaryBytes as bytes} from '../lib/traffic-format.js';
@@ -48,9 +49,10 @@ const {
 const displayName = profile => profile.builtin ? t(profile.name) : profile.name;
 const routeSections = ['Домены и IP', 'Устройства', 'Локальные маршруты'];
 const loading=ref(true);
-const subscriptions=ref([]);
+const subscriptions=ref([]),adguardEnabled=ref(true),adguardAvailable=ref(false);
 const routeGroups = ref([]), deviceRoutes = ref([]), localRoutes = ref([]);
-const filteredGroups=computed(()=>[...routeGroups.value,...(subscriptions.value.some(source=>source.enabled!==false)?[{id:'adguard-dns-filters',system:true,name:'AdGuard DNS filter',routeId:'block',entries:[],dnsFilters:subscriptions.value.filter(source=>source.enabled!==false)}]:[])].filter(route=>matches(route) && search([route.name,...route.entries,...(route.dnsFilters || []).map(source=>source.url),...(route.dnsRules || [])])));
+const filteredGroups=computed(()=>[...(adguardAvailable.value || subscriptions.value.length?[{id:'adguard-dns-filters',system:true,name:'AdGuard Home',enabled:adguardEnabled.value,routeId:'block',entries:[],dnsFilters:subscriptions.value.filter(source=>source.enabled!==false)}]:[]),...routeGroups.value.filter(isGlobalBlock),...routeGroups.value.filter(group=>!isGlobalBlock(group))].filter(route=>matches(route) && search([route.name,...route.entries,...(route.devices || []),...(route.dnsFilters || []).map(source=>source.url),...(route.dnsRules || [])])));
+const showRuleDevices=computed(()=>routeGroups.value.some(group=>group.devices?.length));
 const filteredDevices=computed(()=>deviceRoutes.value.filter(route=>matches(route) && search([route.name,route.identifier])));
 const filteredLocals=computed(()=>localRoutes.value.filter(route=>search([route.alias,route.target])));
 
@@ -94,7 +96,7 @@ const groupRouteOptions = computed(() => [...routeOptions.value, {
 async function loadRoutes() {
   try{
   const data = await api('routes');
-  routeGroups.value = data.groups;subscriptions.value=data.subscriptions || [];
+  routeGroups.value = data.groups;subscriptions.value=data.subscriptions || [];adguardEnabled.value=data.adguard?.protectionEnabled!==false;adguardAvailable.value=!!data.adguard?.available;
   deviceRoutes.value = data.devices;
   localRoutes.value = data.locals || [];
   }finally{loading.value=false;}
@@ -142,10 +144,12 @@ const saveLocalRoute = payload => saveRoute('locals', payload);
 function groupActions(group){return routeActions(group,{t,can});}
 function deviceActions(){return routeActions(null,{t,can});}
 
+function toggleAdguard(enabled){const previous=adguardEnabled.value;adguardEnabled.value=enabled;return run(async()=>{try{await api('dns/adguard',{method:'PUT',body:JSON.stringify({protectionEnabled:enabled})});await loadRoutes();}catch(error){adguardEnabled.value=previous;throw error;}});}
+
 function toggleRoute(kind,route,enabled){const previous=route.enabled;route.enabled=enabled;return run(async()=>{try{await api('routes/'+kind+'/'+route.id+'/enabled',{method:'PUT',body:JSON.stringify({enabled})});await loadRoutes();}catch(error){route.enabled=previous;throw error;}});}
 
 function moveGroup(group,direction){return run(async()=>{await api('routes/groups/'+group.id+'/move',{method:'POST',body:JSON.stringify({direction})});await loadRoutes();});}
-function moveDisabled(group,direction){const index=routeGroups.value.findIndex(item=>item.id===group.id);return group.routeId==='block' || props.busy || !can('settings:write') || (direction==='up'?index===0:index===routeGroups.value.length-1) || (index>=0 && routeGroups.value[index+(direction==='up'?-1:1)] && routeGroups.value[index+(direction==='up'?-1:1)].routeId==='block');}
+function moveDisabled(group,direction){const ordered=routeGroups.value.filter(row=>!isGlobalBlock(row)),index=ordered.findIndex(item=>item.id===group.id);return group.system || isGlobalBlock(group) || props.busy || !can('settings:write') || (direction==='up'?index===0:index===ordered.length-1);}
 function onGroupAction(group, value) {
   if(group.system){emit('dns-settings');return;}
   if (value === 'edit') {
@@ -259,18 +263,19 @@ defineExpose({performEntityAction,createEntity:()=>{if(can('settings:write'))ope
               <tr>
                 <th class="toggle-col" :aria-label="t('Включено')"></th>
                 <th>{{t("Группа")}}</th>
-                <th>{{t("Маршрут")}}</th>
+                <th v-if="showRuleDevices">{{t("Devices")}}</th><th>{{t("Маршрут")}}</th>
                 <th :title="t('Накопленный трафик')">{{t("Трафик")}}</th>
                 <th class="actions-col filter-column-head" :aria-label="t('Действия')"><AppGridFilterToggle :open="filterOpen" :active="filterActive" data-testid="toggle-route-filter" @toggle="toggleFilter" /></th>
               </tr>
             </thead>
             <tbody>
-              <tr v-if="!loading && !filteredGroups.length"><td colspan="5" class="table-empty">{{t(filterActive?'Ничего не найдено':'Групп пока нет')}}</td></tr>
+              <tr v-if="!loading && !filteredGroups.length"><td :colspan="showRuleDevices?6:5" class="table-empty">{{t(filterActive?'Ничего не найдено':'Групп пока нет')}}</td></tr>
               <tr v-for="group in filteredGroups" :key="group.id" data-testid="route-group-row" @click="onGroupRow(group,$event)">
-                <td class="toggle-cell" @click.stop><AppSwitch v-if="!group.system" size="s" :model-value="group.enabled!==false" :label="t('Включено')+': '+ group.name" hide-label :disabled="busy || !can('settings:write')" @update:model-value="toggleRoute('groups',group,$event)" /></td>
+                <td class="toggle-cell" @click.stop><AppSwitch size="s" :model-value="group.enabled!==false" :label="t('Включено')+': '+ group.name" hide-label :disabled="busy || !can('settings:write') || (group.system && !adguardAvailable)" @update:model-value="group.system?toggleAdguard($event):toggleRoute('groups',group,$event)" /></td>
                 <td class="name-cell">
                   <strong>{{group.name}}</strong>
                 </td>
+                <td v-if="showRuleDevices" data-testid="rule-devices"><AppTableValue :value="group.devices?.length?group.devices.join(', '):''" /></td>
                 <td>
                   <div class="route-destination" data-testid="route-label"><RouteHealth :state="routeHealth(group.routeId,profiles,connectionGroups,telemetry)" /><AppTableValue :value="routeLabel(group.routeId)" /></div>
                   <small v-if="usesZapret(group.routeId)" class="route-strategy" data-testid="group-zapret-strategy"><AppTableValue :value="groupStrategyLabel(group)" /></small>
@@ -278,8 +283,8 @@ defineExpose({performEntityAction,createEntity:()=>{if(can('settings:write'))ope
                 <td data-testid="route-traffic"><span class="table-traffic-value" :title="routeTraffic('groups',group)"><AppTableValue :value="routeTraffic('groups',group)" /></span></td>
                 <td class="actions-cell">
                   <div class="route-row-actions">
-                    <AppButton v-if="group.routeId!=='block'" variant="secondary" size="s" icon-only :aria-label="t('Переместить выше')" :title="t('Переместить выше')" :disabled="moveDisabled(group,'up')" @click.stop="moveGroup(group,'up')"><AppIcon name="up" /></AppButton>
-                    <AppButton v-if="group.routeId!=='block'" variant="secondary" size="s" icon-only :aria-label="t('Переместить ниже')" :title="t('Переместить ниже')" :disabled="moveDisabled(group,'down')" @click.stop="moveGroup(group,'down')"><AppIcon name="down" /></AppButton>
+                    <AppButton v-if="!group.system && !isGlobalBlock(group)" variant="secondary" size="s" icon-only :aria-label="t('Переместить выше')" :title="t('Переместить выше')" :disabled="moveDisabled(group,'up')" @click.stop="moveGroup(group,'up')"><AppIcon name="up" /></AppButton>
+                    <AppButton v-if="!group.system && !isGlobalBlock(group)" variant="secondary" size="s" icon-only :aria-label="t('Переместить ниже')" :title="t('Переместить ниже')" :disabled="moveDisabled(group,'down')" @click.stop="moveGroup(group,'down')"><AppIcon name="down" /></AppButton>
                   <AppRowMenu :actions="groupActions(group)" :label="t('Действия')" :disabled="busy" @select="onGroupAction(group,$event)" />
                   </div>
                 </td>
@@ -364,7 +369,7 @@ defineExpose({performEntityAction,createEntity:()=>{if(can('settings:write'))ope
     </div>
   </div>
   <RouteGroupDialog :api="api" :open="routeDialog.open && routeDialog.type==='group'" :disabled="busy" :group="routeDialog.item" :routes="groupRouteOptions" @close="closeRouteDialog" @save="saveRouteGroup" />
-  <DeviceRouteDialog :api="api" :open="routeDialog.open && routeDialog.type==='device'" :disabled="busy" :device="routeDialog.item" :routes="routeOptions" @close="closeRouteDialog" @save="saveDeviceRoute" />
+  <DeviceRouteDialog :api="api" :open="routeDialog.open && routeDialog.type==='device'" :disabled="busy" :device="routeDialog.item" :routes="routeOptions.filter(route=>route.value!=='block')" @close="closeRouteDialog" @save="saveDeviceRoute" />
   <LocalRouteDialog :open="routeDialog.open && routeDialog.type==='local'" :disabled="busy" :route="routeDialog.item" @close="closeRouteDialog" @save="saveLocalRoute" />
 </template>
 

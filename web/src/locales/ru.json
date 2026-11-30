@@ -2536,5 +2536,12 @@
   "Geph network": "Сеть Geph",
   "The Geph client is running.": "Клиент Geph работает.",
   "Geph could not connect.": "Geph не удалось подключиться.",
-  "Preparing update coordinator": "Подготовка обновлятора"
+  "Preparing update coordinator": "Подготовка обновлятора",
+  "Devices": "Устройства",
+  "All devices": "Все устройства",
+  "Enter up to 256 device IP addresses.": "Укажите не более 256 IP-адресов устройств.",
+  "Enter a valid device IP address.": "Укажите корректный IP-адрес устройства.",
+  "Device-scoped rules cannot contain custom DNS filters.": "Правила для выбранных устройств не могут содержать пользовательские DNS-фильтры.",
+  "Global blocking rules have a fixed priority.": "Общие блокировки имеют фиксированный приоритет.",
+  "Select a valid AdGuard protection state.": "Укажите корректное состояние защиты AdGuard."
 }
