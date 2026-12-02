@@ -19,7 +19,8 @@
     "build:storybook": "STORYBOOK_DISABLE_TELEMETRY=1 storybook build --disable-telemetry",
     "pretest": "scripts/build-outline.sh",
     "test:outline": "cd server/outline && go test -mod=vendor ./...",
-    "audit:code": "node scripts/audit-code.mjs"
+    "audit:code": "node scripts/audit-code.mjs",
+    "test:browser:components": "node tests/components-browser.mjs"
   },
   "dependencies": {
     "@fontsource/ubuntu": "5.3.0",

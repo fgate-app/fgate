@@ -1,10 +1,11 @@
 import {chromium,webkit,expect} from '@playwright/test';
 import assert from 'node:assert/strict';
+const base=process.env.STORYBOOK_URL || 'http://127.0.0.1:6006';
 for(const engine of [chromium,webkit]){
  const browser=await engine.launch(engine===chromium?{channel:'chrome',headless:true}:{headless:true});
  try{
   const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
-  await page.goto('http://127.0.0.1:6006/iframe.html?id=components-popup-behavior--mobile-focus-and-selection&viewMode=story');
+  await page.goto(base+'/iframe.html?id=components-popup-behavior--mobile-focus-and-selection&viewMode=story');
   await page.getByTestId('user-menu').tap();
   assert.equal(await page.evaluate(()=>document.activeElement?.tagName==='INPUT'),false);
   const theme=page.getByTestId('theme'),language=page.getByTestId('language');

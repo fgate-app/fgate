@@ -51,8 +51,13 @@ function isBackdrop(event){
  const bounds=dialog.value.getBoundingClientRect();
  return event.clientX<bounds.left || event.clientX>bounds.right || event.clientY<bounds.top || event.clientY>bounds.bottom;
 }
-function onPointerDown(event){backdropPointer=event.isPrimary && event.button===0 && isBackdrop(event)?event.pointerId:null;}
-function onClick(event){const close=backdropPointer!==null && event.pointerId===backdropPointer && isBackdrop(event);backdropPointer=null;if(close)closeFromBackdrop();}
+function onPointerDown(event){backdropPointer=event.isPrimary && event.button===0 && isBackdrop(event)?{id:event.pointerId,type:event.pointerType,x:event.clientX,y:event.clientY}:null;}
+function onClick(event){
+ const press=backdropPointer;backdropPointer=null;
+ // WebKit can synthesize a mouse click with a different id after a touch tap.
+ const samePointer=press && (event.pointerId===press.id || (press.type!=='mouse' && event.detail!==0 && (!event.pointerType || event.pointerType==='mouse')));
+ if(samePointer && Math.hypot(event.clientX-press.x,event.clientY-press.y)<=9 && isBackdrop(event))closeFromBackdrop();
+}
 </script>
 
 <template>
