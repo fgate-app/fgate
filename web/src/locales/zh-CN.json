@@ -2680,5 +2680,18 @@
   "Invalid regional gateway settings.": "地区网关设置无效。",
   "Invalid reserve gateway.": "备用网关无效。",
   "Gateway group type cannot be changed.": "无法更改网关组类型。",
-  "Invalid gateway group type.": "网关组类型无效。"
+  "Invalid gateway group type.": "网关组类型无效。",
+  "sectionHelp.label": "关于此部分",
+  "sectionHelp.overview": "查看系统是否联网、流量大小以及设备使用的连接路径。",
+  "sectionHelp.access": "创建从外部连接家庭网络的方式，在这里管理服务器、个人访问密钥和云端访问。",
+  "sectionHelp.gateways": "选择直接、通过 VPN 或其他网关访问互联网。添加连接、通过其他网关建立连接并诊断问题。",
+  "sectionHelp.subscriptions": "添加服务商的订阅链接以保持连接配置最新。选择要使用的连接和更新频率。",
+  "sectionHelp.groups": "将网关组合以便自动选择和备用切换。Auto 使用最快的可用网关，区域组根据已确认的出口国家选择网关。",
+  "sectionHelp.clients": "查看本地设备和通过访问密钥连接的用户、在线状态及流量。为设备保留 IP 地址，使其路由规则保持稳定。",
+  "sectionHelp.domains": "为域名和 IP 地址选择路由或阻止访问，也可将规则限制为指定设备。全局阻止规则之后，按从上到下的顺序使用第一条匹配规则。",
+  "sectionHelp.devices": "将设备的所有流量固定到一个网关或组，优先于普通域名规则；AdGuard 和全局阻止规则仍然生效。",
+  "sectionHelp.locals": "为地址设置本地名称，方便设备按名称访问服务。这里设置的是地址别名，而不是互联网出口。",
+  "sectionHelp.open": "查看当前连接、流量、匹配的规则和选用的网关，了解设备请求的去向。",
+  "sectionHelp.closed": "查看最近结束的连接及其路由。这里是近期历史，并非所有请求的永久记录。",
+  "sectionHelp.blocked": "查看被 DNS 过滤器或路由规则阻止的访问尝试，以及导致阻止的规则。"
 }

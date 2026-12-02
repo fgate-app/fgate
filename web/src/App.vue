@@ -1,4 +1,5 @@
 <script setup>
+import SectionHelp from './components/SectionHelp.vue';
 import TrafficChart from './components/TrafficChart.vue';
 import {gatewayActions as sharedGatewayActions,routeActions as sharedRouteActions,clientActions as sharedClientActions,connectionGroupActions,moduleArchitectureActions,moduleConfigTypes,architectureCreateActions,architectureToggleActions} from './lib/entity-actions.js';
 import {architectureClientId} from './lib/network-architecture.js';
@@ -933,8 +934,8 @@ onMounted(() => run(loadAuth));
     <MobileNavigation :samples="metricSamples" :open="mobileNavigationOpen" :pages="pages" :page="page" :user="auth.user" :role-label="t(roleNames[auth.user.role])" :can-system="can('settings:write')" :disabled="busy" @close="mobileNavigationOpen=false" @navigate="navigateMobile" @logout="logout" @system="systemDialog=true" />
     <main>
       <header>
-        <div>
-          <h1>{{t(page)}}</h1>
+        <div class="page-heading">
+          <h1>{{t(page)}}</h1><SectionHelp :key="page" :page="page" />
         </div>
       </header>
       <div v-if="notice" role="status" class="alert">{{t(notice)}}</div>
@@ -1100,6 +1101,7 @@ onMounted(() => run(loadAuth));
 </template>
 
 <style scoped>
+.page-heading{display:flex;align-items:center;gap:var(--space-2)}
 .session-loading{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--space-4);padding:var(--space-6);color:var(--color-text-secondary);font-size:var(--font-size-body)}
 .session-loading p{margin:0}
 </style>

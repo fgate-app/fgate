@@ -2563,5 +2563,18 @@
   "Invalid regional gateway settings.": "Invalid regional gateway settings.",
   "Invalid reserve gateway.": "Invalid reserve gateway.",
   "Gateway group type cannot be changed.": "Gateway group type cannot be changed.",
-  "Invalid gateway group type.": "Invalid gateway group type."
+  "Invalid gateway group type.": "Invalid gateway group type.",
+  "sectionHelp.label": "About this section",
+  "sectionHelp.overview": "See whether the system is online, how much traffic it carries, and which paths devices use.",
+  "sectionHelp.access": "Create ways to connect to your home network remotely. Manage servers, personal access keys and Cloud access here.",
+  "sectionHelp.gateways": "Choose how traffic reaches the internet: directly, through a VPN or another gateway. Add connections, wrap them in other gateways and diagnose problems.",
+  "sectionHelp.subscriptions": "Add a provider’s subscription URL to keep its connections up to date. Choose which connections to use and how often to refresh them.",
+  "sectionHelp.groups": "Combine gateways for automatic selection and backup. Auto uses the fastest available gateway; regional groups select gateways by their confirmed exit country.",
+  "sectionHelp.clients": "See local devices and users connected with access keys, their online status and traffic. Reserve a device’s IP address to keep its routing rules stable.",
+  "sectionHelp.domains": "Choose routes or blocks for domains and IP addresses. Optionally limit a rule to selected devices. After global blocks, the first matching rule from the top wins.",
+  "sectionHelp.devices": "Pin all traffic from a device to one gateway or group. This takes priority over ordinary domain rules; AdGuard and global blocks still apply.",
+  "sectionHelp.locals": "Give an address a local name so devices can reach a service by that name. This sets an address alias, not an internet exit.",
+  "sectionHelp.open": "See current connections, their traffic, matched rules and selected gateways. Use this to understand where a device’s requests go.",
+  "sectionHelp.closed": "Review recently completed connections and the routes they used. This is recent history, not a permanent record of every request.",
+  "sectionHelp.blocked": "See access attempts blocked by DNS filters or routing rules, and which rule caused the block."
 }
