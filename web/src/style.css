@@ -169,9 +169,12 @@ nav .app-button:not(.active):hover{background:var(--color-secondary);color:var(-
 .table-empty{text-align:center;color:var(--color-text-secondary);padding: var(--space-6) var(--space-3)!important}
 .resolver-actions{display:flex;gap: var(--space-2);flex-wrap:wrap;margin-top: var(--space-4);align-items:center}
 .resolver-actions .app-input{flex:1;min-width:200px}
-.app-dialog{border:1px solid var(--color-border-subtle);border-radius:var(--radius-panel);padding: 0;width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 48px);background:var(--color-surface);color:var(--color-text-primary);box-shadow:0 24px 80px rgba(0,0,0,.45)}
+.app-dialog{border:1px solid var(--color-border-subtle);border-radius:var(--radius-panel);padding: 0;width:min(560px,calc(100vw - 32px));max-height:calc(100dvh - var(--space-12));overflow:hidden;background:var(--color-surface);color:var(--color-text-primary);box-shadow:0 24px 80px rgba(0,0,0,.45)}
 .app-dialog::backdrop{background:rgba(0,0,0,.55)}
-.app-dialog-inner{display:flex;flex-direction:column;max-height:calc(100vh - 48px)}
+.app-dialog[open]{display:flex;flex-direction:column}
+.app-dialog-inner{display:flex;flex:1;flex-direction:column;min-height:0;min-width:0;max-height:inherit;overflow:hidden}
+.app-dialog-head,.app-dialog-actions{flex-shrink:0}
+.app-dialog-body{flex:1;min-height:0;min-width:0;overscroll-behavior:contain}
 .app-dialog-head{display:flex;align-items:center;justify-content:space-between;gap: var(--space-4);padding: var(--space-5) var(--space-6);border-bottom:1px solid var(--color-divider)}
 .app-dialog-head h2{margin: 0;font-size:var(--font-size-heading-dialog);font-weight:500}
 .dialog-close{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;min-height:36px;padding:0;background:none;border:0;color:var(--color-text-label);font-size:var(--font-size-24);line-height:1;border-radius:8px}
