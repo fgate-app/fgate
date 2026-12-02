@@ -3,6 +3,7 @@ import {onBeforeUnmount,onUnmounted,ref,watch,computed} from 'vue';
 import ConfirmDialog from './ConfirmDialog.vue';
 import {usePreferences} from '../preferences.js';
 import {cancelOverlay,enterOverlay,leaveOverlay} from '../lib/overlay-motion.js';
+import {usesTouchInput} from '../lib/mobile-input.js';
 const props=defineProps({open:Boolean,title:String,label:String,placement:{type:String,default:'center'},wide:Boolean,formState:{default:undefined},formSession:{default:undefined}});
 const emit=defineEmits(['close','closed']);
 const {t}=usePreferences();
@@ -31,7 +32,7 @@ function enter(_,done){
  const firstField=element.querySelector('.app-dialog-body input:not([disabled]):not([readonly]):not([type="hidden"]),.app-dialog-body textarea:not([disabled]):not([readonly])');
  const firstAction=element.querySelector('.app-dialog-actions button:not([disabled])');
  const firstControl=element.querySelector('.app-dialog-body button:not([disabled]),.app-dialog-body input:not([disabled]):not([type="hidden"]),.app-dialog-body select:not([disabled]),.app-dialog-body textarea:not([disabled]),.app-dialog-body a[href]');
- const target=firstField || firstAction || firstControl || element.querySelector('.dialog-close');
+ const target=usesTouchInput()?element.querySelector('.dialog-close'):(firstField || firstAction || firstControl || element.querySelector('.dialog-close'));
  const hadAutofocus=target?.hasAttribute('autofocus');target?.setAttribute('autofocus','');
  if(!element.open)element.showModal();
  target?.focus({preventScroll:true});if(target && !hadAutofocus)target.removeAttribute('autofocus');

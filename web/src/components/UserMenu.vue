@@ -1,4 +1,5 @@
 <script setup>
+import {usesTouchInput} from '../lib/mobile-input.js';
 import { ref, nextTick, onMounted, onUnmounted, onBeforeUnmount } from 'vue';
 import AppButton from './AppButton.vue';
 import AppIcon from './AppIcon.vue';
@@ -11,7 +12,7 @@ const emit=defineEmits(['logout','system']);
 const {locale,theme,t,languageOptions}=usePreferences();
 const open=ref(false),root=ref(),popup=ref(),trigger=ref(),position=ref({}),teleportTarget=ref('body');
 function place(){if(!open.value || !root.value)return;if(!root.value.getClientRects().length){open.value=false;return;}const rect=root.value.getBoundingClientRect(),width=Math.min(300,innerWidth-24),above=rect.top>innerHeight-rect.bottom;position.value={position:'fixed',width:width+'px',left:Math.max(12,Math.min(rect.left,innerWidth-width-12))+'px',maxHeight:Math.max(0,(above?rect.top:innerHeight-rect.bottom)-20)+'px',...(above?{bottom:(innerHeight-rect.top+8)+'px'}:{top:(rect.bottom+8)+'px'})};}
-async function toggle(){teleportTarget.value=root.value?.closest('dialog')?.querySelector('[data-popup-host]') || 'body';open.value=!open.value;if(open.value){place();await nextTick();(popup.value?.querySelector('input:not([readonly])') || popup.value)?.focus({preventScroll:true});}}
+async function toggle(){teleportTarget.value=root.value?.closest('dialog')?.querySelector('[data-popup-host]') || 'body';open.value=!open.value;if(open.value){place();await nextTick();((!usesTouchInput() && popup.value?.querySelector('input:not([readonly])')) || popup.value)?.focus({preventScroll:true});}}
 function outside(event){if(!root.value?.contains(event.target) && !popup.value?.contains(event.target) && !event.target.closest?.('.select-popup'))open.value=false;}
 function escape(event){if(event.key==='Escape' && open.value){open.value=false;trigger.value?.focus();}}
 onMounted(()=>{document.addEventListener('pointerdown',outside);document.addEventListener('focusin',outside);document.addEventListener('keydown',escape);window.addEventListener('resize',place);window.addEventListener('scroll',place,true);});

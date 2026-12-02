@@ -12,6 +12,8 @@ for(const engine of [chromium,webkit]){
   // Install synthetic metrics on the real event target: listeners stay real.
   await page.evaluate(()=>{window.setTestViewport=(values,type)=>{for(const [key,value] of Object.entries(values))Object.defineProperty(visualViewport,key,{value,configurable:true});visualViewport.dispatchEvent(new Event(type));};});
   await select.click();const popup=page.locator('.popup-list');await expect(popup).toBeVisible();await page.waitForTimeout(180);
+  await page.evaluate(()=>window.setTestViewport({height:100,offsetTop:0},'resize'));await page.waitForTimeout(80);
+  const covered=await popup.boundingBox();assert.ok(covered.y>=8 && covered.y+covered.height<=92.5,'keyboard-covered anchor stays within visual viewport');
   await page.evaluate(()=>window.setTestViewport({height:320,offsetTop:40},'resize'));
   await page.waitForTimeout(80);
   let geometry=await popup.evaluate(e=>({rect:e.getBoundingClientRect().toJSON(),max:parseFloat(e.style.maxHeight)}));

@@ -4,6 +4,7 @@ import AppTagInput from '../components/AppTagInput.vue';
 import ResolverPicker from '../components/ResolverPicker.vue';
 import AppDialog from '../components/AppDialog.vue';
 import AppButton from '../components/AppButton.vue';
+import UserMenu from '../components/UserMenu.vue';
 export default {title:'Components/Popup behavior'};
 export const KeyboardAndScrollbar={render:()=>({
  components:{AppSelect,AppTagInput,ResolverPicker,AppDialog,AppButton},
@@ -14,5 +15,16 @@ export const KeyboardAndScrollbar={render:()=>({
  <ResolverPicker :resolvers="resolvers" @select="resolver=$event.name"/><output>{{resolver}}</output>
  <AppButton @click="dialog=true">Open dialog</AppButton>
  <AppDialog :open="dialog" title="Popup test" @close="dialog=false"><label>Dialog select<AppSelect label="Dialog select" v-model="value" :options="options"/></label></AppDialog>
+ </div>`
+})};
+
+export const MobileFocusAndSelection={render:()=>({
+ components:{AppSelect,AppDialog,AppButton,UserMenu},
+ setup(){return {open:ref(false),value:ref('item-0'),options:Array.from({length:24},(_,i)=>({value:'item-'+i,label:'Connection '+i})),user:{username:'Demo'}};},
+ template:`<div style="padding:var(--space-6);display:grid;gap:var(--space-6)">
+ <UserMenu :user="user" role-label="Admin"/>
+ <label>Connections<AppSelect label="Connections" v-model="value" :options="options"/></label>
+ <AppButton @click="open=true">Open mobile form</AppButton>
+ <AppDialog :open="open" title="Mobile form" @close="open=false"><label>Name<input aria-label="Name" class="app-input"/></label></AppDialog>
  </div>`
 })};

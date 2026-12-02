@@ -1,4 +1,7 @@
 <script setup>
+import {usesTouchInput} from '../lib/mobile-input.js';
+import {popupSelection} from '../lib/popup-selection.js';
+const optionEvents=popupSelection(choose);
 import {popupPlacement,usePopupViewport,usePopupBlur} from '../lib/popup-viewport.js';
 import { computed, nextTick, onMounted, onUnmounted, onBeforeUnmount, ref, watch } from 'vue';
 import {cancelOverlay,enterOverlay,leaveOverlay} from '../lib/overlay-motion.js';
@@ -102,7 +105,7 @@ watch(() => props.selected, async value => {
     return;
   }
   await nextTick();
-  inputEl.value?.focus();
+  if(!usesTouchInput())inputEl.value?.focus();
 });
 watch(filtered, () => {
   if (openList.value) showListPopover();
@@ -237,8 +240,7 @@ watch(filtered, () => {
         :title="item.notes"
         :aria-selected="index === active"
         :class="{ highlighted: index === active }"
-        @mousedown.prevent="choose(item)"
-        @pointermove="active = index"
+        v-on="optionEvents(item,()=>active=index)"
       >
         <span class="resolver-suggest-main">
           <strong>{{ item.name }}</strong>

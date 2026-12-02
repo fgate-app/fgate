@@ -11,7 +11,9 @@ export function popupPlacement(anchor,contentHeight,{gap=6,margin=8,width,align=
  const below=Math.max(0,viewport.bottom-margin-rect.bottom-gap);
  const above=Math.max(0,rect.top-gap-viewport.top-margin);
  const flip=below<Math.min(contentHeight,240) && above>below;
- const maxHeight=Math.min(contentHeight,flip?above:below);
+ // The anchor itself can be covered by the keyboard. Space above that anchor
+ // must never exceed the visual viewport, even when opening upwards.
+ const maxHeight=Math.max(0,Math.min(contentHeight,flip?above:below,viewport.height-margin*2));
  const popupWidth=Math.min(width ?? rect.width,Math.max(0,viewport.width-margin*2));
  const left=Math.max(viewport.left+margin,Math.min(align==='end'?rect.right-popupWidth:rect.left,viewport.right-popupWidth-margin));
  const top=Math.max(viewport.top+margin,Math.min(flip?rect.top-gap-maxHeight:rect.bottom+gap,viewport.bottom-margin-maxHeight));

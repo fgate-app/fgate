@@ -1,4 +1,7 @@
 <script setup>
+import {usesTouchInput} from '../lib/mobile-input.js';
+import {popupSelection} from '../lib/popup-selection.js';
+const optionEvents=popupSelection(chooseSuggestion);
 import { computed, ref, watch, nextTick, onMounted, onUnmounted, useId } from 'vue';
 import {popupPlacement,usePopupViewport,usePopupBlur} from '../lib/popup-viewport.js';
 import AppPopupList from './AppPopupList.vue';
@@ -38,7 +41,7 @@ function place(){if(shown.value && rootElement.value)position.value=popupPlaceme
 usePopupViewport(place);
 const keepPopup=usePopupBlur(()=>popup.value,event=>{if(!shown.value)return;if(event.key==='Escape'){event.preventDefault();event.stopPropagation();}focused.value=false;});
 function focus(){const wasFocused=focused.value;focused.value=true;if(!wasFocused)emit('focus');teleportTarget.value=rootElement.value?.closest('dialog')?.querySelector('[data-popup-host]') || 'body';place();}
-function chooseSuggestion(option){emit('suggestion',option);text.value='';focused.value=false;inputElement.value?.focus();}
+function chooseSuggestion(option){emit('suggestion',option);text.value='';focused.value=false;if(!usesTouchInput())inputElement.value?.focus();}
 function outside(event){if(!rootElement.value?.contains(event.target) && !popup.value?.contains(event.target))focused.value=false;}
 onMounted(()=>{document.addEventListener('pointerdown',outside);});
 onUnmounted(()=>{document.removeEventListener('pointerdown',outside);});
@@ -143,7 +146,7 @@ function removeTag(index) {
     <span v-if="$slots.suffix" class="tag-input-suffix" :class="{'suffix-start':suffixAlign==='start'}"><slot name="suffix" /></span>
   </div>
   <AppPopupList :open="shown" ref="popupView" :to="teleportTarget" :style="position" :list-id="listId" :label="label" @scroll="onScroll" @keydown="onKeydown">
-    <li v-for="(option,index) in visible" :id="listId+'-'+index" :key="option.value" role="option" :aria-selected="active===index" :class="{highlighted:active===index}" @pointerdown.prevent @click="chooseSuggestion(option)" @pointermove="active=index;keyboardChoice=false"><span class="suggestion-text"><span>{{option.label}}</span><small v-if="option.match" class="suggestion-match">{{option.match}}</small></span><small v-if="option.description" class="suggestion-kind">{{option.description}}</small></li>
+    <li v-for="(option,index) in visible" :id="listId+'-'+index" :key="option.value" role="option" :aria-selected="active===index" :class="{highlighted:active===index}" v-on="optionEvents(option,()=>{active=index;keyboardChoice=false;})"><span class="suggestion-text"><span>{{option.label}}</span><small v-if="option.match" class="suggestion-match">{{option.match}}</small></span><small v-if="option.description" class="suggestion-kind">{{option.description}}</small></li>
   </AppPopupList>
 </template>
 

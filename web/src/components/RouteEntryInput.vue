@@ -1,4 +1,5 @@
 <script setup>
+import {usesTouchInput} from '../lib/mobile-input.js';
 import {routeEntrySelection} from '../../../shared/route-preset-entries.js';
 import {computed,ref,watch,onUnmounted,nextTick} from 'vue';
 import AppTagInput from './AppTagInput.vue';
@@ -37,7 +38,7 @@ function selectSuggestion(option){if(option.value==='manual:')emit('update:model
 function place(){if(presetOpen.value && plus.value?.$el)position.value=popupPlacement(plus.value.$el,popupView.value?.element?.scrollHeight || 320,{width:360,align:'end'});}
 usePopupViewport(place);
 function openMenu(){presetOpen.value=false;menu.value.openAt(plus.value.$el);}
-async function action(value){presetOpen.value=false;if(value==='file'){file.value.click();return;}target.value=root.value?.closest('dialog')?.querySelector('[data-popup-host]') || 'body';presetOpen.value=true;place();await nextTick();place();popupView.value?.element?.querySelector('input')?.focus({preventScroll:true});}
+async function action(value){presetOpen.value=false;if(value==='file'){file.value.click();return;}target.value=root.value?.closest('dialog')?.querySelector('[data-popup-host]') || 'body';presetOpen.value=true;place();await nextTick();place();if(!usesTouchInput())popupView.value?.element?.querySelector('input')?.focus({preventScroll:true});}
 function outside(event){if(presetOpen.value && !plus.value?.$el?.contains(event.target) && !popupView.value?.element?.contains(event.target) && !event.target.closest?.('.select-popup'))presetOpen.value=false;}
 async function importFile(event){const input=event.target,selected=input.files?.[0];input.value='';if(!selected)return;const cycle=lifecycle;
  try{if(selected.size>2*1024*1024)throw Error('The rule file is too large.');const content=new TextDecoder('utf-8',{fatal:true}).decode(await selected.arrayBuffer());const rows=parseRouteFile(content,normalizeRouteEntries);const merged=normalizeRouteEntries([...props.modelValue,...rows]);if(cycle===lifecycle && props.active && !props.disabled)emit('update:modelValue',merged);}
