@@ -15,9 +15,15 @@ export function readLeases() {
 export function clientsView(store) {
   const leases = readLeases();
   const statics = new Map(store.staticLeases().map(lease => [lease.mac, lease]));
-  const clients = leases.map(lease => ({ ...lease, staticIp: statics.get(lease.mac)?.ip || null }));
+  // DHCP keeps reporting the device's original hostname after a rename.
+  // Prefer the saved user name while leaving the source lease untouched.
+  const clients = leases.map(lease => {
+    const saved=statics.get(String(lease.mac || '').toLowerCase());
+    return {...lease,hostname:saved?.hostname || lease.hostname,staticIp:saved?.ip || null};
+  });
+  const activeMacs=new Set(leases.map(lease=>String(lease.mac || '').toLowerCase()));
   for (const lease of statics.values()) {
-    if (!leases.some(client => client.mac === lease.mac)) clients.push({ expiresAt: 0, mac: lease.mac, ip: lease.ip, hostname: lease.hostname || '', clientId: '', staticIp: lease.ip });
+    if (!activeMacs.has(lease.mac)) clients.push({ expiresAt: 0, mac: lease.mac, ip: lease.ip, hostname: lease.hostname || '', clientId: '', staticIp: lease.ip });
   }
   return clients;
 }

@@ -47,7 +47,7 @@ function submit() {
       <div class="form-section">
         <label>
           {{ t('Клиент') }}
-          <AppInput :model-value="client?.hostname || client?.mac || ''" disabled />
+          <AppInput v-model="hostname" maxlength="100" :disabled="disabled" />
         </label>
         <label>
           {{ t('MAC-адрес') }}
@@ -56,10 +56,6 @@ function submit() {
         <label>
           {{ t('IP-адрес') }}
           <AppInput v-model="ip" maxlength="15" :disabled="disabled" placeholder="10.20.0.150" />
-        </label>
-        <label>
-          {{ t('Имя хоста') }}
-          <AppInput v-model="hostname" maxlength="100" :disabled="disabled" />
         </label>
       </div>
     </div>
