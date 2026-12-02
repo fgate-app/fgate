@@ -33,6 +33,7 @@ onUnmounted(()=>{document.removeEventListener('pointerdown',outside);document.re
  </template>
 </template>
 <style>
+.section-help-trigger{transform:translate(-4px,3px)}
 .section-help-trigger .app-icon{opacity:.45;transition:opacity .15s}
 .section-help-trigger:hover .app-icon,.section-help-trigger:focus-visible .app-icon{opacity:.8}
 .popup-list.section-help-popup{padding:0;font-size:var(--font-size-body)}

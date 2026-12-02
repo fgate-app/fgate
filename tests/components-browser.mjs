@@ -22,7 +22,7 @@ try{
    await new Promise(resolve=>setTimeout(resolve,250));
   }
  }
- for(const name of ['dialog-scroll-browser.mjs','form-components-browser.mjs','select-browser.mjs','select-search-browser.mjs','mobile-popup-focus-browser.mjs','ios-popup-selection-browser.mjs']){
+ for(const name of ['meter-browser.mjs','dialog-scroll-browser.mjs','form-components-browser.mjs','select-browser.mjs','select-search-browser.mjs','mobile-popup-focus-browser.mjs','ios-popup-selection-browser.mjs']){
   console.log('\nRunning '+name);
   const child=spawn(process.execPath,['tests/'+name],{cwd:root,stdio:'inherit'});
   const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',resolve);});

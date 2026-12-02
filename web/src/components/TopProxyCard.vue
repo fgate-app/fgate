@@ -1,6 +1,7 @@
 <script setup>
 import {computed} from 'vue';
 import DashboardChartCard from './DashboardChartCard.vue';
+import AppMeter from './AppMeter.vue';
 import {usePreferences} from '../preferences.js';
 const props=defineProps({traffic:Object});
 const {t,locale}=usePreferences();
@@ -13,7 +14,7 @@ function bytes(value){let i=0;const units=['B','KB','MB','GB','TB'];while(value>
   <div v-if="traffic?.available && gateways.length" class="proxy-bars">
    <div v-for="item in gateways" :key="item.id" class="proxy-row">
     <div class="proxy-label"><span>{{item.name}}</span><b>{{bytes(item.upload+item.download)}}</b></div>
-    <div class="proxy-track" role="meter" :aria-label="item.name" :aria-valuenow="item.upload+item.download" :aria-valuemax="maximum" aria-valuemin="0"><i :style="{width:100*(item.upload+item.download)/maximum+'%'}"/></div>
+    <AppMeter class="proxy-track" :label="item.name" :value="item.upload+item.download" :max="maximum" :value-text="bytes(item.upload+item.download)" />
    </div>
   </div>
   <p v-else class="muted" role="status">{{t(traffic?.available?'Нет активных шлюзов':'Данные о трафике недоступны')}}</p>
@@ -23,5 +24,4 @@ function bytes(value){let i=0;const units=['B','KB','MB','GB','TB'];while(value>
 .proxy-bars{display:grid;gap:var(--space-3)}
 .proxy-label{display:flex;justify-content:space-between;gap:var(--space-3);font-size:var(--font-size-body);margin-bottom:var(--space-1)}
 .proxy-label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.proxy-label b{font-weight:400;color:var(--color-text-secondary);white-space:nowrap}
-.proxy-track{height:var(--space-2);background:var(--color-accent-soft);border-radius:var(--radius-pill);overflow:hidden}.proxy-track i{display:block;height:100%;background:var(--color-primary);border-radius:inherit}
 </style>

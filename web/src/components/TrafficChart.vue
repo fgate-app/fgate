@@ -18,5 +18,5 @@ const {t}=usePreferences();
 .traffic-chart{min-width:0}
 .traffic-rates{display:flex;justify-content:space-between;gap:var(--space-2);padding-inline:var(--space-2);font-size:var(--font-size-body);color:var(--color-text-secondary);font-variant-numeric:tabular-nums}
 .traffic-rates span{display:inline-flex;align-items:center;gap:var(--space-2);white-space:nowrap}
-.traffic-rates i{font-style:normal}.traffic-download{color:var(--color-primary)}.traffic-upload{color:var(--color-text-secondary)}
+.traffic-rates i{font-style:normal}.traffic-download{color:var(--color-primary)}.traffic-upload{color:var(--color-border-accent);opacity:.6}
 </style>
