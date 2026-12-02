@@ -81,3 +81,7 @@
  .responsive-table.data-table>tbody>tr>td.name-cell{grid-column:2;grid-row:1;display:block;align-self:center;font-weight:500}
  .responsive-table>tbody>tr>td.name-cell::before{display:none}
 }
+
+@media(max-width:900px){
+ .responsive-table.data-table>tbody>tr.route-rule-row>td.toggle-cell,.responsive-table.data-table>tbody>tr.route-rule-row>td.actions-cell{align-self:center}
+}

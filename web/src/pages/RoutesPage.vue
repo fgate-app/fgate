@@ -5,6 +5,7 @@ import {routeHealth} from '../lib/route-health.js';
 import {formatBinaryBytes as bytes} from '../lib/traffic-format.js';
 import AppTableValue from '../components/AppTableValue.vue';
 import AppSwitch from '../components/AppSwitch.vue';
+import RuleServiceIcon from '../components/RuleServiceIcon.vue';
 import {routeActions} from '../lib/entity-actions.js';
 import AppTable from '../components/AppTable.vue';
 import { ZAPRET_PRESETS } from '../../../shared/zapret.js';
@@ -32,7 +33,7 @@ const {
   askConfirm
 } = props;
 
-const emit = defineEmits(['notice','dns-settings']);
+const emit = defineEmits(['notice']);
 const routeSection = defineModel();
 const filter=defineModel('filter',{default:()=>({connection:'',query:''})});
 const filterOpen=ref(Boolean(filter.value.connection || filter.value.query));
@@ -49,9 +50,8 @@ const {
 const displayName = profile => profile.builtin ? t(profile.name) : profile.name;
 const routeSections = ['Домены и IP', 'Устройства', 'Локальные маршруты'];
 const loading=ref(true);
-const subscriptions=ref([]),adguardEnabled=ref(true),adguardAvailable=ref(false);
 const routeGroups = ref([]), deviceRoutes = ref([]), localRoutes = ref([]);
-const filteredGroups=computed(()=>[...(adguardAvailable.value || subscriptions.value.length?[{id:'adguard-dns-filters',system:true,name:'AdGuard Home',enabled:adguardEnabled.value,routeId:'block',entries:[],dnsFilters:subscriptions.value.filter(source=>source.enabled!==false)}]:[]),...routeGroups.value.filter(isGlobalBlock),...routeGroups.value.filter(group=>!isGlobalBlock(group))].filter(route=>matches(route) && search([route.name,...route.entries,...(route.devices || []),...(route.dnsFilters || []).map(source=>source.url),...(route.dnsRules || [])])));
+const filteredGroups=computed(()=>[...routeGroups.value.filter(isGlobalBlock),...routeGroups.value.filter(group=>!isGlobalBlock(group))].filter(route=>matches(route) && search([route.name,...route.entries,...(route.devices || []),...(route.dnsFilters || []).map(source=>source.url),...(route.dnsRules || [])])));
 const showRuleDevices=computed(()=>routeGroups.value.some(group=>group.devices?.length));
 const filteredDevices=computed(()=>deviceRoutes.value.filter(route=>matches(route) && search([route.name,route.identifier])));
 const filteredLocals=computed(()=>localRoutes.value.filter(route=>search([route.alias,route.target])));
@@ -92,7 +92,7 @@ const groupRouteOptions = computed(() => [...routeOptions.value, {
 async function loadRoutes() {
   try{
   const data = await api('routes');
-  routeGroups.value = data.groups;subscriptions.value=data.subscriptions || [];adguardEnabled.value=data.adguard?.protectionEnabled!==false;adguardAvailable.value=!!data.adguard?.available;
+  routeGroups.value = data.groups;
   deviceRoutes.value = data.devices;
   localRoutes.value = data.locals || [];
   }finally{loading.value=false;}
@@ -140,14 +140,12 @@ const saveLocalRoute = payload => saveRoute('locals', payload);
 function groupActions(group){return routeActions(group,{t,can});}
 function deviceActions(){return routeActions(null,{t,can});}
 
-function toggleAdguard(enabled){const previous=adguardEnabled.value;adguardEnabled.value=enabled;return run(async()=>{try{await api('dns/adguard',{method:'PUT',body:JSON.stringify({protectionEnabled:enabled})});await loadRoutes();}catch(error){adguardEnabled.value=previous;throw error;}});}
 
 function toggleRoute(kind,route,enabled){const previous=route.enabled;route.enabled=enabled;return run(async()=>{try{await api('routes/'+kind+'/'+route.id+'/enabled',{method:'PUT',body:JSON.stringify({enabled})});await loadRoutes();}catch(error){route.enabled=previous;throw error;}});}
 
 function moveGroup(group,direction){return run(async()=>{await api('routes/groups/'+group.id+'/move',{method:'POST',body:JSON.stringify({direction})});await loadRoutes();});}
 function moveDisabled(group,direction){const ordered=routeGroups.value.filter(row=>!isGlobalBlock(row)),index=ordered.findIndex(item=>item.id===group.id);return group.system || isGlobalBlock(group) || props.busy || !can('settings:write') || (direction==='up'?index===0:index===ordered.length-1);}
 function onGroupAction(group, value) {
-  if(group.system){emit('dns-settings');return;}
   if (value === 'edit') {
     openRouteGroup(group);
     return;
@@ -181,7 +179,7 @@ function onGroupRow(group, event) {
   if (isInteractive(event))
     return;
 
-  if(group.system)emit('dns-settings');else openRouteGroup(group);
+  openRouteGroup(group);
 }
 
 function onDeviceRow(device, event) {
@@ -266,10 +264,10 @@ defineExpose({performEntityAction,createEntity:()=>{if(can('settings:write'))ope
             </thead>
             <tbody>
               <tr v-if="!loading && !filteredGroups.length"><td :colspan="showRuleDevices?6:5" class="table-empty">{{t(filterActive?'Ничего не найдено':'Групп пока нет')}}</td></tr>
-              <tr v-for="group in filteredGroups" :key="group.id" data-testid="route-group-row" @click="onGroupRow(group,$event)">
-                <td class="toggle-cell" @click.stop><AppSwitch size="s" :model-value="group.enabled!==false" :label="t('Включено')+': '+ group.name" hide-label :disabled="busy || !can('settings:write') || (group.system && !adguardAvailable)" @update:model-value="group.system?toggleAdguard($event):toggleRoute('groups',group,$event)" /></td>
+              <tr v-for="group in filteredGroups" :key="group.id" class="route-rule-row" data-testid="route-group-row" @click="onGroupRow(group,$event)">
+                <td class="toggle-cell" @click.stop><AppSwitch size="s" :model-value="group.enabled!==false" :label="t('Включено')+': '+ group.name" hide-label :disabled="busy || !can('settings:write')" @update:model-value="toggleRoute('groups',group,$event)" /></td>
                 <td class="name-cell">
-                  <strong>{{group.name}}</strong>
+                  <div class="rule-name"><RuleServiceIcon :rule="group"/><strong>{{group.name}}</strong></div>
                 </td>
                 <td v-if="showRuleDevices" data-testid="rule-devices"><AppTableValue :value="group.devices?.length?group.devices.join(', '):''" /></td>
                 <td>
@@ -370,6 +368,8 @@ defineExpose({performEntityAction,createEntity:()=>{if(can('settings:write'))ope
 </template>
 
 <style scoped>
+.rule-name{display:flex;align-items:center;gap:var(--space-3);min-width:0}
+.rule-name strong{overflow-wrap:anywhere}
 .route-row-actions{display:flex;justify-content:flex-end;align-items:center;gap:var(--space-2)}
 .route-destination{display:flex;align-items:center;gap:var(--space-2);color:var(--color-text-primary);min-width:0}
 .route-strategy{display:block;color:var(--color-text-secondary);font-size:var(--font-size-body);font-weight:400}

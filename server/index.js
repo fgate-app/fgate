@@ -1,3 +1,4 @@
+import {ServiceIconCache} from './service-icon-cache.js';
 import {RegionalGateways} from './regional-gateways.js';
 import {AutoGateway} from './auto-gateway.js';
 import {gephBinary,verifyGeph} from './geph/runtime.js';
@@ -79,7 +80,7 @@ moduleVersions.frp=JSON.parse(readFileSync(new URL('./access-points/assets.json'
 moduleVersions.outline = modulesLock.bundledModules?.find(module=>module.id==='outline')?.version || '—';
 moduleVersions.zapret = modulesLock.sourceModules?.find(module => module.id === 'zapret2')?.commit?.slice(0, 7) || '—';
 moduleVersions['domain-lists'] = modulesLock.sourceModules?.find(module => module.id === 'metacube-rules')?.commit?.slice(0, 7) || '—';
-export function createServer(store, { supervisor = null, filter = null, interfaces = listInterfaces, zapretProbe = null, zapretApply = applyZapret, networkApply = applyNetwork, domainListUpdate = updateDomainLists, accessPoints = null, gatewayDeployments = null, inlineDelay = 5000, modulesHelper = moduleCommand, networkTraffic = null, diagnosticUplink = probeUplink, diagnosticEndpoint = probeGatewayEndpoint, diagnosticEndpointDns = probeEndpointDns, diagnosticDns = probeDnsMatrix, diagnosticSni = probeSni, diagnosticStrategies = diagnoseProxyStrategies, diagnosticRoute = probeEndpointRoute, diagnosticMtu = probeMtu, diagnosticComparison = compareProxyPaths, diagnosticBlocklist = null, diagnosticListFetch = null,resourceFetch = null, maintenanceRuntime = null, cloudRestoreCheck = null, telegramOptions = {} } = {}) {
+export function createServer(store, { supervisor = null, filter = null, interfaces = listInterfaces, zapretProbe = null, zapretApply = applyZapret, networkApply = applyNetwork, domainListUpdate = updateDomainLists, accessPoints = null, gatewayDeployments = null, inlineDelay = 5000, modulesHelper = moduleCommand, networkTraffic = null, diagnosticUplink = probeUplink, diagnosticEndpoint = probeGatewayEndpoint, diagnosticEndpointDns = probeEndpointDns, diagnosticDns = probeDnsMatrix, diagnosticSni = probeSni, diagnosticStrategies = diagnoseProxyStrategies, diagnosticRoute = probeEndpointRoute, diagnosticMtu = probeMtu, diagnosticComparison = compareProxyPaths, diagnosticBlocklist = null, diagnosticListFetch = null,resourceFetch = null, maintenanceRuntime = null, cloudRestoreCheck = null, telegramOptions = {}, iconOptions = {} } = {}) {
   let maintenanceBusy=false,activeWrites=0;
   const backups=new ConfigurationBackups(store);
   recoverConfigurationFiles(store.db,backups.stateDir);
@@ -96,6 +97,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   const routeChange=action=>filterPolicy.change(action,{apply:()=>applyRoutesIfReady(store,supervisor)});
   const inlineChanges=new InlineChanges(async()=>{await filterPolicy.change(()=>{});await applyRoutesIfReady(store,supervisor);},{delay:inlineDelay});
   const resourceDownload=resourceFetch || createResourceFetch({gateways:()=>downloadGateways(store,supervisor)});
+  const serviceIcons=new ServiceIconCache({fetchImpl:resourceDownload,...iconOptions});
   const telegram=new TelegramNotifications(store,{fetchImpl:resourceDownload,...telegramOptions});
   const telegramTimer=setInterval(()=>{if(!maintenanceBusy)telegram.tick(n=>observeTelegramRuntime(n,{store,supervisor,filter,accessPoints,modulesHelper:async()=>{const result=await modulesHelper('status');if(result.ok)result.modules.push(domainUpdates.snapshot(),diagnosticListUpdates.snapshot());return result;},networkStatus:process.platform==='linux'?networkStatus:null})).catch(()=>{});},5000);telegramTimer.unref();
   diagnosticBlocklist ||= new DiagnosticBlocklist({fetchImpl:diagnosticListFetch || resourceDownload});
@@ -357,6 +359,16 @@ export function createServer(store, { supervisor = null, filter = null, interfac
       if(key==='GET /api/clients') {const presence=await clientPresence(store.networkSettings());return send(200,{clients:[...clientActivity(clientsView(store),presence,supervisor?.routeTraffic?.()),...await accessPoints.remoteClients()]});}
       if(key==='POST /api/clients/static') { try { const lease=await filterPolicy.mutate(()=>store.pinStaticLease(body)); await applyLeases(store.staticLeases()).catch(error=>console.error('FreedomGate: leases apply failed:', error.message)); return send(200,lease); } catch(error) { return send(400,{error:error.message}); } }
       if(req.method==='DELETE' && /^\/api\/clients\/static\/[0-9a-f:]+$/i.test(url.pathname)) { const mac=decodeURIComponent(url.pathname.split('/').pop()); const ok=await filterPolicy.mutate(()=>store.unpinStaticLease(mac)); await applyLeases(store.staticLeases()).catch(error=>console.error('FreedomGate: leases apply failed:', error.message)); return send(ok?200:404,{ok}); }
+      if(req.method==='GET' && url.pathname.startsWith('/api/service-icons/')){
+        const match=/^\/api\/service-icons\/([a-f0-9]{40})\/([a-z0-9][a-z0-9-]*)\.(svg|png|webp)$/.exec(url.pathname);
+        if(!match || !Object.hasOwn(serviceIcons.manifest.icons,match[2]) || match[1]!==(serviceIcons.manifest.icons[match[2]].revision || serviceIcons.manifest.revision) || (serviceIcons.manifest.icons[match[2]].format || 'png')!==match[3])return send(404,{error:'Service icon not found.'});
+        const etag='"'+serviceIcons.manifest.icons[match[2]].sha+'"';
+        const headers={'Cache-Control':'private, max-age=31536000, immutable','ETag':etag,'X-Content-Type-Options':'nosniff'};
+        if(req.headers['if-none-match']===etag){res.writeHead(304,headers);return res.end();}
+        const bytes=await serviceIcons.get(match[2]);
+        if(!bytes){res.setHeader('Cache-Control','no-store');res.setHeader('Retry-After','60');return send(503,{error:'Service icon is unavailable.'});}
+        res.writeHead(200,{...headers,'Content-Type':{svg:'image/svg+xml',png:'image/png',webp:'image/webp'}[match[3]],'Content-Length':bytes.length,'Content-Security-Policy':"sandbox; default-src 'none'; style-src 'unsafe-inline'"});return res.end(bytes);
+      }
       if(key==='GET /api/domain-lists/search') return send(200,{presets:searchDomainPresets(url.searchParams.get('q'))});
       if(key==='GET /api/domain-lists') return send(200,domainListsStatus());
       if(key==='POST /api/domain-lists/update') { try { return send(200,await refreshDomainLists()); } catch(error) { return send(502,{error:error.message}); } }
@@ -766,7 +778,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   };
   server.accessPoints=accessPoints;
   server.once('close',()=>{clearInterval(journalTimer);clearInterval(blockedTimer);clearInterval(subscriptionTimer);clearInterval(autoTimer);clearInterval(regionTimer);automaticGateways.close();regionalGateways.close();gatewaySubscriptions.close();blockedJournal.stop();});
-  server.once('close',()=>inlineChanges.close());
+  server.once('close',()=>{inlineChanges.close();serviceIcons.close();});
   server.once('close',()=>{clearInterval(telegramTimer);telegram.stop();});
   server.telegram=telegram;
   server.cleanup=Promise.resolve();

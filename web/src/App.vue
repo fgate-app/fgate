@@ -959,7 +959,7 @@ onMounted(() => run(loadAuth));
       <ConnectionJournalPage v-if="page==='Журнал'" v-model="journalFilter" :api="api" :can="can" :ask-confirm="askConfirm" />
       <ClientsSection ref="mapClientsPage" v-model="clientFilter" @journal="showClientJournal" v-if="page==='Клиенты'" :api="api" :run="run" :can="can" :busy="busy" />
       <IncomingConnectionsPage @journal="showAccessJournal" @clients="showAccessClients" v-if="page==='Точки доступа'" :api="api" :can="can" :ask-confirm="askConfirm" />
-      <RoutesPage ref="mapRoutesPage" @dns-settings="page='Настройки';settingsSection='DNS';adGuardDialog=true" v-if="page==='Маршруты'" v-model="routeSection" v-model:filter="routeFilter" :api="api" :run="run" :can="can" :ask-confirm="askConfirm" :profiles="profiles" :connection-groups="connectionGroups" :telemetry="connectionTelemetry" :zapret-strategy="zapretSettings?.strategy" :busy="busy" @notice="notice=$event" />
+      <RoutesPage ref="mapRoutesPage" v-if="page==='Маршруты'" v-model="routeSection" v-model:filter="routeFilter" :api="api" :run="run" :can="can" :ask-confirm="askConfirm" :profiles="profiles" :connection-groups="connectionGroups" :telemetry="connectionTelemetry" :zapret-strategy="zapretSettings?.strategy" :busy="busy" @notice="notice=$event" />
       <div v-if="page==='Настройки' && settingsSection!=='Сеть'" id="settings-content" role="tabpanel" :aria-labelledby="'settings-tabs-tab-'+encodeURIComponent(settingsSection)">
         <template v-if="page==='Настройки' && settingsSection==='DNS'">
           <div v-if="!dns" class="card-stack">
