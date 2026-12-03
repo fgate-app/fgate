@@ -43,6 +43,17 @@ class Installation(unittest.TestCase):
         module=self.base/'modules/future-vpn';module.mkdir(parents=True);(module/'current').symlink_to('old')
         backup=self.tx.snapshot();(module/'current').unlink();(module/'current').symlink_to('new')
         self.tx.restore(backup);self.assertEqual(os.readlink(module/'current'),'old')
+    def test_ready_staging_preserves_private_files_and_independent_current(self):
+        ready=load('ready_release','scripts/ready-release.py');kit_root=self.root/'kit';prebuilt=kit_root/'packaging/prebuilt'
+        node=prebuilt/'runtime/bin/node';node.parent.mkdir(parents=True);header=bytearray(20);header[:6]=b'\x7fELF\x02\x01';header[18:20]=(183).to_bytes(2,'little');node.write_bytes(header);node.chmod(0o755)
+        binary=prebuilt/'modules/mihomo/v1/mihomo';binary.parent.mkdir(parents=True);binary.write_bytes(header);binary.chmod(0o755)
+        files={str(f.relative_to(kit_root)):{'sha256':support.digest(f)} for f in prebuilt.rglob('*') if f.is_file()}
+        (prebuilt/'kit.json').write_text(json.dumps({'schema':1,'platform':'linux-arm64','nodeVersion':'26.8.1','modules':{'mihomo':'v1'},'files':files}))
+        module=self.base/'modules/mihomo';(module/'newer').mkdir(parents=True);(module/'current').symlink_to('newer')
+        private=module/'newer/private.conf';private.write_text('private fixture');private.chmod(0o600)
+        ready.stage(kit_root,self.base,'linux-arm64')
+        self.assertEqual(private.stat().st_mode&0o777,0o600);self.assertEqual(private.read_text(),'private fixture');self.assertEqual(os.readlink(module/'current'),'newer')
+        self.assertTrue((module/'v1/mihomo').stat().st_mode&0o111)
     def test_legacy_runtime_directory_is_restored(self):
         node=self.base/'runtime/node';node.mkdir();(node/'binary').write_text('old')
         backup=self.tx.snapshot();self.tx.activate_node(backup,'new-node');self.assertTrue(node.is_symlink());self.tx.restore(backup)

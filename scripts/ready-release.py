@@ -2,7 +2,7 @@
 """Bounded extraction and local verification of a prepared installation kit."""
 import argparse,json,pathlib,re,shutil,tarfile
 from release_artifacts import verify,excluded
-from install_support import digest,elf_architecture,public_tree,module_stage
+from install_support import digest,elf_architecture,module_stage
 
 def extract(archive,destination,platform,commit):
     root=pathlib.Path(destination)
@@ -61,14 +61,14 @@ def stage(root,base,platform):
     for name in ['runtime','modules']:
         source=root/'packaging/prebuilt'/name
         target=base/('runtime/node-'+kit['nodeVersion']+'-'+platform.split('-')[1] if name=='runtime' else 'modules')
-        target.mkdir(parents=True,exist_ok=True)
+        target.mkdir(parents=True,exist_ok=True);target.chmod(0o755)
         for path in source.rglob('*'):
             relative=path.relative_to(source);dest=target/relative
-            if path.is_dir():dest.mkdir(parents=True,exist_ok=True);continue
+            if not dest.resolve().is_relative_to(target.resolve()):raise ValueError('Installed module path escapes its root')
+            if path.is_dir():dest.mkdir(parents=True,exist_ok=True);dest.chmod(0o755);continue
             if dest.is_file() and not dest.is_symlink() and digest(path)==digest(dest):continue
             if name=='modules' and dest.exists():raise ValueError('Existing module version differs from the prepared release')
-            dest.parent.mkdir(parents=True,exist_ok=True);pending=dest.with_name(dest.name+'.ready-next');shutil.copy2(path,pending);pending.replace(dest)
-        public_tree(target)
+            dest.parent.mkdir(parents=True,exist_ok=True);pending=dest.with_name(dest.name+'.ready-next');shutil.copy2(path,pending);pending.chmod(0o755 if path.stat().st_mode&0o111 else 0o644);pending.replace(dest)
     # Activation links are transaction-owned and restored on a failed startup.
     for id,version in kit['modules'].items():
         module_stage(id,'extracting',70)
