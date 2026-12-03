@@ -33,3 +33,20 @@ test('saved names work offline and MAC casing does not duplicate a live device',
   assert.equal(clients.length,1);assert.equal(clients[0].hostname,'TV');assert.equal(clients[0].staticIp,leases[0].ip);
  }finally{store.close();}
 });
+
+test('device routing preserves an existing reserved address and user name',async()=>{
+ const {pinDeviceRoute}=await import('../server/route-runtime.js');
+ const store=new Store(':memory:');
+ try{
+  setLeases(leases);
+  store.pinStaticLease({mac,ip:'10.20.0.150',hostname:'Телефон Ильи'});
+  for(const identifier of [mac,leases[0].ip])pinDeviceRoute(store,{identifier});
+  assert.equal(store.staticLease(mac).hostname,'Телефон Ильи');
+  assert.equal(store.staticLease(mac).ip,'10.20.0.150');
+ }finally{store.close();}
+});
+test('device routing still reserves an address for a new client',async()=>{
+ const {pinDeviceRoute}=await import('../server/route-runtime.js');
+ const store=new Store(':memory:');
+ try{setLeases(leases);pinDeviceRoute(store,{identifier:mac});assert.equal(store.staticLease(mac).hostname,'android-dhcp');assert.equal(store.staticLease(mac).ip,leases[0].ip);}finally{store.close();}
+});

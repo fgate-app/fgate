@@ -31,8 +31,13 @@ try{
     await name.fill(value);await dialog.getByTestId('dialog-save-static').click();await expect(dialog).not.toBeVisible();await expect(row.locator('strong')).toHaveText(value);
     await page.reload({waitUntil:'networkidle'});await expect(page.getByTestId('client-row').locator('strong')).toHaveText(value);
     assert.equal(store.staticLease('aa:bb:cc:dd:ee:ff').hostname,value);assert.equal(readFileSync(file,'utf8'),lease);
+    const auth=await (await page.request.get(base+'/api/auth/session')).json();
+    const existing=store.deviceRoutes().find(device=>device.identifier==='aa:bb:cc:dd:ee:ff');
+    const route=await page.request.fetch(base+'/api/routes/devices'+(existing?'/'+existing.id:''),{method:existing?'PUT':'POST',headers:{'x-csrf-token':auth.csrf},data:{name:'Fixture phone route',identifier:'aa:bb:cc:dd:ee:ff',routeId:store.profiles().find(profile=>profile.engine==='direct').id}});
+    assert.ok(route.ok());assert.equal(store.staticLease('aa:bb:cc:dd:ee:ff').hostname,value);
+    await page.reload({waitUntil:'networkidle'});await expect(page.getByTestId('client-row').locator('strong')).toHaveText(value);
    }
-   assert.deepEqual(errors,[]);console.log(engine.name()+': editable client name, no duplicate hostname, real API save/reload and unchanged DHCP lease passed.');
+   assert.deepEqual(errors,[]);console.log(engine.name()+': editable client name, no duplicate hostname, real API save/reload, device route creation/update and unchanged DHCP lease passed.');
   }finally{await browser.close();}
  }
 }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));store.close();rmSync(folder,{recursive:true,force:true});}

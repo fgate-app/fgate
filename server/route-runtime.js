@@ -42,6 +42,9 @@ export function pinDeviceRoute(store, device) {
   const lease = readLeases().find(client => client.mac.toLowerCase() === identifier || client.ip === identifier);
   if (!lease) return;
   try {
+    // Routing can reserve a new client, but must not overwrite an existing
+    // reservation or its user-assigned name with an older DHCP announcement.
+    if (store.staticLease(lease.mac)) return;
     store.pinStaticLease({ mac: lease.mac, ip: lease.ip, hostname: lease.hostname });
   } catch (error) {
     console.error('FreedomGate: static lease pin failed:', error.message);

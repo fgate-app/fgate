@@ -102,11 +102,16 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   const telegramTimer=setInterval(()=>{if(!maintenanceBusy)telegram.tick(n=>observeTelegramRuntime(n,{store,supervisor,filter,accessPoints,modulesHelper:async()=>{const result=await modulesHelper('status');if(result.ok)result.modules.push(domainUpdates.snapshot(),diagnosticListUpdates.snapshot());return result;},networkStatus:process.platform==='linux'?networkStatus:null})).catch(()=>{});},5000);telegramTimer.unref();
   diagnosticBlocklist ||= new DiagnosticBlocklist({fetchImpl:diagnosticListFetch || resourceDownload});
   const gatewaySubscriptions=new GatewaySubscriptions(store,{fetchImpl:resourceDownload,probeLocation:createSubscriptionLocationProbe({egressFor:()=>{const direct=store.profiles().find(p=>p.engine==='direct'),endpoint=direct && supervisor?.locationEndpoints?.get(direct.id);return endpoint?{port:endpoint.port,username:'fg-geo',password:endpoint.secret}:null;}}),knownLocation:id=>{const profile=store.profiles().find(p=>p.id===id),value=profile && supervisor?.gatewayLocations?.get(profile);return value?.status==='ok'?{countryCode:value.countryCode}:null;},serialize:action=>inlineChanges.enqueue(action),apply:()=>applyRoutesIfReady(store,supervisor),validate:snapshot=>assertNoResolvedAccessPointGateway([snapshot],()=>accessPoints.repository.all())});
-  const automaticGateways=new AutoGateway(store,supervisor,{serialize:action=>inlineChanges.enqueue(action),canRun:()=>!maintenanceBusy && !diagnosticRunning && !['pending','applying'].includes(inlineChanges.status().state)});
-  const regionalGateways=new RegionalGateways(store,supervisor,{serialize:action=>inlineChanges.enqueue(action),canRun:()=>!maintenanceBusy && !diagnosticRunning && !['pending','applying'].includes(inlineChanges.status().state)});
+  const canCheckGateways=()=>!maintenanceBusy && !diagnosticRunning && !['pending','applying'].includes(inlineChanges.status().state);
+  const automaticGateways=new AutoGateway(store,supervisor,{serialize:action=>inlineChanges.enqueue(action),canRun:canCheckGateways});
+  const regionalGateways=new RegionalGateways(store,supervisor,{serialize:action=>inlineChanges.enqueue(action),canRun:canCheckGateways});
   const regionTimer=setInterval(()=>regionalGateways.tick(),5000);regionTimer.unref();
-  const autoTimer=setInterval(()=>{if(!maintenanceBusy && !diagnosticRunning && !['pending','applying'].includes(inlineChanges.status().state))automaticGateways.tick();},5000);autoTimer.unref();
+  const autoTimer=setInterval(()=>automaticGateways.tick(),5000);autoTimer.unref();
   const subscriptionTimer=setInterval(()=>{if(!maintenanceBusy)gatewaySubscriptions.tick().catch(()=>{});},60000);subscriptionTimer.unref();
+  async function localClients({includeTraffic=true}={}){
+    const presence=await clientPresence(store.networkSettings());
+    return clientActivity(clientsView(store),presence,includeTraffic?supervisor?.routeTraffic?.():null);
+  }
   supervisor?.setClientResolver?.(()=>clientsView(store));
   const collectMetrics=createMetricsCollector();
   const collectNetworkTraffic=networkTraffic || createInterfaceTraffic();
@@ -303,7 +308,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
       if(key==='GET /api/support/ssh')return send(200,await sshStatus());
       if(key==='GET /api/dashboard/architecture'){
         return send(200,await collectNetworkArchitecture({store,supervisor,filter,interfaces,connectionGroups:()=>automaticGateways.groups(),networkTraffic:collectNetworkTraffic,
-          clients:async()=>clientActivity(clientsView(store),await clientPresence(store.networkSettings()),supervisor?.routeTraffic?.()),
+          clients:()=>localClients(),
           remoteClients:async()=>{await connectionJournal.poll();return accessPoints.remoteClients();},frp:()=>accessPoints.moduleState?.(),zapret:()=>zapretStatus(),versions:installedModuleVersions(moduleVersions),
           describePaths:rows=>accessPoints.describe(rows)
         }));
@@ -346,8 +351,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
       if(key==='GET /api/connection-journal'){
         const data=await connectionJournal.poll();const client=url.searchParams.get('client');
         const blocked=blockedJournal.snapshot();
-        const presence=await clientPresence(store.networkSettings());
-        const clients=clientActivity(clientsView(store),presence,null);
+        const clients=await localClients({includeTraffic:false});
         const connections=accessPoints.describe(describeConnections([...data.connections,...blocked.connections],{clients}));
         return send(200,{...data,blockedSources:blocked.sources,connections:client?connections.filter(row=>row.sourceIP===client):connections});
       }
@@ -356,7 +360,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
         try{return await connectionJournal.close(id)?send(200,{ok:true}):send(404,{error:"Connection is already closed."});}
         catch{return send(502,{error:"Could not close the connection."});}
       }
-      if(key==='GET /api/clients') {const presence=await clientPresence(store.networkSettings());return send(200,{clients:[...clientActivity(clientsView(store),presence,supervisor?.routeTraffic?.()),...await accessPoints.remoteClients()]});}
+      if(key==='GET /api/clients') return send(200,{clients:[...await localClients(),...await accessPoints.remoteClients()]});
       if(key==='POST /api/clients/static') { try { const lease=await filterPolicy.mutate(()=>store.pinStaticLease(body)); await applyLeases(store.staticLeases()).catch(error=>console.error('FreedomGate: leases apply failed:', error.message)); return send(200,lease); } catch(error) { return send(400,{error:error.message}); } }
       if(req.method==='DELETE' && /^\/api\/clients\/static\/[0-9a-f:]+$/i.test(url.pathname)) { const mac=decodeURIComponent(url.pathname.split('/').pop()); const ok=await filterPolicy.mutate(()=>store.unpinStaticLease(mac)); await applyLeases(store.staticLeases()).catch(error=>console.error('FreedomGate: leases apply failed:', error.message)); return send(ok?200:404,{ok}); }
       if(req.method==='GET' && url.pathname.startsWith('/api/service-icons/')){

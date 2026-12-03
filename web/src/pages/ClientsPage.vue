@@ -55,9 +55,7 @@ usePolling(()=>true,{
 
 const pinDialog = ref({
   open: false,
-  client: null,
-  ip: '',
-  hostname: ''
+  client: null
 });
 
 function clientActions(client){return sharedClientActions(client,{t,can});}
@@ -65,9 +63,7 @@ function clientActions(client){return sharedClientActions(client,{t,can});}
 function openPinDialog(client) {
   pinDialog.value = {
     open: true,
-    client,
-    ip: client.staticIp || client.ip,
-    hostname: client.hostname || ''
+    client
   };
 }
 

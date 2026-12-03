@@ -12,7 +12,7 @@ import AppCheckbox from '../components/AppCheckbox.vue';
 import AppInfoBlock from '../components/AppInfoBlock.vue';
 const props=defineProps({api:Function});const {t}=usePreferences();
 const saved=ref(''),settings=ref(null),token=ref(''),busy=ref(false),error=ref(''),delivery=ref(null),hasToken=ref(false);
-const chats=ref([]),chatNotice=ref(''),chatQuery=ref(''),recipientInput=ref();
+const chats=ref([]),chatNotice=ref(''),chatQuery=ref('');
 let discoveryTask=null,discoveryController,discoveryGeneration=0,discoveryTimer,lastDiscovery=0,lastChatFetch=0;
 function cancelDiscovery(){discoveryGeneration++;discoveryController?.abort();discoveryTask=null;clearTimeout(discoveryTimer);}
 watch(token,()=>{cancelDiscovery();chats.value=[];chatNotice.value='';lastChatFetch=0;});
@@ -29,7 +29,17 @@ function selectChat(option){selectRecipients([...settings.value.chatIds,option.v
 const categories={gateways:'Gateway failures, recovery and failover',services:'Service failures and recovery',cloud:'Cloud access changes',updates:'Update installation results',backups:'Configuration backup failures'};
 const dirty=computed(()=>!!token.value || JSON.stringify(settings.value)!==saved.value);
 let timer,closed=false;const controller=new AbortController();
-async function load(){try{const data=await props.api('telegram',{signal:controller.signal});if(closed)return;delivery.value=data.delivery;if(!settings.value){const {delivery:state,hasToken:tokenSaved,...config}=data;settings.value={...config,chatIds:config.chatIds || (config.chatId?[config.chatId]:[]),chatNames:config.chatNames || {}};hasToken.value=tokenSaved;saved.value=JSON.stringify(settings.value);}}catch(e){if(!closed)error.value=e.message;}}
+async function load(){
+ try{
+  const {delivery:state,hasToken:tokenSaved,...config}=await props.api('telegram',{signal:controller.signal});
+  if(closed)return;
+  delivery.value=state;
+  if(!settings.value){
+   settings.value={...config,chatIds:config.chatIds || (config.chatId?[config.chatId]:[]),chatNames:config.chatNames || {}};
+   hasToken.value=tokenSaved;saved.value=JSON.stringify(settings.value);
+  }
+ }catch(e){if(!closed)error.value=e.message;}
+}
 async function save(){busy.value=true;error.value='';cancelDiscovery();selectRecipients(settings.value.chatIds);try{const data=await props.api('telegram',{method:'PUT',body:JSON.stringify({...settings.value,token:token.value})});hasToken.value=data.hasToken;token.value='';delivery.value=data.delivery;saved.value=JSON.stringify(settings.value);notify(t('Telegram settings saved.'),'success');}catch(e){error.value=e.message;}finally{busy.value=false;}}
 async function detectChats(){
  if(closed || busy.value || !settings.value || (!token.value && !hasToken.value) || token.value && !/^\d{5,20}:[A-Za-z0-9_-]{20,100}$/.test(token.value))return;
@@ -52,7 +62,7 @@ onMounted(async()=>{await load();if(!closed)timer=setInterval(load,5000);});onUn
   <form v-if="settings" class="telegram-form form-section" @submit.prevent="save" data-testid="telegram-settings">
    <AppSwitch v-model="settings.enabled" :label="t('Enable Telegram notifications')" :disabled="busy" />
    <label>{{t('Bot token')}}<AppPasswordInput v-model="token" autocomplete="new-password" :placeholder="hasToken?t('Saved token — leave empty to keep it'):''" :disabled="busy" /></label>
-   <label>{{t('Notification recipients')}}<AppTagInput ref="recipientInput" suggest suggest-on-focus :model-value="settings.chatIds" :tag-meta="chatTags" :suggestions="chatOptions" :label="t('Notification recipients')" :placeholder="t('Choose a chat or enter its numeric ID')" :max-tags="20" :disabled="busy" data-testid="telegram-recipients" @focus="detectChats" @search="chatQuery=$event" @suggestion="selectChat" @update:model-value="selectRecipients" /></label>
+   <label>{{t('Notification recipients')}}<AppTagInput suggest suggest-on-focus :model-value="settings.chatIds" :tag-meta="chatTags" :suggestions="chatOptions" :label="t('Notification recipients')" :placeholder="t('Choose a chat or enter its numeric ID')" :max-tags="20" :disabled="busy" data-testid="telegram-recipients" @focus="detectChats" @search="chatQuery=$event" @suggestion="selectChat" @update:model-value="selectRecipients" /></label>
    <AppInfoBlock>{{t('Send /start to your bot in the desired Telegram chat. Available chats appear in the suggestions. The token stays hidden after saving.')}}</AppInfoBlock>
    <p v-if="chatNotice" role="status">{{t(chatNotice)}}</p>
    <label>{{t('Notification language')}}<AppSelect v-model="settings.language" :options="[{value:'en',label:'English'},{value:'ru',label:'Русский'},{value:'zh',label:'中文'}]" :disabled="busy" /></label>
