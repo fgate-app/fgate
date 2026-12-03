@@ -27,7 +27,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     env:
-      FREEDOMGATE_BUILD_CACHE: ${{ runner.temp }}/build-tools
+      FREEDOMGATE_BUILD_CACHE: ${{ github.workspace }}/.data/build-tools
       CARGO_BUILD_JOBS: '2'
       GOFLAGS: '-p=2'
     steps:
