@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Snapshot installer-owned links/units; never overwrite migrated user data on rollback."""
-import datetime,json,os,pathlib,shutil,subprocess,sys,tempfile
+import datetime,json,os,pathlib,re,shutil,subprocess,sys,tempfile
 
 UNITS=('freedomgate-network.service','freedomgate.service')
 class InstallTransaction:
@@ -10,7 +10,15 @@ class InstallTransaction:
         parent=self.base/'deploy-backups';parent.mkdir(parents=True,exist_ok=True)
         backup=pathlib.Path(tempfile.mkdtemp(prefix=datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')+'-installer-',dir=parent));backup.chmod(0o700)
         paths={'current':self.base/'current','node':self.base/'runtime/node',**{unit:self.etc/'systemd/system'/unit for unit in UNITS},'env':self.etc/'freedomgate/freedomgate.env','journal':self.etc/'systemd/journald.conf.d/freedomgate.conf'}
-        for id in ('mihomo','xray','adguard','zapret','tor','lantern','geph','outline','frp'):
+        module_ids={'mihomo','xray','adguard','zapret','tor','lantern','geph','outline','frp'}
+        module_root=self.base/'modules'
+        if module_root.exists():module_ids.update(p.name for p in module_root.iterdir() if p.is_dir())
+        lock=pathlib.Path(__file__).resolve().parents[1]/'packaging/modules.lock.json'
+        if lock.is_file():
+            value=json.loads(lock.read_text())
+            module_ids.update(m['id'] for key in ['modules','sourceModules','bundledModules'] for m in value.get(key,[]))
+        for id in sorted(module_ids):
+            if not re.fullmatch(r'[a-z][a-z0-9-]{0,47}',id):raise ValueError('Invalid module snapshot identifier')
             paths['module-'+id]=self.base/'modules'/id/'current'
         records={}
         for key,path in paths.items():

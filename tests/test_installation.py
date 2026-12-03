@@ -39,6 +39,10 @@ class Installation(unittest.TestCase):
         fresh=self.base/'modules/geph';fresh.mkdir();(fresh/'current').symlink_to('new')
         self.tx.restore(backup)
         self.assertEqual(os.readlink(module/'current'),'old');self.assertFalse((fresh/'current').is_symlink())
+    def test_future_installed_module_link_is_also_restored(self):
+        module=self.base/'modules/future-vpn';module.mkdir(parents=True);(module/'current').symlink_to('old')
+        backup=self.tx.snapshot();(module/'current').unlink();(module/'current').symlink_to('new')
+        self.tx.restore(backup);self.assertEqual(os.readlink(module/'current'),'old')
     def test_legacy_runtime_directory_is_restored(self):
         node=self.base/'runtime/node';node.mkdir();(node/'binary').write_text('old')
         backup=self.tx.snapshot();self.tx.activate_node(backup,'new-node');self.assertTrue(node.is_symlink());self.tx.restore(backup)

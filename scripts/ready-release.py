@@ -36,7 +36,7 @@ def validate(root,platform):
     if kit.get('schema')!=1 or kit.get('platform')!=platform:raise ValueError('Prepared release architecture mismatch')
     if not re.fullmatch(r'[0-9.]+',str(kit.get('nodeVersion',''))) or not isinstance(kit.get('files'),dict) or not kit['files']:raise ValueError('Invalid prepared release inventory')
     for id,version in kit.get('modules',{}).items():
-        if id not in ['mihomo','xray','adguard','zapret','tor','lantern','geph','outline','frp'] or not re.fullmatch(r'(?:\.\./zapret2/)?[A-Za-z0-9._-]+',version) or version in ['.','..']:raise ValueError('Invalid prepared module version')
+        if not re.fullmatch(r'[a-z][a-z0-9-]{0,47}',id) or id in ['constructor','prototype','__proto__'] or not re.fullmatch(r'(?:\.\./zapret2/)?[A-Za-z0-9._-]+',version) or version in ['.','..']:raise ValueError('Invalid prepared module version')
     actual={str(f.relative_to(root)) for f in (root/'packaging/prebuilt').rglob('*') if f.is_file() and f.name!='kit.json'}
     if set(kit['files'])!=actual:raise ValueError('Prepared release inventory is incomplete')
     for name,row in kit['files'].items():

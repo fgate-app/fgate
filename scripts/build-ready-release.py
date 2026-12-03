@@ -40,6 +40,8 @@ def main():
    shutil.copytree(source,dest,symlinks=False)
    for path in dest.rglob('*'):
     if path.is_file() and (path.name.endswith(('.zip','.gz','.xz')) and path.name!='corresponding-source.tar.gz'):path.unlink()
+  lock=json.loads((root/'packaging/modules.lock.json').read_text())
+  if not {'zapret',*(m['id'] for m in lock['modules'])}.issubset(modules):raise ValueError('Prepared initial modules are incomplete')
   files={str(f.relative_to(target)):{'sha256':digest(f)} for f in prebuilt.rglob('*') if f.is_file()}
   node=json.loads((root/'packaging/runtime.lock.json').read_text())['node']['version']
   kit={'schema':1,'platform':a.platform,'nodeVersion':node,'modules':modules,'files':files}
