@@ -116,6 +116,7 @@ const moduleRows = computed(() => {
   return rows.map(row=>{const local=updateFor(row.id)?.installation;return local?{...row,version:local.state==='present'?local.version:'—'}:row;});
 });
 
+async function setSystemChannel(channel){try{await api('modules',{method:'POST',body:JSON.stringify({op:'check',id:'system',channel})});await loadModuleStatus();}catch(error){moduleActionErrors.value.system=error.message;}}
 function moduleActions(module) {
   if(module.pendingInstall || releaseManaged(module.id) || module.id==='system' && !updateFor('system')?.supported)return [];
   const update=updateFor(module.id);
@@ -171,5 +172,5 @@ function reset(){
  moduleServiceError.value='';moduleUpdateDialog.value=null;moduleActionErrors.value={};
 }
 watch(userId,reset);
-return {moduleIndeterminate,moduleProgressDetail,moduleProgress,moduleRows,moduleServiceError,moduleWorking,moduleUpdateDialog,updateFor,moduleStatus,moduleVersionNote,moduleVersionError,moduleActions,checkUpdates,onModuleAction,onModuleRow,installModule,loadModuleStatus,reset};
+return {setSystemChannel,moduleIndeterminate,moduleProgressDetail,moduleProgress,moduleRows,moduleServiceError,moduleWorking,moduleUpdateDialog,updateFor,moduleStatus,moduleVersionNote,moduleVersionError,moduleActions,checkUpdates,onModuleAction,onModuleRow,installModule,loadModuleStatus,reset};
 }

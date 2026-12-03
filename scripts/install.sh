@@ -34,6 +34,7 @@ ensure_runtime() {
  runtime_name=$1
  runtime_version=$(python3 -c 'import json,sys;print(json.load(open("packaging/runtime.lock.json"))[sys.argv[1]]["version"])' "$runtime_name")
  runtime_target="$runtime/$runtime_name-$runtime_version-$arch"
+ if [ "$runtime_name" = node ] && [ -x "$runtime_target/bin/node" ] && [ ! -x "$runtime_target/bin/npm" ];then runtime_target="$runtime_target-source";fi
  if [ ! -x "$runtime_target/bin/$runtime_name" ];then
   python3 scripts/fetch-runtime.py "$runtime_name" --platform "linux-$arch" --output "$runtime_target" >&2
  fi
@@ -45,13 +46,16 @@ update_stage() { printf 'FG_UPDATE_STAGE %s\n' "$1"; }
 
 mode=native
 check=0
+channel=auto
 while [ "$#" -gt 0 ]; do
  case "$1" in
   --container) mode=container;;
   --native) mode=native;;
   --check) check=1;;
+  --alpha) channel=alpha;;
+  --release) channel=release;;
   --with-lantern) :;;
-  --help|-h) printf 'Usage: sudo sh scripts/install.sh [--native|--container] [--check]\nLinux Debian 13, Ubuntu 24.04/26.04 LTS, Raspberry Pi OS 13; ARM64 or x86-64.\n';exit 0;;
+  --help|-h) printf 'Usage: sudo sh scripts/install.sh [--native|--container] [--check] [--release|--alpha]\nLinux Debian 13, Ubuntu 24.04/26.04 LTS, Raspberry Pi OS 13; ARM64 or x86-64.\n';exit 0;;
   *) echo "Unknown option: $1" >&2;exit 2;;
  esac
  shift
@@ -101,6 +105,12 @@ python3 "$ROOT/scripts/install-preflight.py"
 [ "$check" = 1 ] && exit 0
 [ "$(id -u)" = 0 ] || { echo 'Run with sudo.' >&2;exit 1; }
 cd "$ROOT"
+ready=0
+if [ "$channel" != alpha ] && [ -f packaging/prebuilt/kit.json ];then
+ python3 scripts/ready-release.py validate --root "$ROOT" --platform "linux-$arch"
+ ready=1
+elif [ "$channel" = release ];then echo 'A prepared release archive is required.' >&2;exit 1
+fi
 # A legacy web updater must hand off before dependencies or module builds.
 if [ -n "${FREEDOMGATE_RESOURCE_NODE:-}" ];then
  "$FREEDOMGATE_RESOURCE_NODE" "$ROOT/scripts/update-bootstrap.mjs" "$ROOT"
@@ -108,7 +118,9 @@ fi
 export DEBIAN_FRONTEND=noninteractive
 update_stage dependencies
 apt-get update
-apt-get install -y --no-install-recommends ca-certificates openssh-client curl python3 xz-utils tar unzip perl make gcc g++ pkg-config libnetfilter-queue-dev libcap-dev zlib1g-dev libmnl-dev libnfnetlink-dev liblua5.4-dev libluajit-5.1-dev hostapd dnsmasq-base nftables iproute2 iw rfkill procps iputils-ping kmod
+build_packages=''
+if [ "$ready" != 1 ];then build_packages='perl make gcc g++ pkg-config libnetfilter-queue-dev libcap-dev zlib1g-dev libmnl-dev libnfnetlink-dev liblua5.4-dev libluajit-5.1-dev';fi
+apt-get install -y --no-install-recommends ca-certificates openssh-client curl python3 xz-utils tar unzip libnetfilter-queue1 libcap2 zlib1g libmnl0 libnfnetlink0 liblua5.4-0 libluajit-5.1-2 hostapd dnsmasq-base nftables iproute2 iw rfkill procps iputils-ping kmod $build_packages
 # Own daemons are started by the helper, not the distribution's hostapd unit.
 # Do not stop or disable unrelated host services automatically.
 python3 -c 'import sys;assert sys.version_info >= (3,12), "Python 3.12 or newer is required."'
@@ -130,13 +142,21 @@ fi
 FREEDOMGATE_DOWNLOAD_CACHE="$build_cache/downloads";export FREEDOMGATE_DOWNLOAD_CACHE
 export GOPATH GOMODCACHE GOCACHE npm_config_cache GOMAXPROCS GOFLAGS TMPDIR
 go_dir=
-if [ "${FREEDOMGATE_INSTALL_PHASE:-full}" = full ];then go_dir=$(ensure_runtime go);fi
-node_dir=$(ensure_runtime node)
+if [ "$ready" = 1 ];then
+ node_version=$(python3 -c 'import json;print(json.load(open("packaging/prebuilt/kit.json"))["nodeVersion"])')
+ node_dir="$runtime/node-$node_version-$arch"
+ install -d -m 0755 "$node_dir/bin"
+ if [ ! -f "$node_dir/bin/node" ];then install -m 0755 packaging/prebuilt/runtime/bin/node "$node_dir/bin/node";elif ! cmp -s packaging/prebuilt/runtime/bin/node "$node_dir/bin/node";then echo 'Installed Node runtime does not match the prepared release.' >&2;exit 1;fi
+else
+ if [ "${FREEDOMGATE_INSTALL_PHASE:-full}" = full ];then go_dir=$(ensure_runtime go);fi
+ node_dir=$(ensure_runtime node)
+fi
+python3 -c 'import sys;sys.path.insert(0,"scripts");from install_support import public_tree;public_tree(sys.argv[1])' "$node_dir"
 PATH="$node_dir/bin:${go_dir:+$go_dir/bin:}$PATH";export PATH
 FREEDOMGATE_DOWNLOAD_PROGRESS=1;export FREEDOMGATE_DOWNLOAD_PROGRESS
 install_phase=${FREEDOMGATE_INSTALL_PHASE:-full}
 case "$install_phase" in core|full) :;; *) echo "Invalid installation phase." >&2;exit 1;; esac
-if [ "$install_phase" = full ];then
+if [ "$install_phase" = full ] && [ "$ready" != 1 ];then
 update_stage reuse
 if [ -n "${FREEDOMGATE_REUSE_RELEASE:-}" ];then python3 scripts/reuse-release-modules.py --source "$FREEDOMGATE_REUSE_RELEASE" --target "$ROOT" --platform "linux-$arch";fi
 python3 scripts/release-bundles.py --platform "linux-$arch" --prepare
@@ -153,13 +173,17 @@ trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 update_stage web
 if [ -n "${FREEDOMGATE_BUILD_PROXY:-}" ];then node scripts/configure-build-network.mjs prepare "$ROOT";fi
-if [ ! -f web/dist/index.html ] || [ ! -f node_modules/yaml/package.json ];then
+if [ "$ready" = 1 ];then test -f web/dist/index.html && test -f node_modules/yaml/package.json;fi
+if [ "$ready" != 1 ] && { [ ! -f web/dist/index.html ] || [ ! -f node_modules/yaml/package.json ]; };then
  if [ -z "${FREEDOMGATE_BUILD_PROXY:-}" ] && [ -z "${npm_config_registry:-}" ];then node scripts/build-with-progress.mjs system npm ci --ignore-scripts --no-audit --fund=false
  else npm ci --ignore-scripts --no-audit --fund=false;fi
 fi
 if [ -n "${FREEDOMGATE_BUILD_PROXY:-}" ];then node scripts/configure-build-network.mjs restore "$ROOT";fi
 if [ ! -f web/dist/index.html ];then npm run build;fi
-if [ "$install_phase" = full ];then
+if [ "$ready" = 1 ] && [ "$install_phase" = full ];then
+ update_stage modules
+ python3 scripts/ready-release.py stage --root "$ROOT" --platform "linux-$arch"
+elif [ "$install_phase" = full ];then
 update_stage frp
 python3 scripts/fetch-access-modules.py --platform "linux-$arch"
 update_stage modules

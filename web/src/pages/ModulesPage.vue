@@ -1,5 +1,6 @@
 <script setup>
 import AppDataCard from '../components/AppDataCard.vue';
+import AppSelect from '../components/AppSelect.vue';
 import AppProgress from '../components/AppProgress.vue';
 import AppTable from '../components/AppTable.vue';
 import AppButton from '../components/AppButton.vue';
@@ -31,6 +32,7 @@ const {t}=usePreferences();
                   <tr v-for="m in management.moduleRows" :key="m.id" data-testid="module-row" @click="management.onModuleRow(m,$event)">
                     <td>
                       <strong>{{m.name}}</strong>
+                      <AppSelect v-if="m.id==='system'" data-testid="system-update-channel" size="s" :label="t('Update channel')" :model-value="management.updateFor('system')?.channel||'release'" :options="[{value:'release',label:t('Releases')},{value:'alpha',label:t('Alpha · build from source')}]" :disabled="management.moduleWorking || management.updateFor('system')?.supported===false || !can('users:write')" @update:model-value="management.setSystemChannel($event)" />
                     </td>
                     <td data-testid="module-version"><span>{{m.version}}</span><span v-if="management.moduleVersionNote(m)" class="module-version-note muted" data-testid="module-version-note">{{management.moduleVersionNote(m)}}</span><AppProgress v-if="management.moduleProgress(m)>=0" class="module-update-progress" data-testid="module-update-progress" :value="management.moduleProgress(m)" :indeterminate="management.moduleIndeterminate?.(m)" :max="100" :label="management.moduleProgressDetail(m)||management.moduleVersionNote(m)" /><span v-if="management.moduleProgressDetail(m)" class="module-version-note muted" data-testid="system-update-detail">{{management.moduleProgressDetail(m)}}</span><span v-if="management.moduleVersionError(m)" class="module-version-note muted" data-testid="module-update-error">{{t(management.moduleVersionError(m))}}</span></td>
                     <td data-testid="module-status">{{management.moduleStatus(m)}}</td>

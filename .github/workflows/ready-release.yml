@@ -1,0 +1,82 @@
+name: Prepared release
+on:
+  push:
+    tags: ['build-v*', 'v*']
+permissions:
+  contents: write
+jobs:
+  candidate:
+    if: startsWith(github.ref_name, 'build-v')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create public build candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --prerelease --title "Build candidate ${GITHUB_REF_NAME#build-}" --notes "Unpublished installation candidate. Do not install until the signed final release is available."
+  build:
+    needs: candidate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: linux-amd64
+          - runner: ubuntu-24.04-arm
+            platform: linux-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      FREEDOMGATE_BUILD_CACHE: ${{ runner.temp }}/build-tools
+      CARGO_BUILD_JOBS: '2'
+      GOFLAGS: '-p=2'
+    steps:
+      - uses: actions/checkout@v4
+      - name: OS build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-cryptography perl make gcc g++ pkg-config libnetfilter-queue-dev libcap-dev zlib1g-dev libmnl-dev libnfnetlink-dev liblua5.4-dev libluajit-5.1-dev xz-utils
+      - name: Locked runtimes
+        run: |
+          python3 scripts/fetch-runtime.py node --platform '${{ matrix.platform }}' --output "$RUNNER_TEMP/node"
+          python3 scripts/fetch-runtime.py go --platform '${{ matrix.platform }}' --output "$RUNNER_TEMP/go"
+          echo "$RUNNER_TEMP/node/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/go/bin" >> "$GITHUB_PATH"
+      - name: Build and verify the complete kit
+        run: |
+          set -o pipefail
+          {
+            npm ci --ignore-scripts --no-audit --fund=false
+            npm test
+            npm run build
+            python3 scripts/release-bundles.py --platform '${{ matrix.platform }}' --prepare
+            python3 scripts/fetch-access-modules.py --platform '${{ matrix.platform }}'
+            python3 scripts/prepare-modules.py --platform '${{ matrix.platform }}' --output "$RUNNER_TEMP/modules"
+            python3 scripts/build-ready-release.py --platform '${{ matrix.platform }}' --runtime "$RUNNER_TEMP/node" --modules "$RUNNER_TEMP/modules" --output "$RUNNER_TEMP/release-assets"
+            python3 scripts/release-sources.py --platform '${{ matrix.platform }}' --output "$RUNNER_TEMP/release-assets"
+            bash scripts/test-release-native.sh '${{ matrix.platform }}' "$RUNNER_TEMP/release-assets/freedomgate-$(node -p 'require("./package.json").version')-${{ matrix.platform }}.tar.gz"
+          } 2>&1 | tee "$RUNNER_TEMP/build-${{ matrix.platform }}.txt"
+      - name: Upload candidate assets
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP/build-${{ matrix.platform }}.txt" --clobber
+          if [ -d "$RUNNER_TEMP/release-assets" ];then gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP"/release-assets/* --clobber;fi
+  publish:
+    if: startsWith(github.ref_name, 'v')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify offline-signed inventory and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          mkdir "$RUNNER_TEMP/assets"
+          cp "packaging/published/$version/release-index."* "$RUNNER_TEMP/assets/"
+          openssl base64 -d -A -in "$RUNNER_TEMP/assets/release-index.sig" -out "$RUNNER_TEMP/signature"
+          openssl pkeyutl -verify -pubin -inkey packaging/release-signing.pem -rawin -in "$RUNNER_TEMP/assets/release-index.json" -sigfile "$RUNNER_TEMP/signature"
+          gh release download "build-$GITHUB_REF_NAME" --pattern '*.tar.gz' --dir "$RUNNER_TEMP/assets"
+          python3 scripts/publish-release.py verify "$RUNNER_TEMP/assets" --version "$version"
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/assets/* --title "FreedomGate $version" --notes-file packaging/release-notes.txt

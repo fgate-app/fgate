@@ -2576,5 +2576,8 @@
   "sectionHelp.locals": "Give an address a local name so devices can reach a service by that name. This sets an address alias, not an internet exit.",
   "sectionHelp.open": "See current connections, their traffic, matched rules and selected gateways. Use this to understand where a device’s requests go.",
   "sectionHelp.closed": "Review recently completed connections and the routes they used. This is recent history, not a permanent record of every request.",
-  "sectionHelp.blocked": "See access attempts blocked by DNS filters or routing rules, and which rule caused the block."
+  "sectionHelp.blocked": "See access attempts blocked by DNS filters or routing rules, and which rule caused the block.",
+  "Update channel": "Update channel",
+  "Releases": "Releases",
+  "Alpha · build from source": "Alpha · build from source"
 }

@@ -1,0 +1,7 @@
+FreedomGate 0.2.0 — first prepared release
+
+Prepared Linux ARM64 and x86-64 installation kits include the web interface, Node.js and pinned Tor/Snowflake, Lantern, Geph and Outline binaries. Installation requires supported Linux and OS networking packages; the device does not compile bundled modules.
+
+The Releases channel verifies an Ed25519-signed inventory before installing. The Alpha channel retains source builds from main. Back up your configuration before upgrading. FreedomGate remains alpha software: some functionality may not work as expected.
+
+See README for supported systems, installation, network setup and recovery. No user configurations, passwords or account keys are included.

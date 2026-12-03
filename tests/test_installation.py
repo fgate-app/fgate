@@ -33,6 +33,12 @@ class Installation(unittest.TestCase):
         self.assertEqual(unit.read_text(),'old unit');self.assertEqual(env.read_text(),'PORT=8080\n');self.assertEqual(env.stat().st_mode&0o777,0o600);self.assertEqual(dropin.read_text(),'custom')
         self.assertEqual((backup/'state/db').read_text(),'old data');self.assertEqual((self.state/'db').read_text(),'migrated data');self.assertEqual(backup.stat().st_mode&0o777,0o700)
         self.assertIn(['systemctl','daemon-reload'],self.calls)
+    def test_failed_release_restores_module_links_and_removes_new_links(self):
+        module=self.base/'modules/mihomo';module.mkdir(parents=True);(module/'current').symlink_to('old')
+        backup=self.tx.snapshot();(module/'current').unlink();(module/'current').symlink_to('new')
+        fresh=self.base/'modules/geph';fresh.mkdir();(fresh/'current').symlink_to('new')
+        self.tx.restore(backup)
+        self.assertEqual(os.readlink(module/'current'),'old');self.assertFalse((fresh/'current').is_symlink())
     def test_legacy_runtime_directory_is_restored(self):
         node=self.base/'runtime/node';node.mkdir();(node/'binary').write_text('old')
         backup=self.tx.snapshot();self.tx.activate_node(backup,'new-node');self.assertTrue(node.is_symlink());self.tx.restore(backup)
@@ -84,6 +90,7 @@ class Installation(unittest.TestCase):
         package=load('package_tree','scripts/package-tree.py');source=self.root/'source';target=self.root/'release';source.mkdir()
         for name in package.DIRECTORIES:(source/name).mkdir(parents=True,exist_ok=True)
         for name in package.FILES:(source/name).write_text('public')
+        (source/'package.json').write_text(json.dumps({'version':'0.2.0'}))
         for name in ['src','public','dist']:(source/'web'/name).mkdir(parents=True)
         for name in ['index.html','vite.config.js']:(source/'web'/name).write_text('public')
         scripts=json.loads((ROOT/'packaging/release-scripts.json').read_text());(source/'packaging/release-scripts.json').write_text(json.dumps(scripts));(source/'scripts').mkdir()

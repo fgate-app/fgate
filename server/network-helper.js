@@ -88,7 +88,7 @@ export function zapretStatus() {
   return sendCommand({ action: 'zapret', op: 'status' });
 }
 
-export function moduleCommand(op,id,version,gateways=[]){return sendCommand({action:'modules',op,id,version,gateways});}
+export function moduleCommand(op,id,version,gateways=[],channel){return sendCommand({action:'modules',op,id,version,gateways,channel});}
 
 export function zapretProbeUdp(){return sendCommand({action:'zapret',op:'probe-udp'},{timeout:5000});}
 

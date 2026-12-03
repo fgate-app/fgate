@@ -6,14 +6,14 @@ import {chromium,expect} from '@playwright/test';
 import {Store} from '../server/store.js';
 import {createServer} from '../server/index.js';
 import assert from 'node:assert/strict';
-const store=new Store(':memory:');let localModule=null,checkFailure=false,mihomoRuntime='running',download=null,state='current',updates=0,frpState='stopped',torState='stopped',torInstalled=true,torUpdateState='current',torUpdateError=null,systemState='current',systemSupported=true,systemProgress=50,systemStage='web',systemAction='build',systemComponents={},systemCurrent='1111111',systemPhase=null;
+const store=new Store(':memory:');let localModule=null,checkFailure=false,mihomoRuntime='running',download=null,state='current',updates=0,frpState='stopped',torState='stopped',torInstalled=true,torUpdateState='current',torUpdateError=null,systemState='current',systemSupported=true,systemProgress=50,systemStage='web',systemAction='build',systemComponents={},systemCurrent='1111111',systemPhase=null,systemChannel='release';
 const listDirectory=mkdtempSync(join(tmpdir(),'fg-blocklist-browser-'));const list=new DiagnosticBlocklist({directory:listDirectory,fetchImpl:async()=>new Response('example.com\n')});
-const server=createServer(store,{diagnosticBlocklist:list,diagnosticListFetch:async()=>new Response(JSON.stringify({sha:'b'.repeat(40)})),modulesHelper:async(op,id,version)=>{
- if(id==='system' && op==='check'){systemState='available';return {ok:true};}
+const server=createServer(store,{diagnosticBlocklist:list,diagnosticListFetch:async()=>new Response(JSON.stringify({sha:'b'.repeat(40)})),modulesHelper:async(op,id,version,_gateways,channel)=>{
+ if(id==='system' && op==='check'){if(channel)systemChannel=channel;systemState='available';return {ok:true};}
  if(id==='system' && op==='update'){assert.equal(version,'a'.repeat(40));systemState='installing';systemComponents={lantern:{stage:'building',progress:35,startedAt:Date.now()},tor:{stage:'reuse',progress:100,startedAt:Date.now()}};return {ok:true};}
  if(op==='check'){state=checkFailure?'error':'available';return {ok:true};}
  if(op==='update'){assert.equal(id,'mihomo');assert.equal(version,'v99.0.0');updates++;state='updated';return {ok:true};}
- return {ok:true,modules:[{id:'system',current:systemCurrent,phase:systemPhase,supported:systemSupported,state:systemState,progress:systemProgress,stage:systemStage,action:systemAction,components:systemComponents,startedAt:Date.now()-65000,candidate:{version:'a'.repeat(40)}},...['mihomo','xray','adguard','zapret','frp','tor'].map(id=>({id,...(id==='tor'?{installed:torInstalled}:{}),current:id==='mihomo' && state==='updated'?'v99.0.0':'v1.0.0',state:id==='mihomo'?state:id==='tor'?torUpdateState:'current',...(id==='mihomo'?{download,...(localModule?{installation:localModule}:{}),...(checkFailure?{operation:'check',error:'Could not check for updates.'}:{})}:{}),...(id==='tor'?{error:torUpdateError}:{}),supported:true,candidate:{version:'v99.0.0'}}))]};
+ return {ok:true,modules:[{id:'system',channel:systemChannel,current:systemCurrent,phase:systemPhase,supported:systemSupported,state:systemState,progress:systemProgress,stage:systemStage,action:systemAction,components:systemComponents,startedAt:Date.now()-65000,candidate:{version:'a'.repeat(40)}},...['mihomo','xray','adguard','zapret','frp','tor'].map(id=>({id,...(id==='tor'?{installed:torInstalled}:{}),current:id==='mihomo' && state==='updated'?'v99.0.0':'v1.0.0',state:id==='mihomo'?state:id==='tor'?torUpdateState:'current',...(id==='mihomo'?{download,...(localModule?{installation:localModule}:{}),...(checkFailure?{operation:'check',error:'Could not check for updates.'}:{})}:{}),...(id==='tor'?{error:torUpdateError}:{}),supported:true,candidate:{version:'v99.0.0'}}))]};
 }});server.accessPoints.moduleState=async()=>frpState;await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}`;let browser;
 try{
  browser=await chromium.launch({channel:'chrome',headless:true});const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -25,6 +25,8 @@ try{
  await expect(page.getByRole('tab',{name:'Интерфейс',exact:true})).toHaveAttribute('aria-selected','true');
  await page.getByTestId('interface-theme').click();await page.getByRole('option',{name:'Светлая',exact:true}).click();await expect(page.locator('html')).toHaveAttribute('data-theme','light');await page.reload();await expect(page.locator('html')).toHaveAttribute('lang','ru');await expect(page.locator('html')).toHaveAttribute('data-theme','light');
  await page.goto(base+'/settings/modules');
+ await page.getByTestId('system-update-channel').click();await page.getByRole('option',{name:'Альфа · сборка из исходников',exact:true}).click();await expect.poll(()=>systemChannel).toBe('alpha');
+ await page.getByTestId('system-update-channel').click();await page.getByRole('option',{name:'Релизы',exact:true}).click();await expect.poll(()=>systemChannel).toBe('release');systemState='current';
  const allRequest=page.waitForRequest(request=>request.url()===base+'/api/modules' && request.method()==='POST');
  const allResponse=page.waitForResponse(response=>response.url()===base+'/api/modules' && response.request().method()==='POST');
  await page.getByTestId('check-updates').click();assert.deepEqual((await allRequest).postDataJSON(),{op:'check'});assert.equal((await allResponse).status(),202);state='current';await page.reload({waitUntil:'networkidle'});

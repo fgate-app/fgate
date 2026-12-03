@@ -28,7 +28,7 @@ try{
  // The coordinator and network adapter survive both application restarts.
  network=await startInstallerNetwork({gateways:job.gateways||[],progressForResource:()=>{const id=activeModule;return download=>{progressWrites=progressWrites.then(()=>set(id==='system'?{download}:{module:{id,download}})).catch(()=>{});};}});
  async function install(phase){
-  const pending=execute('sh',[join(source,'install.sh')],{cwd:source,timeout:2*60*60*1000,maxBuffer:8*1024*1024,env:{...process.env,...network.environment,DEBIAN_FRONTEND:'noninteractive',FREEDOMGATE_DEFER_RETENTION:'1',FREEDOMGATE_INSTALL_PHASE:phase,FREEDOMGATE_ROLLBACK_RELEASE:originalRelease,FREEDOMGATE_UPDATER_COMMIT:job.commit,FREEDOMGATE_REUSE_RELEASE:originalRelease,FREEDOMGATE_RESOURCE_JOB:join(work,'job.json'),FREEDOMGATE_RESOURCE_NODE:process.execPath,FREEDOMGATE_RESOURCE_SCRIPT:new URL('../scripts/fetch-update-resource.mjs',import.meta.url).pathname}});
+  const pending=execute('sh',[join(source,'install.sh')],{cwd:source,timeout:2*60*60*1000,maxBuffer:8*1024*1024,env:{...process.env,...network.environment,DEBIAN_FRONTEND:'noninteractive',FREEDOMGATE_INSTALL_CHANNEL:job.channel||'alpha',FREEDOMGATE_DEFER_RETENTION:'1',FREEDOMGATE_INSTALL_PHASE:phase,FREEDOMGATE_ROLLBACK_RELEASE:originalRelease,FREEDOMGATE_UPDATER_COMMIT:job.commit,FREEDOMGATE_REUSE_RELEASE:originalRelease,FREEDOMGATE_RESOURCE_JOB:join(work,'job.json'),FREEDOMGATE_RESOURCE_NODE:process.execPath,FREEDOMGATE_RESOURCE_SCRIPT:new URL('../scripts/fetch-update-resource.mjs',import.meta.url).pathname}});
   let pendingLine='';pending.child?.stdout?.on('data',chunk=>{pendingLine+=chunk.toString();let end;while((end=pendingLine.indexOf('\n'))>=0){progress(pendingLine.slice(0,end).trim());pendingLine=pendingLine.slice(end+1);}if(pendingLine.length>8192)pendingLine='';});
   const installation=await pending;await progressWrites;
   await writeFile(join(backup,'web-update-'+phase+'.log'),installation.stdout+'\n'+installation.stderr,{mode:0o600});
@@ -40,7 +40,7 @@ try{
  // Persist the boundary before preparing any target module. Do not advertise a
  // completed update or prune the original rollback release here.
  await set({phase:'modules',state:'installing',progress:45,stage:'cache',stageStartedAt:Date.now(),coreVersion:job.commit});
- if(prepare)await prepareModules({source,release:originalRelease,execute,gateways:job.gateways||[],downloadCache:join(state,'downloads'),progress:async patch=>{const detail={...patch};delete detail.progress;await set(detail);}});
+ if(prepare && job.channel!=='release')await prepareModules({source,release:originalRelease,execute,gateways:job.gateways||[],downloadCache:join(state,'downloads'),progress:async patch=>{const detail={...patch};delete detail.progress;await set(detail);}});
  await install('full');
  recordInstalledRelease(release,job.commit);
  await set({state:'updated',phase:'complete',stage:'complete',progress:100,installedVersion:job.commit,updatedAt:Date.now(),error:null,work:null});

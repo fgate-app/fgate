@@ -81,5 +81,6 @@ def provenance(source):
     return {'commit':None,'localChanges':True,'source':'local'}
 
 def write_metadata(root,value):
-    root=pathlib.Path(root);(root/METADATA).write_text(json.dumps(value,indent=2)+'\n')
+    root=pathlib.Path(root)
+    (root/METADATA).write_text(json.dumps(value,indent=2)+'\n')
     (root/MANIFEST).write_text(json.dumps(manifest(root),indent=2)+'\n')

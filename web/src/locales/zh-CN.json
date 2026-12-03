@@ -2693,5 +2693,8 @@
   "sectionHelp.locals": "为地址设置本地名称，方便设备按名称访问服务。这里设置的是地址别名，而不是互联网出口。",
   "sectionHelp.open": "查看当前连接、流量、匹配的规则和选用的网关，了解设备请求的去向。",
   "sectionHelp.closed": "查看最近结束的连接及其路由。这里是近期历史，并非所有请求的永久记录。",
-  "sectionHelp.blocked": "查看被 DNS 过滤器或路由规则阻止的访问尝试，以及导致阻止的规则。"
+  "sectionHelp.blocked": "查看被 DNS 过滤器或路由规则阻止的访问尝试，以及导致阻止的规则。",
+  "Update channel": "更新渠道",
+  "Releases": "正式发布",
+  "Alpha · build from source": "Alpha · 从源码构建"
 }

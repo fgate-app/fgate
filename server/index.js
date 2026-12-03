@@ -337,7 +337,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
         if(req.method==='POST' && body.id!=='system' && isReleaseManagedModule(body.id))return send(400,{error:'This module is updated with the application.'});
         if(req.method==='POST' && body.id==='diagnostic-blocklist'){try{const result=diagnosticListUpdates.start(body.op,body.version);if(body.op==='update')telegram.beginUpdate(body.id);return send(202,result);}catch(error){return send(error.status || 400,{error:error.message});}}
         if(req.method==='POST' && body.id==='domain-lists'){try{const result=domainUpdates.start(body.op,body.version);if(body.op==='update')telegram.beginUpdate(body.id);return send(202,result);}catch(error){return send(error.status || 400,{error:error.message});}}
-        const result=req.method==='POST' && body.op==='check' && !body.id?await checkUpdates():await modulesHelper(req.method==='GET'?'status':body.op,body.id,body.version,req.method==='POST'?downloadGateways(store,supervisor):[]);
+        const result=req.method==='POST' && body.op==='check' && !body.id?await checkUpdates():await modulesHelper(req.method==='GET'?'status':body.op,body.id,body.version,req.method==='POST'?downloadGateways(store,supervisor):[],body.channel);
         if(!result.ok)return send(result.status || 502,{error:result.error});
         if(req.method==='POST' && body.op==='update')telegram.beginUpdate(body.id);
         if(req.method==='GET'){

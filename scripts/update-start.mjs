@@ -14,7 +14,7 @@ try{
  await freezeLegacyUpdater(metadata);
  const job=JSON.parse(await readFile(join(work,'job.json'),'utf8'));
  network=await startInstallerNetwork({gateways:job.gateways||[],onProgress:value=>{writes=writes.then(()=>progress(value));}});
- const node=await ensureUpdateNode(root,{base:metadata.base,platform:metadata.platform,environment:{...process.env,...network.environment,FREEDOMGATE_RESOURCE_JOB:join(work,'job.json'),FREEDOMGATE_RESOURCE_NODE:process.execPath,FREEDOMGATE_RESOURCE_SCRIPT:join(root,'scripts/fetch-update-resource.mjs')}});
+ const node=await ensureUpdateNode(join(work,'source'),{base:metadata.base,platform:metadata.platform,environment:{...process.env,...network.environment,FREEDOMGATE_RESOURCE_JOB:join(work,'job.json'),FREEDOMGATE_RESOURCE_NODE:process.execPath,FREEDOMGATE_RESOURCE_SCRIPT:join(root,'scripts/fetch-update-resource.mjs')}});
  await writes;await network.close();network=null;
  const child=spawn(node,[join(root,'scripts/update-coordinator.mjs'),work],{stdio:'inherit'});
  process.exitCode=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',code=>resolve(code??1));});

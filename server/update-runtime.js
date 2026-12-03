@@ -1,3 +1,5 @@
+import {existsSync} from 'node:fs';
+const jobReady=source=>existsSync(join(source,'packaging/prebuilt/kit.json'));
 import {readFile,mkdir,cp,access,writeFile,rm} from 'node:fs/promises';
 import {join,dirname,basename} from 'node:path';
 import {execFile} from 'node:child_process';
@@ -11,7 +13,7 @@ export async function ensureUpdateNode(source,{execute=run,base='/opt/freedomgat
  const lock=JSON.parse(await readFile(join(source,'packaging/runtime.lock.json'),'utf8')).node;
  if(!lock.platforms?.[platform] || !/^[0-9.]+$/.test(lock.version))throw Error('The target updater runtime is unsupported.');
  const nodeRoot=join(base,'runtime','node-'+lock.version+'-'+platform.split('-')[1]),node=join(nodeRoot,'bin/node');
- try{await access(node);}catch{await execute('python3',[join(source,'scripts/fetch-runtime.py'),'node','--platform',platform,'--output',nodeRoot],{timeout:600000,env:environment});}
+ try{await access(node);}catch{if(jobReady(source)) {await mkdir(dirname(node),{recursive:true});await cp(join(source,'packaging/prebuilt/runtime/bin/node'),node);}else await execute('python3',[join(source,'scripts/fetch-runtime.py'),'node','--platform',platform,'--output',nodeRoot],{timeout:600000,env:environment});}
  const version=await execute(node,['--version'],{timeout:10000});if(version.stdout.trim()!=='v'+lock.version)throw Error('The target updater runtime version does not match.');
  return node;
 }
@@ -26,7 +28,7 @@ export async function prepareUpdateRuntime(work,{execute=run,base='/opt/freedomg
  if(prepareNode)await ensureUpdateNode(source,{execute,base,platform});
  const root=join(dirname(work),'updater-'+basename(work).replace(/^system-work-/,''));await mkdir(root,{recursive:true,mode:0o700});
  try{
-  for(const name of ['server','shared','scripts','packaging'])await cp(join(source,name),join(root,name),{recursive:true,filter:path=>!['bin','node_modules','__pycache__'].includes(basename(path))});
+  for(const name of ['server','shared','scripts','packaging'])await cp(join(source,name),join(root,name),{recursive:true,filter:path=>!['bin','prebuilt','node_modules','__pycache__'].includes(basename(path))});
   await cp(join(source,'package.json'),join(root,'package.json'));
   await writeFile(join(root,'updater.json'),JSON.stringify({work,commit:job.commit,legacyPid,base,platform}),{mode:0o600});
  }catch(error){await rm(root,{recursive:true,force:true});throw error;}

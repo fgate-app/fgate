@@ -109,3 +109,6 @@ agent-instructions/
 
 # Pinned Geph source is a release build input.
 !/server/geph/source/*.tar.gz
+
+# Public verification key; the private signing key remains under ignored .data/.
+!packaging/release-signing.pem

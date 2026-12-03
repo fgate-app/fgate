@@ -27,7 +27,7 @@ def assemble(source,target,installer=False):
         if any(not (package/file).is_file() for file in ['package.json','dist/index.js','LICENSE']):raise ValueError('Prepared runtime dependency is missing: '+name)
         manifest=json.loads((package/'package.json').read_text())
         if manifest.get('version')!=lock.get('packages',{}).get('node_modules/'+name,{}).get('version'):raise ValueError('Runtime dependency does not match package-lock: '+name)
-    version=provenance(source)
+    version={**provenance(source),'version':json.loads((source/'package.json').read_text())['version']}
     # Reject escaping symlinks before any copy follows an explicit root/file.
     for path in [*required,*(source/'node_modules'/name for name in RUNTIME_PACKAGES)]:
         if path.is_symlink() or path.exists() and not path.resolve().is_relative_to(source):raise ValueError('Release input escapes the source tree')

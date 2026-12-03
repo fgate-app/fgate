@@ -10,6 +10,8 @@ class InstallTransaction:
         parent=self.base/'deploy-backups';parent.mkdir(parents=True,exist_ok=True)
         backup=pathlib.Path(tempfile.mkdtemp(prefix=datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')+'-installer-',dir=parent));backup.chmod(0o700)
         paths={'current':self.base/'current','node':self.base/'runtime/node',**{unit:self.etc/'systemd/system'/unit for unit in UNITS},'env':self.etc/'freedomgate/freedomgate.env','journal':self.etc/'systemd/journald.conf.d/freedomgate.conf'}
+        for id in ('mihomo','xray','adguard','zapret','tor','lantern','geph','outline','frp'):
+            paths['module-'+id]=self.base/'modules'/id/'current'
         records={}
         for key,path in paths.items():
             row={'path':str(path),'kind':'absent'}

@@ -88,3 +88,10 @@ server/geph/bin
 !scripts/update-start.mjs
 
 !scripts/stage-core-modules.py
+
+!scripts/build-ready-release.py
+!scripts/get-release.py
+!scripts/publish-release.py
+!scripts/pwa-build.mjs
+!scripts/ready-release.py
+!scripts/release-sources.py
