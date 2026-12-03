@@ -113,7 +113,7 @@ FreedomGate может создавать собственную Wi-Fi-точк�
 
 ```sh
 sudo apt update
-sudo apt install -y git python3 openssl
+sudo apt install -y git python3 openssl iproute2 nftables
 git clone --depth 1 https://github.com/fgate-app/fgate.git
 cd fgate
 ```

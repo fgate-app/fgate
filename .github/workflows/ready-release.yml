@@ -81,4 +81,14 @@ jobs:
           build=$(python3 -c 'import json,re,sys;x=json.load(open(sys.argv[1]));assert re.fullmatch("build-v"+re.escape(sys.argv[2])+r"(?:-[a-z0-9.]+)?",x["buildTag"]);print(x["buildTag"])' "$RUNNER_TEMP/assets/release-index.json" "$version")
           gh release download "$build" --pattern '*.tar.gz' --dir "$RUNNER_TEMP/assets"
           python3 scripts/publish-release.py verify "$RUNNER_TEMP/assets" --version "$version"
-          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/assets/* --title "FreedomGate $version" --notes-file packaging/release-notes.txt
+          if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq '.isDraft' 2>/dev/null);then
+            test "$draft" = true || { echo 'A published release must not be overwritten.' >&2;exit 1; }
+          else
+            gh release create "$GITHUB_REF_NAME" --draft --title "FreedomGate $version" --notes-file packaging/release-notes.txt
+          fi
+          gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP"/assets/* --clobber
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+          # Build candidates are temporary; retain their Git tags and Actions logs.
+          for candidate in "build-v$version" "build-v$version-rc2" "build-v$version-rc3" "build-v$version-rc4";do
+            gh release delete "$candidate" --yes 2>/dev/null || true
+          done
