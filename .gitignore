@@ -112,3 +112,6 @@ agent-instructions/
 
 # Public verification key; the private signing key remains under ignored .data/.
 !packaging/release-signing.pem
+
+# Durable offline release-signing credentials (outside application state).
+.release-signing/
