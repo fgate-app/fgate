@@ -25,8 +25,13 @@ try{
  await expect(page.getByRole('tab',{name:'Интерфейс',exact:true})).toHaveAttribute('aria-selected','true');
  await page.getByTestId('interface-theme').click();await page.getByRole('option',{name:'Светлая',exact:true}).click();await expect(page.locator('html')).toHaveAttribute('data-theme','light');await page.reload();await expect(page.locator('html')).toHaveAttribute('lang','ru');await expect(page.locator('html')).toHaveAttribute('data-theme','light');
  await page.goto(base+'/settings/modules');
- await page.getByTestId('system-update-channel').click();await page.getByRole('option',{name:'Альфа · сборка из исходников',exact:true}).click();await expect.poll(()=>systemChannel).toBe('alpha');
- await page.getByTestId('system-update-channel').click();await page.getByRole('option',{name:'Релизы',exact:true}).click();await expect.poll(()=>systemChannel).toBe('release');systemState='current';
+ const sourceButton=page.getByTestId('system-update-source');
+ await expect(sourceButton).toBeVisible();assert.equal(await sourceButton.locator('xpath=ancestor::td').getAttribute('data-testid'),'module-version');
+ await sourceButton.click();await page.getByTestId('system-update-channel').click();await page.getByRole('option',{name:'Альфа · сборка из исходников',exact:true}).click();assert.equal(systemChannel,'release');
+ await page.getByRole('button',{name:'Отмена',exact:true}).click();await sourceButton.click();await expect(page.getByTestId('system-update-channel')).toHaveValue('Релизы');
+ await page.getByTestId('system-update-channel').click();await page.getByRole('option',{name:'Альфа · сборка из исходников',exact:true}).click();await page.getByTestId('save-update-source').click();await expect.poll(()=>systemChannel).toBe('alpha');await expect(page.locator('dialog[open]')).toHaveCount(0);
+ await page.reload({waitUntil:'networkidle'});await sourceButton.click();await expect(page.getByTestId('system-update-channel')).toHaveValue('Альфа · сборка из исходников');
+ await page.getByTestId('system-update-channel').click();await page.getByRole('option',{name:'Релизы',exact:true}).click();await page.getByTestId('save-update-source').click();await expect.poll(()=>systemChannel).toBe('release');systemState='current';
  const allRequest=page.waitForRequest(request=>request.url()===base+'/api/modules' && request.method()==='POST');
  const allResponse=page.waitForResponse(response=>response.url()===base+'/api/modules' && response.request().method()==='POST');
  await page.getByTestId('check-updates').click();assert.deepEqual((await allRequest).postDataJSON(),{op:'check'});assert.equal((await allResponse).status(),202);state='current';await page.reload({waitUntil:'networkidle'});
@@ -88,7 +93,7 @@ await expect(page.getByTestId('module-row').filter({hasText:'zapret2'}).locator(
  systemChannel='release';systemState='installing';systemStage='web';await page.reload({waitUntil:'networkidle'});await expect(systemRow.getByTestId('system-update-detail')).toContainText('Установка веб-интерфейса');systemState='updated';await page.reload({waitUntil:'networkidle'});
  systemSupported=false;await page.reload({waitUntil:'networkidle'});await expect(systemRow.locator('.row-menu-trigger')).toHaveCount(0);await expect(systemRow).toContainText('Docker');systemSupported=true;
  for(const theme of ['light','dark']){await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);await page.screenshot({path:'/tmp/fg-module-status-'+theme+'.png',animations:'disabled'});}
- await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:'/tmp/fg-module-status-mobile.png',animations:'disabled'});await page.setViewportSize({width:1440,height:1000});
+ await page.setViewportSize({width:390,height:844});const gearAlignment=await page.getByTestId('system-update-source').evaluate(button=>{const label=button.previousElementSibling.getBoundingClientRect(),icon=button.getBoundingClientRect();return Math.abs(label.top+label.height/2-icon.top-icon.height/2);});assert.ok(gearAlignment<2,'Version and gear remain on the same line');assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:'/tmp/fg-module-status-mobile.png',animations:'disabled'});await page.setViewportSize({width:1440,height:1000});
 
  await page.screenshot({path:'/tmp/fg-modules-desktop.png',animations:'disabled'});
  await page.goto(base+'/settings/interface');await page.setViewportSize({width:390,height:844});await expect(page.getByTestId('interface-language')).toBeVisible();assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:'/tmp/fg-interface-mobile.png',animations:'disabled'});

@@ -2583,5 +2583,6 @@
   "Downloading installation package": "Downloading installation package",
   "Checking installation package": "Checking installation package",
   "Preparing runtime": "Preparing runtime",
-  "Installing web interface": "Installing web interface"
+  "Installing web interface": "Installing web interface",
+  "Update source": "Update source"
 }

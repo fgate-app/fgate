@@ -2700,5 +2700,6 @@
   "Downloading installation package": "正在下载安装包",
   "Checking installation package": "正在验证安装包",
   "Preparing runtime": "正在准备运行环境",
-  "Installing web interface": "正在安装网页界面"
+  "Installing web interface": "正在安装网页界面",
+  "Update source": "更新来源"
 }

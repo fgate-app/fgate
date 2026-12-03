@@ -168,3 +168,9 @@ test('a new update drops previous phase, backup and core version before download
  await runSystemUpdate({work,prepare:false,release:m.release,healthTimeoutMs:1000,healthIntervalMs:1,healthAddress:()=> 'http://127.0.0.1',execute:async(command,args,options)=>{commands.push([command,...args]);if(command==='sh')phase=options.env.FREEDOMGATE_INSTALL_PHASE;return {stdout:args.includes('snapshot')?backup:'output',stderr:''};},healthFetch:async url=>{checks++;const key=phase+(url.endsWith('/api/health')?'-health':'-auth');if(!failures.has(key)){failures.add(key);if(key.endsWith('-auth'))throw Error('Temporary reset');return Response.json({ready:false});}return Response.json(url.endsWith('/api/health')?{ready:true}:{setupRequired:false});}});
  assert.equal(m.snapshot().state,'updated');assert.equal(commands.some(args=>args.includes('restore')),false);assert.equal(failures.size,4);assert.ok(checks>=10);
  }));
+
+test('chosen update source survives manager restart and subsequent checks',()=>fixture(async m=>{
+ await m.set({channel:'release'});m.start('check',undefined,'alpha');await m.task;
+ const restarted=new SystemUpdates({state:m.state,release:m.release,supported:true,fetchImpl:m.fetchImpl});
+ assert.equal(restarted.snapshot().channel,'alpha');await restarted.check();assert.equal(restarted.snapshot().channel,'alpha');assert.equal(restarted.snapshot().candidate.channel,'alpha');
+}));

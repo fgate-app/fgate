@@ -117,7 +117,7 @@ const moduleRows = computed(() => {
   return rows.map(row=>{const local=updateFor(row.id)?.installation;return local?{...row,version:local.state==='present'?local.version:'—'}:row;});
 });
 
-async function setSystemChannel(channel){try{await api('modules',{method:'POST',body:JSON.stringify({op:'check',id:'system',channel})});await loadModuleStatus();}catch(error){moduleActionErrors.value.system=error.message;}}
+async function setSystemChannel(channel){delete moduleActionErrors.value.system;try{await api('modules',{method:'POST',body:JSON.stringify({op:'check',id:'system',channel})});await loadModuleStatus();return true;}catch(error){moduleActionErrors.value.system=error.message;return false;}}
 function moduleActions(module) {
   if(module.pendingInstall || releaseManaged(module.id) || module.id==='system' && !updateFor('system')?.supported)return [];
   const update=updateFor(module.id);

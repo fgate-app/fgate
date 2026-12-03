@@ -2583,5 +2583,6 @@
   "Downloading installation package": "Загрузка установочного комплекта",
   "Checking installation package": "Проверка установочного комплекта",
   "Preparing runtime": "Подготовка среды выполнения",
-  "Installing web interface": "Установка веб-интерфейса"
+  "Installing web interface": "Установка веб-интерфейса",
+  "Update source": "Источник обновления"
 }
