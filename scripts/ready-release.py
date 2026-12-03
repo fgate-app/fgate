@@ -46,6 +46,16 @@ def validate(root,platform):
     if elf_architecture(root/'packaging/prebuilt/runtime/bin/node')!=platform:raise ValueError('Prepared Node architecture mismatch')
     return kit
 
+def announce(root,complete=False):
+    root=pathlib.Path(root)
+    versions={id:json.loads((root/'packaging'/(id+'.lock.json')).read_text())['version'] for id in ['tor','lantern','geph']}
+    lock=json.loads((root/'packaging/modules.lock.json').read_text())
+    versions['outline']=next(m['bridgeVersion'] for m in lock['bundledModules'] if m['id']=='outline')
+    versions['frp']=json.loads((root/'server/access-points/assets.json').read_text())['version']
+    for id,version in versions.items():
+        print('FG_MODULE_INFO '+json.dumps({'id':id,'name':{'tor':'Tor / Snowflake','lantern':'Lantern','geph':'Geph','outline':'Shadowsocks Outline SDK','frp':'frp'}[id],'version':version}),flush=True)
+        module_stage(id,'complete' if complete else 'verifying',100 if complete else 60)
+
 def stage(root,base,platform):
     root,base=map(pathlib.Path,(root,base));kit=validate(root,platform)
     for name in ['runtime','modules']:
@@ -61,7 +71,7 @@ def stage(root,base,platform):
         public_tree(target)
     # Activation links are transaction-owned and restored on a failed startup.
     for id,version in kit['modules'].items():
-        module_stage(id,'installing',70)
+        module_stage(id,'extracting',70)
         folder=base/'modules'/id;folder.mkdir(parents=True,exist_ok=True)
         if (folder/'current').exists():module_stage(id,'reuse',100);continue
         pending=folder/'current.ready-next';pending.unlink(missing_ok=True);pending.symlink_to(version);pending.replace(folder/'current')
@@ -69,7 +79,8 @@ def stage(root,base,platform):
     return kit
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('op',choices=['extract','validate','stage']);p.add_argument('--root',required=True);p.add_argument('--platform',required=True,choices=['linux-arm64','linux-amd64']);p.add_argument('--archive');p.add_argument('--commit');p.add_argument('--base',default='/opt/freedomgate');a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('op',choices=['extract','validate','stage','complete']);p.add_argument('--root',required=True);p.add_argument('--platform',required=True,choices=['linux-arm64','linux-amd64']);p.add_argument('--archive');p.add_argument('--commit');p.add_argument('--base',default='/opt/freedomgate');a=p.parse_args()
     if a.op=='extract':extract(a.archive,a.root,a.platform,a.commit)
     elif a.op=='stage':stage(a.root,a.base,a.platform)
-    else:validate(a.root,a.platform)
+    elif a.op=='complete':announce(a.root,complete=True)
+    else:validate(a.root,a.platform);announce(a.root)

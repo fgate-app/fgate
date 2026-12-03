@@ -2696,5 +2696,9 @@
   "sectionHelp.blocked": "查看被 DNS 过滤器或路由规则阻止的访问尝试，以及导致阻止的规则。",
   "Update channel": "更新渠道",
   "Releases": "正式发布",
-  "Alpha · build from source": "Alpha · 从源码构建"
+  "Alpha · build from source": "Alpha · 从源码构建",
+  "Downloading installation package": "正在下载安装包",
+  "Checking installation package": "正在验证安装包",
+  "Preparing runtime": "正在准备运行环境",
+  "Installing web interface": "正在安装网页界面"
 }

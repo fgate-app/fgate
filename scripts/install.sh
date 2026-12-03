@@ -238,6 +238,7 @@ update_stage health
 if ! wait_for_admin;then
  echo 'HTTP readiness failed; previous application restored when available. Inspect journalctl -u freedomgate.' >&2;exit 1
 fi
+if [ "$ready" = 1 ] && [ "$install_phase" = full ];then python3 scripts/ready-release.py complete --root "$ROOT" --platform "linux-$arch";fi
 install_committed=1
 trap - EXIT HUP INT TERM
 # Retention is post-commit housekeeping; failure must never roll back a healthy install.

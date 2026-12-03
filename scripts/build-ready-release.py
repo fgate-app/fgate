@@ -50,6 +50,6 @@ def main():
   with tarfile.open(asset,'w:gz',dereference=True) as archive:
    for f in sorted(target.iterdir()):archive.add(f,arcname=f.name)
   entry={'name':asset.name,'size':asset.stat().st_size,'sha256':digest(asset)}
-  (a.output/(a.platform+'.json')).write_text(json.dumps({'version':version,'commit':metadata['commit'],'platform':a.platform,'asset':entry},indent=2)+'\n')
+  (a.output/(a.platform+'.json')).write_text(json.dumps({'version':version,'commit':metadata['commit'],'platform':a.platform,'buildTag':os.environ.get('GITHUB_REF_NAME','build-v'+version+'-local'),'asset':entry},indent=2)+'\n')
   print(json.dumps(entry))
 if __name__=='__main__':main()

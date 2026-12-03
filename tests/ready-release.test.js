@@ -54,7 +54,7 @@ test('large release downloads stream to disk and retry a failed direct path thro
 test('the Releases channel authenticates metadata before preparing its platform archive and never silently builds sources',async()=>{
  const {SystemUpdates}=await import('../server/system-updates.js'),{mkdtemp,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path');
  const state=await mkdtemp(join(tmpdir(),'fg-release-manager-')),calls=[],urls=[];const [index,signature]=signed();
- const manager=new SystemUpdates({state,release:join(state,'installed'),minimumFreeBytes:0,supported:true,verifyRelease:(i,s)=>verifiedRelease(i,s,{key:publicKey,platform:'linux-arm64'}),fetchImpl:async(url,options)=>{
+ const manager=new SystemUpdates({state,release:join(state,'installed'),minimumFreeBytes:0,supported:true,verifyRelease:(i,s)=>verifiedRelease(i,s,{key:publicKey,platform:releasePlatform()}),fetchImpl:async(url,options)=>{
   urls.push(url);const content=url.endsWith('/latest')?Buffer.from(JSON.stringify({tag_name:'v0.2.0',draft:false,prerelease:false})):url.endsWith('release-index.json')?index:url.endsWith('release-index.sig')?Buffer.from(signature):bytes;
   await options.validate?.(content);return new Response(content);
  },prepareRuntime:async()=>({node:'/node',worker:'/worker',cleanup:'/cleanup'}),execute:async(command,args)=>{calls.push({command,args});return {stdout:''};}});

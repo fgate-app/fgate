@@ -41,6 +41,7 @@ def assemble(source,target,installer=False):
     def selected(folder,names):
         excluded=ignored(folder,names)
         if pathlib.Path(folder)==source/'docs':return [name for name in names if name!='licenses']
+        if pathlib.Path(folder)==source/'packaging':excluded.append('prebuilt')
         if installer and pathlib.Path(folder)==source/'packaging':excluded.append('release-bundles')
         if installer and pathlib.Path(folder).name in ['outline','access-points','lantern','tor','geph'] and pathlib.Path(folder).parent.name=='server':excluded.append('bin')
         if tracked is not None and pathlib.Path(folder).is_relative_to(source/'tests'):

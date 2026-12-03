@@ -34,6 +34,7 @@ function componentFor(id){const system=updateFor('system');return id!=='system'&
 function moduleProgress(row){const component=componentFor(row.id),update=updateFor(row.id);if(component){const fraction=component.stage==='downloading'?downloadFraction(component.download):null;return Math.max(component.progress??0,fraction===null?0:10+fraction*50);}if(!['downloading','verifying','installing','restarting'].includes(update?.state))return -1;if(row.id==='system'&&Number.isFinite(update.progress)){const fraction=update.download?.state!=='failed'?downloadFraction(update.download):null;return Math.min(99,update.progress+(fraction===null?0:fraction*3));}const fraction=downloadFraction(update.download);return update.state==='downloading'?(fraction===null?0:fraction*70):{verifying:75,installing:85,restarting:95}[update.state];}
 function moduleIndeterminate(row){const component=componentFor(row.id),update=component||updateFor(row.id);if(component?.stage==='building')return true;return !!(update && (component?['downloading','building'].includes(component.stage):update.state==='downloading' || row.id==='system' && downloadActive(update.download)) && downloadActive(update.download) && downloadFraction(update.download)===null);}
 
+const readyStageLabels={source:'Downloading installation package',archive:'Checking installation package',runtime:'Preparing runtime',web:'Installing web interface'};
 const componentStageLabels={checking:'Checking module files',downloading:'Downloading component',building:'Building component',extracting:'Extracting component',verifying:'Checking component',packaging:'Packaging component',reuse:'Using verified installed files',complete:'Component is ready'};
 function moduleProgressDetail(row){
  const component=componentFor(row.id),update=component||updateFor(row.id);
@@ -41,7 +42,7 @@ function moduleProgressDetail(row){
  const downloading=component?component.stage==='downloading' || component.stage==='building' && downloadActive(component.download):update.state==='downloading' || row.id==='system' && downloadActive(update.download);
  const transfer=downloading?downloadLabel(update.download,updateClock.value,t):'';
  const moduleStages=['torDownload','tor','lantern','geph','outline','frp','modules'];
- const label=component?t(componentStageLabels[component.stage]||'Preparing components'):row.id==='system'?t(moduleStages.includes(update.stage)?'Preparing components':systemStageLabels[update.stage]||moduleStateLabels[update.state]):'';
+ const label=component?t(componentStageLabels[component.stage]||'Preparing components'):row.id==='system'?t(moduleStages.includes(update.stage)?'Preparing components':(update.candidate?.channel==='release'?readyStageLabels[update.stage]:null)||systemStageLabels[update.stage]||moduleStateLabels[update.state]):'';
  const path=downloading?(component?.download?.downloadPath || component?.downloadPath):null;
  const route=path?t(path==='direct'?'Direct download':'Download through a gateway'):'';
  const elapsed=Math.max(0,Math.floor(((component?.finishedAt || updateClock.value)-(update.startedAt||update.download?.startedAt||updateClock.value))/1000));

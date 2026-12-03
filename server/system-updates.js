@@ -43,7 +43,7 @@ export class SystemUpdates {
   let writes=Promise.resolve();
   const archive=join(work,'release.tar.gz');
   const validateFile=async file=>{const hash=createHash('sha256');let size=0;for await(const chunk of createReadStream(file)){size+=chunk.length;hash.update(chunk);}if(size!==row.asset.size || hash.digest('hex')!==row.asset.sha256)throw Error('Release archive checksum mismatch.');};
-  const response=await this.fetchImpl(releaseAssetUrl(row.version,row.asset.name),{destination:archive,validateFile,signal:AbortSignal.timeout(600000),timeoutMs:600000,maxBytes:row.asset.size,onProgress:download=>{writes=writes.then(()=>this.set({download}));}});
+  const response=await this.fetchImpl(releaseAssetUrl(row.version,row.asset.name),{destination:archive,validateFile,signal:AbortSignal.timeout(600000),timeoutMs:600000,maxBytes:row.asset.size,onProgress:download=>{writes=writes.then(()=>this.set({download:{...download,totalBytes:row.asset.size}}));}});
   await writes;if(!response.ok)throw Error('Release download failed.');
   if(!response.downloadedFile){const bytes=Buffer.from(await response.arrayBuffer());verifyReleaseArchive(bytes,row.asset);await writeFile(archive,bytes,{mode:0o600});}else await validateFile(archive);
   await this.set({state:'verifying',stage:'archive',progress:5});

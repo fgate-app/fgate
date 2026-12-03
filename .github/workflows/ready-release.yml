@@ -47,6 +47,7 @@ jobs:
           set -o pipefail
           {
             npm ci --ignore-scripts --no-audit --fund=false
+            python3 scripts/fetch-access-modules.py --platform '${{ matrix.platform }}'
             npm test
             npm run build
             python3 scripts/release-bundles.py --platform '${{ matrix.platform }}' --prepare
@@ -77,6 +78,7 @@ jobs:
           cp "packaging/published/$version/release-index."* "$RUNNER_TEMP/assets/"
           openssl base64 -d -A -in "$RUNNER_TEMP/assets/release-index.sig" -out "$RUNNER_TEMP/signature"
           openssl pkeyutl -verify -pubin -inkey packaging/release-signing.pem -rawin -in "$RUNNER_TEMP/assets/release-index.json" -sigfile "$RUNNER_TEMP/signature"
-          gh release download "build-$GITHUB_REF_NAME" --pattern '*.tar.gz' --dir "$RUNNER_TEMP/assets"
+          build=$(python3 -c 'import json,re,sys;x=json.load(open(sys.argv[1]));assert re.fullmatch("build-v"+re.escape(sys.argv[2])+r"(?:-[a-z0-9.]+)?",x["buildTag"]);print(x["buildTag"])' "$RUNNER_TEMP/assets/release-index.json" "$version")
+          gh release download "$build" --pattern '*.tar.gz' --dir "$RUNNER_TEMP/assets"
           python3 scripts/publish-release.py verify "$RUNNER_TEMP/assets" --version "$version"
           gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/assets/* --title "FreedomGate $version" --notes-file packaging/release-notes.txt

@@ -8,10 +8,11 @@ def main():
  if not re.fullmatch(r'\d+\.\d+\.\d+',a.version):raise ValueError('Invalid release version')
  if a.op=='sign':
   rows=[json.loads((a.directory/(platform+'.json')).read_text()) for platform in ['linux-arm64','linux-amd64']]
-  if len({r['commit'] for r in rows})!=1 or any(r['version']!=a.version for r in rows):raise ValueError('Release builds do not match')
-  index={'schema':1,'version':a.version,'commit':rows[0]['commit'],'assets':{r['platform']:r['asset'] for r in rows},'sources':{r['platform']:json.loads((a.directory/(r['platform']+'-sources.json')).read_text()) for r in rows}}
+  if len({r['buildTag'] for r in rows})!=1 or len({r['commit'] for r in rows})!=1 or any(r['version']!=a.version for r in rows):raise ValueError('Release builds do not match')
+  index={'schema':1,'version':a.version,'commit':rows[0]['commit'],'buildTag':rows[0]['buildTag'],'assets':{r['platform']:r['asset'] for r in rows},'sources':{r['platform']:json.loads((a.directory/(r['platform']+'-sources.json')).read_text()) for r in rows}}
   (a.directory/'release-index.json').write_text(json.dumps(index,indent=2)+'\n')
  else:index=json.loads((a.directory/'release-index.json').read_text())
+ if not re.fullmatch('build-v'+re.escape(a.version)+r'(?:-[a-z0-9.]+)?',index.get('buildTag','')):raise ValueError('Invalid release build tag')
  if index.get('schema')!=1 or index.get('version')!=a.version or not re.fullmatch('[a-f0-9]{40}',index.get('commit','')) or set(index['assets'])!={'linux-arm64','linux-amd64'}:raise ValueError('Invalid release inventory')
  for platform,asset in index['assets'].items():
   if asset['name']!=f'freedomgate-{a.version}-{platform}.tar.gz':raise ValueError('Invalid release archive name')

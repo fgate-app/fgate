@@ -2579,5 +2579,9 @@
   "sectionHelp.blocked": "See access attempts blocked by DNS filters or routing rules, and which rule caused the block.",
   "Update channel": "Update channel",
   "Releases": "Releases",
-  "Alpha · build from source": "Alpha · build from source"
+  "Alpha · build from source": "Alpha · build from source",
+  "Downloading installation package": "Downloading installation package",
+  "Checking installation package": "Checking installation package",
+  "Preparing runtime": "Preparing runtime",
+  "Installing web interface": "Installing web interface"
 }
