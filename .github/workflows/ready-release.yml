@@ -13,7 +13,11 @@ jobs:
       - name: Create public build candidate
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --prerelease --title "Build candidate ${GITHUB_REF_NAME#build-}" --notes "Unpublished installation candidate. Do not install until the signed final release is available."
+        run: |
+          gh release create "$GITHUB_REF_NAME" --prerelease --title "Build candidate ${GITHUB_REF_NAME#build-}" --notes "Unpublished installation candidate. Do not install until the signed final release is available."
+          if [ "$GITHUB_REF_NAME" = build-v0.2.1 ];then
+            gh release edit v0.2.0 --prerelease --latest=false --notes "Superseded by 0.2.1: upgrading a host with independently compiled cached modules may safely abort before activation. Fresh installations passed both architectures. Existing installations remain unchanged on this failure."
+          fi
   build:
     needs: candidate
     strategy:
@@ -46,6 +50,12 @@ jobs:
         run: |
           set -o pipefail
           {
+            source_flags=()
+            if python3 scripts/seed-release-build.py --version 0.2.0 --platform '${{ matrix.platform }}' --work "$RUNNER_TEMP/native-seed" --modules "$RUNNER_TEMP/modules";then
+              source_flags+=(--dependency-sources "$RUNNER_TEMP/native-seed/dependency-sources.tar.gz")
+            else
+              echo 'Previous release cache unavailable; building required native inputs from source.'
+            fi
             npm ci --ignore-scripts --no-audit --fund=false
             python3 scripts/fetch-access-modules.py --platform '${{ matrix.platform }}'
             npm test
@@ -54,7 +64,7 @@ jobs:
             python3 scripts/fetch-access-modules.py --platform '${{ matrix.platform }}'
             python3 scripts/prepare-modules.py --platform '${{ matrix.platform }}' --output "$RUNNER_TEMP/modules"
             python3 scripts/build-ready-release.py --platform '${{ matrix.platform }}' --runtime "$RUNNER_TEMP/node" --modules "$RUNNER_TEMP/modules" --output "$RUNNER_TEMP/release-assets"
-            python3 scripts/release-sources.py --platform '${{ matrix.platform }}' --output "$RUNNER_TEMP/release-assets"
+            python3 scripts/release-sources.py --platform '${{ matrix.platform }}' --output "$RUNNER_TEMP/release-assets" "${source_flags[@]}"
             bash scripts/test-release-native.sh '${{ matrix.platform }}' "$RUNNER_TEMP/release-assets/freedomgate-$(node -p 'require("./package.json").version')-${{ matrix.platform }}.tar.gz"
           } 2>&1 | tee "$RUNNER_TEMP/build-${{ matrix.platform }}.txt"
       - name: Upload candidate assets

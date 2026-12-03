@@ -4,6 +4,7 @@ set -euo pipefail
 if [ "${GITHUB_ACTIONS:-}" != true ] || [ "${RUNNER_ENVIRONMENT:-}" != github-hosted ];then echo 'Use a disposable GitHub-hosted runner.' >&2;exit 1;fi
 platform=$1
 archive=$2
+expected_version=$(node -p 'require("./package.json").version')
 previous_commit=b12bd33696931747793e667485c8af5d2e366b6d
 kit="$RUNNER_TEMP/native-kit"
 python3 -B scripts/ready-release.py extract --archive "$archive" --root "$kit" --platform "$platform" --commit "$(git rev-parse HEAD)"
@@ -31,11 +32,16 @@ with sqlite3.connect(p) as db:
  row=json.loads(db.execute('SELECT value FROM settings WHERE id=1').fetchone()[0]);row['releaseSmoke']='preserved'
  db.execute('UPDATE settings SET value=? WHERE id=1',(json.dumps(row),))
 PY
+sudo python3 - <<'PY_MARKER'
+import json,pathlib
+p=pathlib.Path('/opt/freedomgate/modules/zapret/current/manifest.json');data=json.loads(p.read_text());data['releaseSmoke']='existing-local-build';p.write_text(json.dumps(data))
+PY_MARKER
 sudo sh "$kit/scripts/install.sh" --release
 check
-sudo python3 - <<'PY'
-import sqlite3,json
+sudo python3 - "$expected_version" <<'PY'
+import sqlite3,json,sys
 with sqlite3.connect('/var/lib/freedomgate/freedomgate.sqlite') as db:assert json.loads(db.execute('SELECT value FROM settings WHERE id=1').fetchone()[0])['releaseSmoke']=='preserved'
-assert json.load(open('/opt/freedomgate/current/system-release.json'))['version']=='0.2.0'
+assert json.load(open('/opt/freedomgate/current/system-release.json'))['version']==sys.argv[1]
+assert json.load(open('/opt/freedomgate/modules/zapret/current/manifest.json'))['releaseSmoke']=='existing-local-build'
 PY
 printf 'Fresh installation and upgrade from %s passed on %s.\n' "$previous_commit" "$platform"

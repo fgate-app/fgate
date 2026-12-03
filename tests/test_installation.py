@@ -47,13 +47,28 @@ class Installation(unittest.TestCase):
         ready=load('ready_release','scripts/ready-release.py');kit_root=self.root/'kit';prebuilt=kit_root/'packaging/prebuilt'
         node=prebuilt/'runtime/bin/node';node.parent.mkdir(parents=True);header=bytearray(20);header[:6]=b'\x7fELF\x02\x01';header[18:20]=(183).to_bytes(2,'little');node.write_bytes(header);node.chmod(0o755)
         binary=prebuilt/'modules/mihomo/v1/mihomo';binary.parent.mkdir(parents=True);binary.write_bytes(header);binary.chmod(0o755)
+        source_zapret=prebuilt/'modules/zapret2/pinned/nfqws2';source_zapret.parent.mkdir(parents=True);source_zapret.write_bytes(header);source_zapret.chmod(0o755)
         files={str(f.relative_to(kit_root)):{'sha256':support.digest(f)} for f in prebuilt.rglob('*') if f.is_file()}
-        (prebuilt/'kit.json').write_text(json.dumps({'schema':1,'platform':'linux-arm64','nodeVersion':'26.8.1','modules':{'mihomo':'v1'},'files':files}))
+        (prebuilt/'kit.json').write_text(json.dumps({'schema':1,'platform':'linux-arm64','nodeVersion':'26.8.1','modules':{'mihomo':'v1','zapret':'../zapret2/pinned'},'files':files}))
         module=self.base/'modules/mihomo';(module/'newer').mkdir(parents=True);(module/'current').symlink_to('newer')
+        older=module/'v1/mihomo';older.parent.mkdir();older.write_bytes(b'previous compiler output');older.chmod(0o755)
         private=module/'newer/private.conf';private.write_text('private fixture');private.chmod(0o600)
+        active_zapret=self.base/'modules/zapret/newer';active_zapret.mkdir(parents=True);(active_zapret.parent/'current').symlink_to('newer')
+        older_zapret=self.base/'modules/zapret2/pinned/nfqws2';older_zapret.parent.mkdir(parents=True);older_zapret.write_bytes(b'previous zapret compiler output')
         ready.stage(kit_root,self.base,'linux-arm64')
+        self.assertEqual(older_zapret.read_bytes(),b'previous zapret compiler output')
         self.assertEqual(private.stat().st_mode&0o777,0o600);self.assertEqual(private.read_text(),'private fixture');self.assertEqual(os.readlink(module/'current'),'newer')
-        self.assertTrue((module/'v1/mihomo').stat().st_mode&0o111)
+        self.assertTrue((module/'v1/mihomo').stat().st_mode&0o111);self.assertEqual(older.read_bytes(),b'previous compiler output')
+    def test_ready_bootstrap_checks_both_binary_and_optional_source_downloads(self):
+        bootstrap=load('get_release','scripts/get-release.py');payload=b'verified fixture'
+        asset={'name':'freedomgate-0.2.1-sources-linux-arm64.tar.gz','size':len(payload),'sha256':__import__('hashlib').sha256(payload).hexdigest()}
+        requests=[]
+        def download(url,path,limit):requests.append(url);path.write_bytes(payload)
+        bootstrap.get=download
+        bootstrap.download_asset('https://github.com/fgate-app/fgate/releases/download/v0.2.1/',asset,self.root/'sources',asset['name'])
+        with self.assertRaises(ValueError):bootstrap.download_asset('https://github.com/',asset,self.root/'bad','unexpected.tar.gz')
+        self.assertEqual(len(requests),1)
+        with self.assertRaises(ValueError):bootstrap.download_asset('https://github.com/',{**asset,'sha256':'a'*64},self.root/'corrupt',asset['name'])
     def test_legacy_runtime_directory_is_restored(self):
         node=self.base/'runtime/node';node.mkdir();(node/'binary').write_text('old')
         backup=self.tx.snapshot();self.tx.activate_node(backup,'new-node');self.assertTrue(node.is_symlink());self.tx.restore(backup)

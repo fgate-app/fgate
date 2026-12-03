@@ -62,7 +62,13 @@ def stage(root,base,platform):
         source=root/'packaging/prebuilt'/name
         target=base/('runtime/node-'+kit['nodeVersion']+'-'+platform.split('-')[1] if name=='runtime' else 'modules')
         target.mkdir(parents=True,exist_ok=True);target.chmod(0o755)
+        retained=[]
+        if name=='modules':
+            for id,version in kit['modules'].items():
+                current=base/'modules'/id/'current'
+                if current.exists():retained.append((source/id/version).resolve())
         for path in source.rglob('*'):
+            if any(path.resolve().is_relative_to(prefix) for prefix in retained):continue
             relative=path.relative_to(source);dest=target/relative
             if not dest.resolve().is_relative_to(target.resolve()):raise ValueError('Installed module path escapes its root')
             if path.is_dir():dest.mkdir(parents=True,exist_ok=True);dest.chmod(0o755);continue
