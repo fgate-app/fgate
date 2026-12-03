@@ -2,7 +2,7 @@
 // and authenticated pages always go to the network.
 const CACHE='freedomgate-offline-__BUILD_ID__';
 const OFFLINE='/offline.html';
-const PUBLIC_FILES=[OFFLINE,'/typography.css','/colors.css','/icons/icon-192.png','/icons/icon-512.png','/icons/icon-maskable-512.png','/icons/apple-touch-icon.png'];
+const PUBLIC_FILES=__PUBLIC_FILES__;
 self.addEventListener('install',event=>{
  event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(PUBLIC_FILES)));
 });
