@@ -54,7 +54,7 @@ try{
   await expect(row.locator('.rule-service-icon img')).toHaveCount(1);
   await expect.poll(()=>row.locator('.rule-service-icon img').evaluate(image=>image.complete && image.naturalWidth>0)).toBe(true);
  }
- await page.screenshot({path:join(output,`domain-ip-rules-${locale}.png`),animations:'disabled'});
+ await page.screenshot({path:join(output,`service-routing-rules-${locale}.png`),animations:'disabled'});
  assert.deepEqual(errors,[]);console.log('Created three README screenshots using isolated mock data and documentation-only gateway addresses.');
 }finally{
  await browser?.close();if(server){server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await server.cleanup;}store.close();rmSync(folder,{recursive:true,force:true});if(oldState===undefined)delete process.env.FREEDOMGATE_STATE_DIR;else process.env.FREEDOMGATE_STATE_DIR=oldState;

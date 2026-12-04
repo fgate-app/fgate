@@ -20,7 +20,7 @@ FreedomGate помогает сохранить доступ к сайтам и 
 
 ### Настройка правил для доменов и IP
 
-![Настройка правил для доменов и IP](docs/images/domain-ip-rules-ru.png)
+![Настройка правил для доменов и IP](docs/images/service-routing-rules-ru.png)
 
 ### Список шлюзов
 

@@ -20,7 +20,7 @@ These screenshots use fictional data. Gateway addresses come from documentation-
 
 ### Domain and IP rule settings
 
-![Domain and IP rule settings](docs/images/domain-ip-rules-en.png)
+![Domain and IP rule settings](docs/images/service-routing-rules-en.png)
 
 ### Gateways
 
