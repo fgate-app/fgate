@@ -1,3 +1,4 @@
+import {normalizeGroupSelection,readGroupSelection} from '../shared/group-selection.js';
 import {isRegionalGroup,normalizeRegionSettings} from '../shared/geography.js';
 import {AUTO_GROUP_ID,isAutoGroup,normalizeAutoSettings,autoMembers} from '../shared/auto-group.js';
 import {normalizeRuleDevices,isGlobalBlock,validateRuleDevicePolicy} from '../shared/rule-devices.js';
@@ -70,7 +71,7 @@ export class Store {
     this.migrateRouteOrder();
     this.db.exec(`CREATE TABLE IF NOT EXISTS static_leases (mac TEXT PRIMARY KEY, ip TEXT NOT NULL UNIQUE, hostname TEXT, created_at TEXT NOT NULL);`);
     this.db.exec('CREATE TABLE IF NOT EXISTS connection_groups (id TEXT PRIMARY KEY, name TEXT NOT NULL, members TEXT NOT NULL, created_at TEXT NOT NULL)');
-    for(const [field,type] of [['builtin','INTEGER NOT NULL DEFAULT 0'],['enabled','INTEGER NOT NULL DEFAULT 1'],['auto_settings',"TEXT NOT NULL DEFAULT '{}'"],['kind',"TEXT NOT NULL DEFAULT 'manual'"],['region_settings',"TEXT NOT NULL DEFAULT '{}'"]])if(!this.db.prepare('PRAGMA table_info(connection_groups)').all().some(c=>c.name===field))this.db.exec('ALTER TABLE connection_groups ADD COLUMN '+field+' '+type);
+    for(const [field,type] of [['builtin','INTEGER NOT NULL DEFAULT 0'],['enabled','INTEGER NOT NULL DEFAULT 1'],['auto_settings',"TEXT NOT NULL DEFAULT '{}'"],['kind',"TEXT NOT NULL DEFAULT 'manual'"],['region_settings',"TEXT NOT NULL DEFAULT '{}'"],['selection_settings',"TEXT NOT NULL DEFAULT '{}'"]])if(!this.db.prepare('PRAGMA table_info(connection_groups)').all().some(c=>c.name===field))this.db.exec('ALTER TABLE connection_groups ADD COLUMN '+field+' '+type);
     // Migrate databases created before engines existed.
     const columns = this.db.prepare('PRAGMA table_info(profiles)').all().map(column => column.name);
     if (!columns.includes('gateway_id')) this.db.exec('ALTER TABLE profiles ADD COLUMN gateway_id TEXT');
@@ -293,8 +294,8 @@ export class Store {
 
   ensureAutoGroup(){this.db.prepare('INSERT OR IGNORE INTO connection_groups (id,name,members,created_at,builtin,enabled,auto_settings) VALUES (?,?,?,?,1,1,?)').run(AUTO_GROUP_ID,'Auto','[]',new Date().toISOString(),JSON.stringify(normalizeAutoSettings()));}
   connectionGroups() {
-    return this.db.prepare('SELECT id,name,members,builtin,enabled,auto_settings,kind,region_settings,created_at AS createdAt FROM connection_groups ORDER BY builtin DESC,created_at DESC').all().map(row=>{
-      const group={id:row.id,name:row.name,members:JSON.parse(row.members),createdAt:row.createdAt,enabled:row.enabled!==0,builtin:row.builtin===1,kind:row.builtin===1?'auto':row.kind || 'manual'};
+    return this.db.prepare('SELECT id,name,members,builtin,enabled,auto_settings,kind,region_settings,selection_settings,created_at AS createdAt FROM connection_groups ORDER BY builtin DESC,created_at DESC').all().map(row=>{
+      const group={id:row.id,name:row.name,members:JSON.parse(row.members),createdAt:row.createdAt,enabled:row.enabled!==0,builtin:row.builtin===1,selection:readGroupSelection(row.selection_settings),kind:row.builtin===1?'auto':row.kind || 'manual'};
       if(isRegionalGroup(group))return {...group,regionSettings:normalizeRegionSettings(JSON.parse(row.region_settings)),resolvedMembers:[]};
       return isAutoGroup(group)?{...group,autoSettings:normalizeAutoSettings(JSON.parse(row.auto_settings)),resolvedMembers:group.enabled?autoMembers(this.profiles(),normalizeAutoSettings(JSON.parse(row.auto_settings))):[]}:group;
     });
@@ -304,11 +305,14 @@ export class Store {
     const current = id ? groups.find(group => group.id === id) : null;
     if (id && !current) return null;
     if(current && input?.kind!==undefined && input.kind!==current.kind)throw Error('Gateway group type cannot be changed.');
+    const selection=normalizeGroupSelection(input?.selection ?? current?.selection);
+    if(selection.selectedId && ![...this.profiles(),...groups].some(p=>p.id===selection.selectedId))throw Error('Selected gateway is not a group member.');
+    if(selection.selectedId && (isAutoGroup(current) || (input?.kind ?? current?.kind)==='region') && !this.profiles().some(p=>p.id===selection.selectedId))throw Error('Selected gateway is not a group member.');
     if(isAutoGroup(current)){
       if(input?.name!==undefined && input.name!=='Auto' || input?.members!==undefined)throw Error('Automatic gateway membership cannot be edited.');
       if(input?.enabled!==undefined && typeof input.enabled!=='boolean')throw Error('Invalid gateway group state.');
       const settings=normalizeAutoSettings({...current.autoSettings,...input?.autoSettings});
-      this.db.prepare('UPDATE connection_groups SET enabled=?,auto_settings=? WHERE id=?').run(Number(input?.enabled ?? current.enabled),JSON.stringify(settings),id);
+      this.db.prepare('UPDATE connection_groups SET enabled=?,auto_settings=?,selection_settings=? WHERE id=?').run(Number(input?.enabled ?? current.enabled),JSON.stringify(settings),JSON.stringify(selection),id);
       return this.connectionGroups().find(row=>row.id===id);
     }
 
@@ -325,9 +329,10 @@ export class Store {
     if (members.some(member => !known.has(member))) throw new Error("Connection or gateway group not found.");
     if(regionSettings?.fallbackId){const target=groups.find(g=>g.id===regionSettings.fallbackId) || this.profiles().find(p=>p.id===regionSettings.fallbackId);if(!target || target.enabled===false && regionSettings.fallbackId!==current?.regionSettings?.fallbackId)throw Error('Select an enabled reserve gateway or group.');}
     if(input?.enabled!==undefined && typeof input.enabled!=='boolean')throw Error('Invalid gateway group state.');
-    const group = {id: current?.id || randomUUID(), name, members,kind,...(regionSettings?{regionSettings,resolvedMembers:[]}:{}),enabled:input?.enabled ?? current?.enabled ?? true,builtin:false, createdAt: current?.createdAt || new Date().toISOString()};
+    const group = {id: current?.id || randomUUID(), name, members,selection,kind,...(regionSettings?{regionSettings,resolvedMembers:[]}:{}),enabled:input?.enabled ?? current?.enabled ?? true,builtin:false, createdAt: current?.createdAt || new Date().toISOString()};
     expandConnectionGroup([...groups.filter(row=>row.id!==group.id),group],group.id,{rejectCycles:true});
-    this.db.prepare('INSERT INTO connection_groups (id,name,members,created_at,enabled,kind,region_settings) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,members=excluded.members,enabled=excluded.enabled,region_settings=excluded.region_settings').run(group.id,name,JSON.stringify(members),group.createdAt,Number(group.enabled),kind,JSON.stringify(regionSettings || {}));
+    if(selection.selectedId && kind==='manual' && !expandConnectionGroup([...groups.filter(row=>row.id!==group.id),group].map(row=>({...row,enabled:true})),group.id,{preserveRegionalGroups:true,preserveSelectionGroups:true,preserveGroupId:selection.selectedId}).includes(selection.selectedId))throw Error('Selected gateway is not a group member.');
+    this.db.prepare('INSERT INTO connection_groups (id,name,members,created_at,enabled,kind,region_settings,selection_settings) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,members=excluded.members,enabled=excluded.enabled,region_settings=excluded.region_settings,selection_settings=excluded.selection_settings').run(group.id,name,JSON.stringify(members),group.createdAt,Number(group.enabled),kind,JSON.stringify(regionSettings || {}),JSON.stringify(selection));
     return group;
   }
   removeConnectionGroup(id) {

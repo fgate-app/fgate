@@ -1,3 +1,4 @@
+import {readGroupSelection} from '../shared/group-selection.js';
 import {parse as parseYaml,stringify as stringifyYaml} from 'yaml';
 import {configureSharedHealth} from './shared-health-config.js';
 import {SharedGatewayHealth} from './shared-health.js';
@@ -7,7 +8,7 @@ import {AUTO_GROUP_ID,isAutoGroup} from '../shared/auto-group.js';
 import {isGlobalBlock} from '../shared/rule-devices.js';
 import {GephSupervisor} from './geph/runtime.js';
 import {diagnoseXrayConnection} from './xray-diagnostics.js';
-import {connectionGroupContains,expandConnectionGroup} from '../shared/connection-groups.js';
+import {connectionGroupLocalExit,connectionGroupContains,expandConnectionGroup} from '../shared/connection-groups.js';
 import {releaseModule} from './release-modules.js';
 import {LanternSupervisor,lanternBinary} from './lantern/runtime.js';
 import {TorSupervisor} from './tor/runtime.js';
@@ -144,29 +145,39 @@ export function buildMihomoConfig(settings, { mixedPort = 7890, dnsPort = 15353,
   const groupMap=new Map((routes.connectionGroups || []).map(group=>[group.id,group]));
 
   for (const group of routes.connectionGroups || []) {
+    const selection=readGroupSelection(group.selection);
     const includesAuto=isAutoGroup(group) || connectionGroupContains(routes.connectionGroups,group.id,AUTO_GROUP_ID,{activeOnly:true});
     let valid=true;try{expandConnectionGroup(routes.connectionGroups,group.id,{rejectCycles:true});}catch{valid=false;}
-    const enabled=group.enabled===false || !valid?[]:expandConnectionGroup(routes.connectionGroups,group.id,{preserveRegionalGroups:true}).filter(id=>groupMap.has(id) && isRegionalGroup(groupMap.get(id)) || profileMap.has(id) && (routingAvailable(id) || includesAuto && routes.connectionGroups.find(isAutoGroup)?.resolvedMembers?.includes(id) && profileMap.get(id)?.automaticOnly && gatewayChainAvailable(routes.profiles,id)));
+    const enabled=group.enabled===false || !valid?[]:expandConnectionGroup(routes.connectionGroups,group.id,{preserveRegionalGroups:true,preserveSelectionGroups:true,preserveGroupId:selection.mode==='select'?selection.selectedId:null}).filter(id=>groupMap.has(id) || profileMap.has(id) && (routingAvailable(id) || includesAuto && routes.connectionGroups.find(isAutoGroup)?.resolvedMembers?.includes(id) && profileMap.get(id)?.automaticOnly && gatewayChainAvailable(routes.profiles,id)));
     const tag = `cg-${group.id}`;
     connectionGroupTags.set(group.id, tag);
-    const memberTag=id=>groupMap.has(id)?`cg-${id}`:profileMap.get(id)?.engine==='direct'?'DIRECT':proxyTags.has(`p-${id.slice(0,8)}-grp`)?`p-${id.slice(0,8)}-grp`:'REJECT';
-    const primary=enabled.filter(id=>!['direct','zapret'].includes(profileMap.get(id)?.engine)).map(memberTag);
-    const reserve=[...enabled.filter(id=>profileMap.get(id)?.engine==='zapret'),...enabled.filter(id=>profileMap.get(id)?.engine==='direct')].map(memberTag);
+    const memberTag=id=>groupMap.has(id)?`cg-${id}`:profileMap.get(id)?.engine==='direct'?'DIRECT':profileMap.has(id) && proxyTags.has(`p-${id.slice(0,8)}-grp`)?`p-${id.slice(0,8)}-grp`:'REJECT';
+    const localExit=id=>connectionGroupLocalExit(routes.connectionGroups,routes.profiles,id);
+    const primary=enabled.filter(id=>!localExit(id)).map(memberTag);
+    const reserve=[...enabled.filter(id=>localExit(id)==='zapret'),...enabled.filter(id=>localExit(id)==='direct')].map(memberTag);
     const health=[`    url: ${gatewayHealthUrls[0]}`,`    interval: ${gatewayHealthInterval/1000}`,`    timeout: ${gatewayHealthTimeout}`,'    lazy: false'];
+    const emitPool=(name,members)=>{
+      const choices=selection.mode==='select'?[members.includes(memberTag(selection.selectedId))?memberTag(selection.selectedId):'REJECT']:members.length?members:['REJECT'];
+      proxyGroups.push(`  - name: ${name}`,`    type: ${selection.mode}`,'    proxies:',...choices.map(member=>`      - ${member}`));
+      if(selection.mode!=='select')proxyGroups.push(...health);
+      if(selection.mode==='url-test')proxyGroups.push('    tolerance: 30');
+      if(selection.mode==='load-balance')proxyGroups.push(`    strategy: ${selection.strategy}`);
+    };
     if(isRegionalGroup(group)){
       const primaryTag=`${tag}-primary`,choiceTag=`${tag}-choice`,fallbackId=group.regionSettings?.fallbackId;
       const fallbackGroup=groupMap.get(fallbackId),fallbackProfile=profileMap.get(fallbackId);
       const fallbackAvailable=fallbackGroup?fallbackGroup.enabled!==false:!!fallbackProfile && routingAvailable(fallbackId);
       const fallback=valid && group.enabled!==false && fallbackAvailable?memberTag(fallbackId):'REJECT';
-      proxyGroups.push(`  - name: ${primaryTag}`,'    type: url-test','    proxies:',...(enabled.length?enabled.map(memberTag):['REJECT']).map(member=>`      - ${member}`),...health,'    tolerance: 30');
+      emitPool(primaryTag,enabled.map(memberTag));
       proxyGroups.push(`  - name: ${choiceTag}`,`    type: ${fallbackId?'fallback':'select'}`,'    proxies:',`      - ${primaryTag}`,...(fallbackId?[`      - ${fallback}`,...health]:[]));
       proxyGroups.push(`  - name: ${tag}`,'    type: select','    proxies:',`      - ${choiceTag}`,'      - REJECT');
       continue;
     }
     const primaryTag=reserve.length && primary.length?`${tag}-proxies`:tag;
     if(primary.length || !reserve.length){
-      proxyGroups.push(`  - name: ${primaryTag}`,'    type: url-test','    proxies:',...(primary.length?primary:['REJECT']).map(member=>`      - ${member}`),...health,'    tolerance: 30');
+      emitPool(primaryTag,primary);
     }
+    if(reserve.length && !primary.length && selection.mode==='select' && reserve.includes(memberTag(selection.selectedId))){emitPool(tag,reserve);continue;}
     if(reserve.length){
       proxyGroups.push(`  - name: ${tag}`,'    type: fallback','    proxies:',...(primary.length?[primaryTag,...reserve]:reserve).map(member=>`      - ${member}`),...health);
     }

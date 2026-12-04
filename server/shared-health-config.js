@@ -26,6 +26,13 @@ export function configureSharedHealth(config,{profiles,configs=[],url=gatewayHea
  config.proxies=(config.proxies || []).filter(p=>!moved.has(p.name));if(!config.proxies.length)delete config.proxies;
  const nativePools=[];
  for(const group of [...groups]){
+  if(group.type==='load-balance'){
+   const name=group.name,members=group.proxies || [],pool='fg-pool-'+name;
+   group.name=pool;group.interval=0;group.url=url;group.use=members.filter(tag=>byTag.has(tag)).map(tag=>byTag.get(tag));group.proxies=members.filter(tag=>!byTag.has(tag));
+   if(!group.use.length)delete group.use;if(!group.proxies.length)delete group.proxies;
+   group['empty-fallback']='REJECT';groups.push({name,type:'select',proxies:['REJECT',pool]});
+   plans.push({name,kind:'balance',pool,choices:members});continue;
+  }
   if(!['url-test','fallback'].includes(group.type))continue;
   const members=group.proxies || [],allLeaves=members.length && members.every(tag=>byTag.has(tag));
   if(members.length===1 && members[0]==='REJECT'){

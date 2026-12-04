@@ -22,12 +22,17 @@ export function createTelemetryCollector(request, {now = Date.now, cacheMs = 100
         let selected=proxies[tag]?.now;
         const visited=new Set([tag]);
         while(selected && selected!=='REJECT' && !tags.has(selected) && !visited.has(selected)){
-          visited.add(selected);selected=proxies[selected]?.now;
+          visited.add(selected);if(proxies[selected]?.type?.toLowerCase().replace('-','')==='loadbalance')break;selected=proxies[selected]?.now;
         }
         const measured = latency(selected);
         result.groups[id] = {selectedId: tags.get(selected) || null, ...measured,...(selected==='REJECT'?{blocked:true}:{})};
+        const balanced=proxies[selected]?.type?.toLowerCase().replace('-','')==='loadbalance';
+        if(balanced){
+          const active=new Set(),walk=(name,seen=new Set())=>{if(seen.has(name))return;seen.add(name);if(tags.has(name)){const key=tags.get(name);if(result.profiles[key]?.httpStatus==='ok')active.add(key);return;}const proxy=proxies[name];if(proxy?.type?.toLowerCase().replace('-','')==='loadbalance')for(const child of proxy.all || [])walk(child,seen);else if(proxy?.now)walk(proxy.now,seen);};walk(selected);
+          result.groups[id]={...result.groups[id],balanced:true,activeIds:[...active],httpStatus:active.size?'ok':'unmeasured',ping:null};
+        }
         const group=groups.find(g=>g.id===id);
-        if(group?.kind==='region'){result.groups[id].blocked=selected==='REJECT';result.groups[id].fallbackActive=!!group.regionSettings?.fallbackId && !!tags.get(selected) && proxies[`${tag}-choice`]?.now!==`${tag}-primary`;}
+        if(group?.kind==='region'){result.groups[id].blocked=selected==='REJECT';result.groups[id].fallbackActive=!!group.regionSettings?.fallbackId && (!!tags.get(selected) || balanced) && proxies[`${tag}-choice`]?.now!==`${tag}-primary`;}
       }
       const current = new Map();
       for (const connection of snapshot.connections || []) {

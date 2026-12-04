@@ -80,7 +80,8 @@ export class SharedGatewayHealth {
     else{
      const candidates=plan.choices.map(name=>({...evaluate(name,path,plan.kind==='native' && name===plan.pool),name}));
      let best;
-     if(plan.kind==='native' && candidates[0]?.state==='ok')best=candidates[0];
+     if(plan.kind==='balance')best=candidates.find(candidate=>candidate.state==='ok');
+     else if(plan.kind==='native' && candidates[0]?.state==='ok')best=candidates[0];
      else if(plan.kind==='fallback' || plan.kind==='native' && plan.nativeType==='fallback')best=priority(plan.kind==='native'?candidates.slice(1):candidates);
      else{
       const eligible=plan.kind==='native'?candidates.slice(1):candidates;
@@ -88,7 +89,7 @@ export class SharedGatewayHealth {
       const current=eligible.find(candidate=>candidate.name===data.proxies[tag]?.now && candidate.state==='ok');
       if(best && current && current.delay-best.delay<=plan.tolerance)best=current;
      }
-     choices.set(tag,best?.name || 'REJECT');
+     choices.set(tag,best?(plan.kind==='balance'?plan.pool:best.name):'REJECT');
      result=best || {state:candidates.some(candidate=>candidate.state==='checking')?'checking':'error'};
     }
     // A malformed cyclic graph is path-dependent; do not memoize its result.

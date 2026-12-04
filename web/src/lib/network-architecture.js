@@ -37,7 +37,7 @@ export function buildNetworkArchitecture(snapshot,{unavailable=false,loading=fal
  }
  for(const group of groups){
   const memberIds=expandConnectionGroup(groups,group.id,{includeFallback:true}),selected=telemetry?.groups?.[group.id]?.selectedId;
-  const state=group.enabled===false?'disabled':telemetry?.groups?.[group.id]?.blocked?'blocked':selected?(telemetry?.groups?.[group.id]?.httpStatus==='ok'?'healthy':byId.get('gateway:'+selected)?.state || 'unknown'):memberIds.length&&memberIds.every(id=>['error','disabled','blocked'].includes(byId.get('gateway:'+id)?.state))?'blocked':'unknown';
+  const state=group.enabled===false?'disabled':telemetry?.groups?.[group.id]?.blocked?'blocked':telemetry?.groups?.[group.id]?.balanced && telemetry.groups[group.id].httpStatus==='ok'?'healthy':selected?(telemetry?.groups?.[group.id]?.httpStatus==='ok'?'healthy':byId.get('gateway:'+selected)?.state || 'unknown'):memberIds.length&&memberIds.every(id=>['error','disabled','blocked'].includes(byId.get('gateway:'+id)?.state))?'blocked':'unknown';
   addNode({id:'group:'+group.id,kind:'gatewayGroup',icon:'connections',name:group.name,detailKey:'architecture.connectionGroup',state},2);
  }
  for(const group of groups)for(const id of new Set(connectionGroupRuntimeLinks(group,{includeFallback:true}))){const selected=telemetry?.groups?.[group.id]?.selectedId,active=id===selected || expandConnectionGroup(groups,id,{includeFallback:true}).includes(selected);addEdge((groups.some(row=>row.id===id)?'group:':'gateway:')+id,'group:'+group.id,{state:active?byId.get('gateway:'+selected)?.state:'unknown'});}

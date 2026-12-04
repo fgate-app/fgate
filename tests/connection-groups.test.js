@@ -78,7 +78,7 @@ test('groups API enforces roles and CSRF and passes groups into runtime routes',
   assert.equal((await fetch(base+'/api/connection-groups/builtin-auto',{method:'DELETE',headers})).status,400);
   assert.equal((await fetch(base+'/api/connection-groups',{method:'POST',headers:{...headers,'X-CSRF-Token':''},body:'{}'})).status,403);
   const response=await fetch(base+'/api/connection-groups',{method:'POST',headers,body:JSON.stringify({name:'Auto',members:[member]})});assert.equal(response.status,201);
-  const group=await response.json();assert.equal(routes[4].find(row=>row.id===group.id).id,group.id);
+  const group=await response.json();await fetch(base+'/api/connection-groups/'+group.id,{method:'PUT',headers,body:JSON.stringify({selection:{mode:'fallback'}})});failApply=true;assert.equal((await fetch(base+'/api/connection-groups/'+group.id,{method:'PUT',headers,body:JSON.stringify({selection:{mode:'load-balance'}})})).status,400);assert.equal(store.connectionGroups().find(g=>g.id===group.id).selection.mode,'fallback');failApply=false;assert.equal(routes[4].find(row=>row.id===group.id).id,group.id);
   const parentResponse=await fetch(base+'/api/connection-groups',{method:'POST',headers,body:JSON.stringify({name:'Parent',members:[group.id]})});assert.equal(parentResponse.status,201);const parent=await parentResponse.json();
   assert.equal((await fetch(base+'/api/connection-groups/'+group.id,{method:'PUT',headers,body:JSON.stringify({members:[parent.id]})})).status,400);
   assert.deepEqual(store.connectionGroups().find(row=>row.id===group.id).members,[member]);
