@@ -16,7 +16,7 @@ test('module API requires admin and CSRF, forwards only fixed operations and rep
   const setup=await fetch(base+'auth/setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'admin',password:'test password 12345'})});const auth=await setup.json();
   const headers={'Content-Type':'application/json',Cookie:setup.headers.get('set-cookie').split(';')[0],'X-CSRF-Token':auth.csrf};
   assert.equal((await fetch(base+'modules',{method:'POST',headers:{Cookie:headers.Cookie,'Content-Type':'application/json'},body:'{"op":"check"}'})).status,403);
-  const rows=await(await fetch(base+'modules',{headers})).json();assert.equal(rows.modules.length,4);assert.equal(rows.modules[1].runtimeState,'connecting');assert.equal(rows.modules[2].id,'domain-lists');
+  const rows=await(await fetch(base+'modules',{headers})).json();assert.equal(rows.modules.length,5);assert.equal(rows.modules[1].runtimeState,'connecting');assert.equal(rows.modules[2].id,'domain-lists');
   assert.equal((await fetch(base+'modules',{method:'POST',headers,body:'{"op":"shell"}'})).status,400);
   assert.equal((await fetch(base+'modules',{method:'POST',headers,body:JSON.stringify({op:'update',id:'mihomo',version:'v2.0.0',url:'https://evil.example'})})).status,202);
   assert.deepEqual(calls.at(-1),{op:'update',id:'mihomo',version:'v2.0.0'});

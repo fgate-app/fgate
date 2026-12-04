@@ -1,3 +1,4 @@
+import {CdnRanges} from './cdn-ranges.js';
 import {compareTlsRecords,RecordActions,recordConfig,recordsEnabled} from './tls-records.js';
 import {compareTlsFingerprints,FingerprintActions,fingerprintConfig,tlsFingerprintKey} from './tls-fingerprints.js';
 import {ServiceIconCache} from './service-icon-cache.js';
@@ -82,7 +83,7 @@ moduleVersions.frp=JSON.parse(readFileSync(new URL('./access-points/assets.json'
 moduleVersions.outline = modulesLock.bundledModules?.find(module=>module.id==='outline')?.version || '—';
 moduleVersions.zapret = modulesLock.sourceModules?.find(module => module.id === 'zapret2')?.commit?.slice(0, 7) || '—';
 moduleVersions['domain-lists'] = modulesLock.sourceModules?.find(module => module.id === 'metacube-rules')?.commit?.slice(0, 7) || '—';
-export function createServer(store, { supervisor = null, filter = null, interfaces = listInterfaces, zapretProbe = null, zapretApply = applyZapret, networkApply = applyNetwork, domainListUpdate = updateDomainLists, accessPoints = null, gatewayDeployments = null, inlineDelay = 5000, modulesHelper = moduleCommand, networkTraffic = null, diagnosticUplink = probeUplink, diagnosticEndpoint = probeGatewayEndpoint, diagnosticEndpointDns = probeEndpointDns, diagnosticDns = probeDnsMatrix, diagnosticSni = probeSni, diagnosticStrategies = diagnoseProxyStrategies, diagnosticFingerprints = compareTlsFingerprints, diagnosticRecords = compareTlsRecords, diagnosticRoute = probeEndpointRoute, diagnosticMtu = probeMtu, diagnosticComparison = compareProxyPaths, diagnosticBlocklist = null, diagnosticListFetch = null,resourceFetch = null, maintenanceRuntime = null, cloudRestoreCheck = null, telegramOptions = {}, iconOptions = {} } = {}) {
+export function createServer(store, { supervisor = null, filter = null, interfaces = listInterfaces, zapretProbe = null, zapretApply = applyZapret, networkApply = applyNetwork, domainListUpdate = updateDomainLists, accessPoints = null, gatewayDeployments = null, inlineDelay = 5000, modulesHelper = moduleCommand, networkTraffic = null, diagnosticUplink = probeUplink, diagnosticEndpoint = probeGatewayEndpoint, diagnosticEndpointDns = probeEndpointDns, diagnosticDns = probeDnsMatrix, diagnosticSni = probeSni, diagnosticStrategies = diagnoseProxyStrategies, diagnosticFingerprints = compareTlsFingerprints, diagnosticRecords = compareTlsRecords, diagnosticRoute = probeEndpointRoute, diagnosticMtu = probeMtu, diagnosticComparison = compareProxyPaths, diagnosticBlocklist = null, diagnosticListFetch = null,resourceFetch = null, diagnosticCdn = null, maintenanceRuntime = null, cloudRestoreCheck = null, telegramOptions = {}, iconOptions = {} } = {}) {
   let maintenanceBusy=false,activeWrites=0;
   const backups=new ConfigurationBackups(store);
   recoverConfigurationFiles(store.db,backups.stateDir);
@@ -107,7 +108,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   const resourceDownload=resourceFetch || createResourceFetch({gateways:()=>downloadGateways(store,supervisor)});
   const serviceIcons=new ServiceIconCache({fetchImpl:resourceDownload,...iconOptions});
   const telegram=new TelegramNotifications(store,{fetchImpl:resourceDownload,...telegramOptions});
-  const telegramTimer=setInterval(()=>{if(!maintenanceBusy)telegram.tick(n=>observeTelegramRuntime(n,{store,supervisor,filter,accessPoints,modulesHelper:async()=>{const result=await modulesHelper('status');if(result.ok)result.modules.push(domainUpdates.snapshot(),diagnosticListUpdates.snapshot());return result;},networkStatus:process.platform==='linux'?networkStatus:null})).catch(()=>{});},5000);telegramTimer.unref();
+  const telegramTimer=setInterval(()=>{if(!maintenanceBusy)telegram.tick(n=>observeTelegramRuntime(n,{store,supervisor,filter,accessPoints,modulesHelper:async()=>{const result=await modulesHelper('status');if(result.ok)result.modules.push(domainUpdates.snapshot(),diagnosticListUpdates.snapshot(),cdnUpdates.snapshot());return result;},networkStatus:process.platform==='linux'?networkStatus:null})).catch(()=>{});},5000);telegramTimer.unref();
   diagnosticBlocklist ||= new DiagnosticBlocklist({fetchImpl:diagnosticListFetch || resourceDownload});
   const gatewaySubscriptions=new GatewaySubscriptions(store,{fetchImpl:resourceDownload,probeLocation:createSubscriptionLocationProbe({egressFor:()=>{const direct=store.profiles().find(p=>p.engine==='direct'),endpoint=direct && supervisor?.locationEndpoints?.get(direct.id);return endpoint?{port:endpoint.port,username:'fg-geo',password:endpoint.secret}:null;}}),knownLocation:id=>{const profile=store.profiles().find(p=>p.id===id),value=profile && supervisor?.gatewayLocations?.get(profile);return value?.status==='ok'?{countryCode:value.countryCode}:null;},serialize:action=>inlineChanges.enqueue(action),apply:()=>applyRoutesIfReady(store,supervisor),validate:snapshot=>assertNoResolvedAccessPointGateway([snapshot],()=>accessPoints.repository.all())});
   const canCheckGateways=()=>!maintenanceBusy && !diagnosticRunning && !['pending','applying'].includes(inlineChanges.status().state);
@@ -159,12 +160,15 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   };
   const domainUpdates=new DomainListUpdates({current:()=>{const value=domainListsStatus();return value.loaded && !value.partial && value.repository==='MetaCubeX/meta-rules-dat'?value.ref:null;},fetchImpl:resourceDownload,details:()=>{const value=domainListsStatus();return {loaded:value.loaded,updatedAt:value.updatedAt,presetCount:value.presets.length};},update:(ref,progress)=>refreshDomainLists({ref,...progress})});
   const diagnosticListUpdates=new DomainListUpdates({id:diagnosticBlocklistSource.id,repository:diagnosticBlocklistSource.repository,current:()=>diagnosticBlocklist.status().ref,details:()=>diagnosticBlocklist.status(),update:(ref,progress)=>diagnosticBlocklist.update(ref,progress),fetchImpl:diagnosticListFetch || resourceDownload});
-  const updateChecksAvailable=()=>!maintenanceBusy && !diagnosticRunning && !domainUpdates.task && !diagnosticListUpdates.task && !domainRefresh;
+  const cdnRanges=diagnosticCdn || new CdnRanges({directory:resolve(backups.stateDir,'cdn-ranges'),fetchImpl:resourceDownload});
+  const cdnUpdates=new DomainListUpdates({id:'cdn-ranges',needsRefresh:()=>{const value=cdnRanges.snapshot().metadata;return value.stale || value.cacheState!=='current';},current:()=>cdnRanges.snapshot().metadata.sha256,details:()=>cdnRanges.snapshot().metadata,check:async()=>(await cdnRanges.inspect()).sha256,update:(version,progress)=>cdnRanges.update({expected:version,...progress})});
+  const updateChecksAvailable=()=>!maintenanceBusy && !diagnosticRunning && !domainUpdates.task && !diagnosticListUpdates.task && !cdnUpdates.task && !domainRefresh;
   const checkUpdates=async()=>{
     const result=await modulesHelper('check',undefined,undefined,downloadGateways(store,supervisor));
     if(!result.ok)return result;
     if(!domainUpdates.task)domainUpdates.start('check');
     if(!diagnosticListUpdates.task)diagnosticListUpdates.start('check');
+    if(!cdnUpdates.task)cdnUpdates.start('check');
     return result;
   };
 
@@ -343,6 +347,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
         if(req.method==='POST' && !['check','update'].includes(body.op))return send(400,{error:"Unknown update operation."});
         if(req.method==='POST')eventMetadata=moduleAuditDetail(body);
         if(req.method==='POST' && body.id!=='system' && isReleaseManagedModule(body.id))return send(400,{error:'This module is updated with the application.'});
+        if(req.method==='POST' && body.id==='cdn-ranges'){try{const result=cdnUpdates.start(body.op,body.version);if(body.op==='update')telegram.beginUpdate(body.id);return send(202,result);}catch(error){return send(error.status || 400,{error:error.message});}}
         if(req.method==='POST' && body.id==='diagnostic-blocklist'){try{const result=diagnosticListUpdates.start(body.op,body.version);if(body.op==='update')telegram.beginUpdate(body.id);return send(202,result);}catch(error){return send(error.status || 400,{error:error.message});}}
         if(req.method==='POST' && body.id==='domain-lists'){try{const result=domainUpdates.start(body.op,body.version);if(body.op==='update')telegram.beginUpdate(body.id);return send(202,result);}catch(error){return send(error.status || 400,{error:error.message});}}
         const result=req.method==='POST' && body.op==='check' && !body.id?await checkUpdates():await modulesHelper(req.method==='GET'?'status':body.op,body.id,body.version,req.method==='POST'?downloadGateways(store,supervisor):[],body.channel);
@@ -350,7 +355,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
         if(req.method==='POST' && body.op==='update')telegram.beginUpdate(body.id);
         if(req.method==='GET'){
           for(const module of result.modules)if(module.id==='frp')module.runtimeState=await accessPoints.moduleState?.() || 'unknown';
-          result.modules.push(domainUpdates.snapshot(),diagnosticListUpdates.snapshot());
+          result.modules.push(domainUpdates.snapshot(),diagnosticListUpdates.snapshot(),cdnUpdates.snapshot());
         }
         return send(req.method==='POST'?202:200,result);
       }
@@ -479,7 +484,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
             releaseGateway=await diagnosticGatewaySession(store,supervisor,id,{signal:controller.signal});
             if(!gatewayUsesTcpOnly(store.profiles(),id))await supervisor.checkGatewayConnection?.(id,{signal:controller.signal});
             const fakeIpRanges=[store.dnsSettings(),supervisor._lastSettings].filter(settings=>settings?.enhancedMode==='fake-ip').map(settings=>settings.fakeIpRange).filter(Boolean);
-            const blocklistLookup=diagnosticBlocklist.snapshot();
+            const blocklistLookup=diagnosticBlocklist.snapshot(),cdnSnapshot=cdnRanges.snapshot();
             const isolatedTls=async(collector,actions,{signal,onProgress})=>{
               const snapshot=store.profileSnapshot(id),key=fingerprintState(id),context=supervisor.diagnosticFingerprintContext?.(id);
               const isCurrent=()=>fingerprintState(id)===key && (!context?.matchesConfig || context.matchesConfig(snapshot.config.config)) && (!context?.isCurrent || context.isCurrent());
@@ -494,6 +499,8 @@ export function createServer(store, { supervisor = null, filter = null, interfac
                 ...(gatewayUsesLantern(store.profiles(),id)?{lantern:async options=>{const lanternId=gatewayInChain(store.profiles(),id,'lantern')?.id;const result=await waitForLantern(supervisor.lantern?.entries.get(lanternId),options);if(result.outcome==='ok')await supervisor.checkGatewayConnection?.(id,{signal:options.signal});return result;}}:{}),
                 ...(gatewayInChain(store.profiles(),id,'tor')?{tor:async options=>{const torId=gatewayInChain(store.profiles(),id,'tor')?.id;const result=await waitForTor(supervisor.tor?.entries.get(torId),options);if(result.outcome==='ok')await supervisor.checkGatewayConnection?.(id,{signal:options.signal});return result;}}:{}),
                 prepare:async()=>{let engines=[];try{engines=supervisor.diagnosticEngines?.(id) || [];}catch{}environment=await diagnosticEnvironment({engines,python:true,zapret:checks.endpoint || diagnosticProfile.engine==='zapret'});return environment;},
+                cdn:cdnSnapshot,
+                fakeIpRanges,
                 identity,
                 blocklist:domain=>blocklistLookup(domain),
                 gateway:options=>supervisor.diagnoseGateway(id,options),

@@ -49,7 +49,7 @@ export class TelegramNotifications{
    if(match){const key='journal-'+match[1],value=match[2]==='failed'?'failed':'ready';this.state.observations[key]={...(this.state.observations[key] || {value:value==='failed'?'unknown':value}),pending:value,since:Math.min(this.now(),Date.parse(e.timestamp))};}
   }
  }
- beginUpdate(id){if(!['system','mihomo','xray','adguard','zapret','frp','domain-lists','diagnostic-blocklist'].includes(id))return;this.state.observations['update-'+id]={value:'installing',pending:'installing',since:this.now()};this.persist();}
+ beginUpdate(id){if(!['system','mihomo','xray','adguard','zapret','frp','domain-lists','diagnostic-blocklist','cdn-ranges'].includes(id))return;this.state.observations['update-'+id]={value:'installing',pending:'installing',since:this.now()};this.persist();}
  async tick(snapshot){if(this.closed || this.ticking)return;this.ticking=true;const generation=this.generation;
   try{const cfg=readTelegram(this.repo);if(!cfg.enabled){this.state.queue=[];this.state.observations={};this.state.cursor=Number(this.store.db.prepare('SELECT max(id) AS id FROM events').get().id)||0;this.persist();return;}
    this.journal();for(const id of ['wifi','dhcp']){const entry=this.state.observations['journal-'+id];if(entry)this.observe('journal-'+id,entry.pending,{category:'services',component:id==='wifi'?'Wi-Fi access point':'DHCP',kind:'health',failed:entry.pending==='failed'});}if(snapshot)await snapshot(this);if(this.closed || generation!==this.generation)return;this.persist();await this.deliver();

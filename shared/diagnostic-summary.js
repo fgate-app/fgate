@@ -213,7 +213,7 @@ export function diagnosticGroups(report,options={}){
  if(!report.targetReports){const cards=diagnosticSummary(report,options);return cards.length?[{id:'gateway',title:'Gateway checks',cards}]:[];}
  const common=diagnosticSummary(report,options).filter(card=>!card.target && card.id!=='websites');
  return [...(common.length?[{id:'gateway',title:'Gateway checks',cards:common}]:[]),...report.targetReports.filter(target=>!(target.skippedReason==='proxy-endpoint-unreachable' && target.attempts?.every(row=>row.observation==='not-run'))).map(target=>({
-  id:target.domain,title:target.domain,domain:true,
+  id:target.domain,title:target.domain,domain:true,cdn:target.cdn,
   cards:diagnosticSummary({...target,gatewayKind:report.gatewayKind,path:{...target.path,configChanged:report.path?.configChanged || target.path?.configChanged}},options)
    .filter(card=>card.id!=='configuration').map(card=>({...card,id:card.id+':'+target.domain}))
  }))];

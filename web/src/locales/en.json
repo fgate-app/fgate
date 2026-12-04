@@ -2638,5 +2638,17 @@
   "TLS record splitting comparison requires VLESS TCP/TLS without flow, Mux, VLESS encryption or transport headers.": "TLS record splitting comparison requires VLESS TCP/TLS without flow, Mux, VLESS encryption or transport headers.",
   "TLS record splitting requires VLESS TCP/TLS without flow, Mux, VLESS encryption or transport headers.": "TLS record splitting requires VLESS TCP/TLS without flow, Mux, VLESS encryption or transport headers.",
   "The original connection failure could not be confirmed. TLS record splitting was not tested.": "The original connection failure could not be confirmed. TLS record splitting was not tested.",
-  "TLS record splitting cannot preserve additional TLS security settings.": "TLS record splitting cannot preserve additional TLS security settings."
+  "TLS record splitting cannot preserve additional TLS security settings.": "TLS record splitting cannot preserve additional TLS security settings.",
+  "Cloudflare IP ranges": "Cloudflare IP ranges",
+  "Cloudflare reference only; this does not establish a blocking cause.": "Cloudflare reference only; this does not establish a blocking cause.",
+  "The website IP was not observed; infrastructure could not be compared.": "The website IP was not observed; infrastructure could not be compared.",
+  "Synthetic DNS address; infrastructure cannot be determined.": "Synthetic DNS address; infrastructure cannot be determined.",
+  "Matches a published Cloudflare range.": "Matches a published Cloudflare range.",
+  "Not in this Cloudflare source; other infrastructure is possible.": "Not in this Cloudflare source; other infrastructure is possible.",
+  "Cloudflare reference data is unavailable.": "Cloudflare reference data is unavailable.",
+  "Reference date: {date}; version: {version}": "Reference date: {date}; version: {version}",
+  "Reference data is outdated.": "Reference data is outdated.",
+  "Official Cloudflare IP list": "Official Cloudflare IP list",
+  "Observed destination address": "Observed destination address",
+  "Address from DNS": "Address from DNS"
 }

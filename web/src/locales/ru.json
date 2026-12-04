@@ -2638,5 +2638,17 @@
   "TLS record splitting comparison requires VLESS TCP/TLS without flow, Mux, VLESS encryption or transport headers.": "Для сравнения нужен VLESS TCP/TLS без flow, Mux, VLESS encryption и заголовков транспорта.",
   "TLS record splitting requires VLESS TCP/TLS without flow, Mux, VLESS encryption or transport headers.": "Для разбиения TLS-записей нужен VLESS TCP/TLS без flow, Mux, VLESS encryption и заголовков транспорта.",
   "The original connection failure could not be confirmed. TLS record splitting was not tested.": "Отказ исходного подключения подтвердить не удалось. Разбиение TLS-записей не проверялось.",
-  "TLS record splitting cannot preserve additional TLS security settings.": "Разбиение TLS-записей не может сохранить дополнительные настройки защиты этого конфига."
+  "TLS record splitting cannot preserve additional TLS security settings.": "Разбиение TLS-записей не может сохранить дополнительные настройки защиты этого конфига.",
+  "Cloudflare IP ranges": "Диапазоны IP Cloudflare",
+  "Cloudflare reference only; this does not establish a blocking cause.": "Справочные данные Cloudflare. Совпадение не доказывает причину блокировки.",
+  "The website IP was not observed; infrastructure could not be compared.": "IP сайта не удалось получить в этой проверке; сравнить инфраструктуру нельзя.",
+  "Synthetic DNS address; infrastructure cannot be determined.": "Синтетический адрес DNS; определить инфраструктуру по нему нельзя.",
+  "Matches a published Cloudflare range.": "Входит в опубликованный диапазон Cloudflare.",
+  "Not in this Cloudflare source; other infrastructure is possible.": "Не найден в этом списке Cloudflare. Это не исключает другие сети доставки контента.",
+  "Cloudflare reference data is unavailable.": "Справочный список Cloudflare недоступен.",
+  "Reference date: {date}; version: {version}": "Дата получения списка: {date}; версия: {version}",
+  "Reference data is outdated.": "Справочный список устарел.",
+  "Official Cloudflare IP list": "Официальный список IP Cloudflare",
+  "Observed destination address": "Адрес назначения соединения",
+  "Address from DNS": "Адрес из ответа DNS"
 }

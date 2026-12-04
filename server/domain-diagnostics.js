@@ -1,3 +1,4 @@
+import {diagnosticCdn} from './diagnostic-cdn.js';
 import {endpointStopsWebsites,websiteSteps,endpointOnlyReport} from './diagnostic-phases.js';
 import {diagnosticDomainUrl,diagnosticSampleTargets,diagnosticTargetLimits} from '../shared/diagnostic-targets.js';
 import {diagnosticSummary} from '../shared/diagnostic-summary.js';
@@ -12,7 +13,8 @@ export async function diagnoseDomains({domains,local=false,checks,profile,signal
  const report={version:1,domains:[],attempts:[],targetReports:[],progress:{state:'running',startedAt,steps},diagnosis:{cause:null,confidence:'undetermined'}};
  diagnosticContext(report,profile);
  report.attempts=report.targetReports.flatMap(row=>row.attempts);
- const emit=()=>onProgress({type:'progress',progress:structuredClone(report.progress),report:structuredClone(report)});
+ const annotate=()=>{if(services.cdn)for(const target of report.targetReports || [])target.cdn=diagnosticCdn(target,services.cdn,{fakeIpRanges:services.fakeIpRanges});};
+ const emit=()=>{annotate();onProgress({type:'progress',progress:structuredClone(report.progress),report:structuredClone(report)});};
  const run=async(step,work,save)=>{
   if(signal?.aborted)throw Object.assign(Error('Diagnostic cancelled.'),{code:'ABORTED'});
   if(expired.signal.aborted){step.state='skipped';step.reason='budget-exhausted';return;}
@@ -154,7 +156,7 @@ export async function diagnoseDomains({domains,local=false,checks,profile,signal
   report.outcome=endpointFailure?(report.pathComparison?.outcome==='same-success'?'partial':'failed'):!report.attempts.length?'unavailable':report.attempts.every(row=>row.outcome==='ok')?'ok':report.attempts.some(row=>row.outcome==='ok')?'partial':report.attempts.every(row=>row.outcome==='unavailable')?'unavailable':'failed';
   report.finishedAt=new Date().toISOString();
   report.limits={budgetSeconds:budgetMs/1000,...(endpointFailure?{}:{domains:report.domains.length,maxSampleBytes:diagnosticTargetLimits.maxSampleBytes})};
-  diagnosticContext(report,profile);return report;
+  annotate();diagnosticContext(report,profile);return report;
  }finally{clearTimeout(timer);}
 }
 

@@ -23,13 +23,13 @@ test('busy, unavailable, concurrent, interrupted and malformed schedules are bou
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
-test('automatic checks use only check operation and include both catalogs without a browser',async()=>{
+test('automatic checks use only check operation and include catalogs and CDN reference without a browser',async()=>{
  const {Store}=await import('../server/store.js');const {createServer}=await import('../server/index.js');
  const dir=mkdtempSync(join(tmpdir(),'fg-auto-api-')),previous=process.env.FREEDOMGATE_STATE_DIR;process.env.FREEDOMGATE_STATE_DIR=dir;
  const store=new Store(':memory:'),calls=[],sources=[];let busy=false;
  const server=createServer(store,{modulesHelper:async(...args)=>{calls.push(args);return busy?{ok:false,status:409}:{ok:true,accepted:true};},resourceFetch:async url=>{sources.push(String(url));return {ok:true,json:async()=>({sha:'a'.repeat(40)})};}});
  try{
   busy=true;assert.equal(await server.checkUpdates(),false);assert.equal(sources.length,0);busy=false;
-  assert.equal(await server.checkUpdates(),true);await new Promise(r=>setImmediate(r));assert.equal(sources.length,2);assert.ok(sources.some(url=>url.includes('MetaCubeX')));assert.ok(calls.every(args=>args[0]==='check' && args[1]===undefined && args[2]===undefined));
+  assert.equal(await server.checkUpdates(),true);await new Promise(r=>setImmediate(r));assert.equal(sources.length,3);assert.ok(sources.includes('https://api.cloudflare.com/client/v4/ips'));assert.ok(sources.some(url=>url.includes('MetaCubeX')));assert.ok(calls.every(args=>args[0]==='check' && args[1]===undefined && args[2]===undefined));
  }finally{server.emit('close');await server.cleanup;store.close();if(previous===undefined)delete process.env.FREEDOMGATE_STATE_DIR;else process.env.FREEDOMGATE_STATE_DIR=previous;rmSync(dir,{recursive:true,force:true});}
 });

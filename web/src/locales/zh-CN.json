@@ -2755,5 +2755,17 @@
   "TLS record splitting comparison requires VLESS TCP/TLS without flow, Mux, VLESS encryption or transport headers.": "比较需要不含 flow、Mux、VLESS encryption 或传输头的 VLESS TCP/TLS。",
   "TLS record splitting requires VLESS TCP/TLS without flow, Mux, VLESS encryption or transport headers.": "TLS 记录拆分需要不含 flow、Mux、VLESS encryption 或传输头的 VLESS TCP/TLS。",
   "The original connection failure could not be confirmed. TLS record splitting was not tested.": "未能确认原始连接失败，未测试 TLS 记录拆分。",
-  "TLS record splitting cannot preserve additional TLS security settings.": "TLS 记录拆分无法保留此配置中的额外 TLS 安全设置。"
+  "TLS record splitting cannot preserve additional TLS security settings.": "TLS 记录拆分无法保留此配置中的额外 TLS 安全设置。",
+  "Cloudflare IP ranges": "Cloudflare IP 范围",
+  "Cloudflare reference only; this does not establish a blocking cause.": "仅供 Cloudflare 基础设施参考，不代表已确定封锁原因。",
+  "The website IP was not observed; infrastructure could not be compared.": "本次检查未观察到网站 IP，无法比较基础设施。",
+  "Synthetic DNS address; infrastructure cannot be determined.": "DNS 合成地址，无法据此确定基础设施。",
+  "Matches a published Cloudflare range.": "属于 Cloudflare 公布的 IP 范围。",
+  "Not in this Cloudflare source; other infrastructure is possible.": "不在此 Cloudflare 列表中，仍可能使用其他内容分发网络。",
+  "Cloudflare reference data is unavailable.": "Cloudflare 参考数据不可用。",
+  "Reference date: {date}; version: {version}": "列表获取时间：{date}；版本：{version}",
+  "Reference data is outdated.": "参考数据已过期。",
+  "Official Cloudflare IP list": "Cloudflare 官方 IP 列表",
+  "Observed destination address": "观察到的目标地址",
+  "Address from DNS": "DNS 返回的地址"
 }

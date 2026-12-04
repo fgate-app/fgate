@@ -15,7 +15,7 @@ import {exportDiagnosticReport} from '../../../shared/diagnostic-report.js';
 import {usePreferences} from '../preferences.js';
 const props=defineProps({open:Boolean,profile:Object,profiles:Array,api:Function});
 const emit=defineEmits(['close']);
-const {t}=usePreferences();
+const {t,locale}=usePreferences();
 const phase=ref('settings'),progress=ref(null),elapsed=ref(0);let clock;
 const report=ref(null),loading=ref(false),error=ref(''),uplink=ref(true),endpointCheck=ref(true);
 const dnsFamily=ref('4'),tlsVersionsCheck=ref(false),http3Check=ref(false),mtuCheck=ref(false);
@@ -149,6 +149,12 @@ function returnToSettings(){stop();report.value=null;progress.value=null;error.v
     <section class="diagnostic-section">
      <section v-for="group in groups" :key="group.id" class="diagnostic-section diagnostic-domain-group" :data-testid="'diagnostic-group-'+group.id">
      <h4>{{group.domain?group.title:t(group.title)}}</h4>
+     <div v-if="group.cdn" class="diagnostic-muted" data-testid="diagnostic-cdn">
+      <p>{{t('Cloudflare reference only; this does not establish a blocking cause.')}} <a :href="group.cdn.metadata.reference" target="_blank" rel="noopener noreferrer">{{t('Official Cloudflare IP list')}}</a></p>
+      <p v-if="!group.cdn.addresses.length">{{t('The website IP was not observed; infrastructure could not be compared.')}}</p>
+      <p v-for="row in group.cdn.addresses" :key="row.address">{{row.address}} · {{t(row.observations?.some(value=>value.endsWith('-target'))?'Observed destination address':'Address from DNS')}} · {{t(row.reason==='synthetic-dns-address'?'Synthetic DNS address; infrastructure cannot be determined.':row.state==='in-source'?'Matches a published Cloudflare range.':row.state==='not-in-source'?'Not in this Cloudflare source; other infrastructure is possible.':'Cloudflare reference data is unavailable.')}}</p>
+      <p v-if="group.cdn.metadata.loaded">{{t('Reference date: {date}; version: {version}',{date:new Date(group.cdn.metadata.fetchedAt).toLocaleString(locale),version:group.cdn.metadata.sha256.slice(0,7)})}}<template v-if="group.cdn.metadata.stale"> · {{t('Reference data is outdated.')}}</template></p>
+     </div>
      <div class="diagnostic-findings">
       <details v-for="card in group.cards" :key="card.id" class="diagnostic-finding" :data-state="card.state" :data-testid="'diagnostic-finding-'+card.id">
        <summary><AppIcon class="diagnostic-finding-icon" :name="['failed','partial'].includes(card.state)?'close':'check'" /><span>{{t(card.title)}}</span><span class="diagnostic-muted diagnostic-result-state">{{t(card.statusMessage || findingStates[card.state] || findingStates.unavailable)}}<AppIcon name="chevron" /></span></summary>

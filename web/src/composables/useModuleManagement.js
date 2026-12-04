@@ -108,6 +108,8 @@ const moduleRows = computed(() => {
     version: catalogLoaded?(domainCatalog.value?.ref?.slice(0,7) || versions['domain-lists'] || '—'):'—',
     status: !domainCatalog.value ? t('Неизвестно') : catalogLoaded ? t('Работает') : t('Не загружен')
   }, {
+    id:'cdn-ranges',name:t('Cloudflare IP ranges'),version:versions['cdn-ranges'] || '—',status:!updateFor('cdn-ranges')?t('Неизвестно'):t(updateFor('cdn-ranges').loaded?'Работает':'Не загружен')
+  }, {
     id:'diagnostic-blocklist',
     name:t('Diagnostic domain list')+' · Re:filter',
     version:versions['diagnostic-blocklist'] || '—',
