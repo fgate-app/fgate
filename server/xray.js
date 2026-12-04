@@ -1,3 +1,5 @@
+import {supportsTlsRecordRuntime} from '../shared/xray-tls-records.js';
+import {diagnosticVersion} from './diagnostic-metadata.js';
 import {wrapXhttpStream,xhttpDownloadStream} from '../shared/xray-xhttp.js';
 import {stopManagedProcess} from './managed-process.js';
 import {moduleBinary} from './module-paths.js';
@@ -19,10 +21,11 @@ export class XraySupervisor {
  }
  status(){return {state:!existsSync(this.binary)?'unavailable':[...this.entries.values()].some(entry=>!entry.process)?'error':this.entries.size?'running':'stopped',running:this.entries.size,ready:[...this.entries.values()].filter(entry=>entry.process).length};}
  async prepare(configs,{signal}={}){
-  const next=new Map(),created=[];
+  const next=new Map(),created=[];let recordRuntime;
   try{
    for(const row of configs.filter(row=>row.engine==='xray')){
     const config=normalizeXrayProfile(row.config);
+    if(config.outbounds[0].streamSettings.finalmask){recordRuntime??=await diagnosticVersion('xray',this.binary);if(!supportsTlsRecordRuntime(recordRuntime))throw Error('The installed Xray cannot run the verified TLS record splitting profile.');}
     const hash=xrayClientKey(config,row.wrapEndpoint);
     let entry=this.entries.get(row.profile_id);
     if(!entry || entry.hash!==hash || !entry.process){

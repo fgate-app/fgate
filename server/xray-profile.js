@@ -1,3 +1,5 @@
+import {isDeepStrictEqual} from 'node:util';
+import {normalizeTlsRecordMask} from '../shared/xray-tls-records.js';
 import {isXhttp,validateXhttp,parseXhttpObject} from '../shared/xray-xhttp.js';
 import {validateXrayMux} from '../shared/xray-mux.js';
 import {normalizeXraySecurity} from '../shared/xray-security.js';
@@ -70,6 +72,8 @@ export function normalizeXrayProfile(input){
   const source=outbound.streamSettings.tlsSettings;
   outbound.streamSettings.tlsSettings=Object.fromEntries(['serverName','fingerprint','alpn','allowInsecure','pinnedPeerCertificateChainSha256','pinnedPeerCertSha256','verifyPeerCertByName'].filter(key=>source[key]!==undefined).map(key=>[key,source[key]]));
  }
+ const records=normalizeTlsRecordMask(stream,{flow:user.flow,mux:source.mux,encryption:user.encryption});
+ if(records){if(!isDeepStrictEqual(outbound.streamSettings.tlsSettings,stream.tlsSettings))throw Error('TLS record splitting cannot preserve additional TLS security settings.');outbound.streamSettings.finalmask=records;}
  if(source.mux!==undefined && source.mux!==null)validateXrayMux({...outbound,mux:source.mux});
  if(source.mux && typeof source.mux==='object')outbound.mux=structuredClone(source.mux);
  for(const key of ['xhttpSettings','splithttpSettings'])if(outbound.streamSettings[key]!==undefined)validateXhttp(outbound.streamSettings[key]);

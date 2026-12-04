@@ -1,3 +1,4 @@
+import {compareTlsRecords,RecordActions,recordConfig,recordsEnabled} from './tls-records.js';
 import {compareTlsFingerprints,FingerprintActions,fingerprintConfig,tlsFingerprintKey} from './tls-fingerprints.js';
 import {ServiceIconCache} from './service-icon-cache.js';
 import {RegionalGateways} from './regional-gateways.js';
@@ -81,13 +82,13 @@ moduleVersions.frp=JSON.parse(readFileSync(new URL('./access-points/assets.json'
 moduleVersions.outline = modulesLock.bundledModules?.find(module=>module.id==='outline')?.version || '—';
 moduleVersions.zapret = modulesLock.sourceModules?.find(module => module.id === 'zapret2')?.commit?.slice(0, 7) || '—';
 moduleVersions['domain-lists'] = modulesLock.sourceModules?.find(module => module.id === 'metacube-rules')?.commit?.slice(0, 7) || '—';
-export function createServer(store, { supervisor = null, filter = null, interfaces = listInterfaces, zapretProbe = null, zapretApply = applyZapret, networkApply = applyNetwork, domainListUpdate = updateDomainLists, accessPoints = null, gatewayDeployments = null, inlineDelay = 5000, modulesHelper = moduleCommand, networkTraffic = null, diagnosticUplink = probeUplink, diagnosticEndpoint = probeGatewayEndpoint, diagnosticEndpointDns = probeEndpointDns, diagnosticDns = probeDnsMatrix, diagnosticSni = probeSni, diagnosticStrategies = diagnoseProxyStrategies, diagnosticFingerprints = compareTlsFingerprints, diagnosticRoute = probeEndpointRoute, diagnosticMtu = probeMtu, diagnosticComparison = compareProxyPaths, diagnosticBlocklist = null, diagnosticListFetch = null,resourceFetch = null, maintenanceRuntime = null, cloudRestoreCheck = null, telegramOptions = {}, iconOptions = {} } = {}) {
+export function createServer(store, { supervisor = null, filter = null, interfaces = listInterfaces, zapretProbe = null, zapretApply = applyZapret, networkApply = applyNetwork, domainListUpdate = updateDomainLists, accessPoints = null, gatewayDeployments = null, inlineDelay = 5000, modulesHelper = moduleCommand, networkTraffic = null, diagnosticUplink = probeUplink, diagnosticEndpoint = probeGatewayEndpoint, diagnosticEndpointDns = probeEndpointDns, diagnosticDns = probeDnsMatrix, diagnosticSni = probeSni, diagnosticStrategies = diagnoseProxyStrategies, diagnosticFingerprints = compareTlsFingerprints, diagnosticRecords = compareTlsRecords, diagnosticRoute = probeEndpointRoute, diagnosticMtu = probeMtu, diagnosticComparison = compareProxyPaths, diagnosticBlocklist = null, diagnosticListFetch = null,resourceFetch = null, maintenanceRuntime = null, cloudRestoreCheck = null, telegramOptions = {}, iconOptions = {} } = {}) {
   let maintenanceBusy=false,activeWrites=0;
   const backups=new ConfigurationBackups(store);
   recoverConfigurationFiles(store.db,backups.stateDir);
   const root = resolve('web/dist');
   let diagnosticRunning=false;
-  const fingerprintActions=new FingerprintActions();
+  const fingerprintActions=new FingerprintActions(),recordActions=new RecordActions();
   const fingerprintState=id=>{
     const rows=[],seen=new Set();let snapshot=store.profileSnapshot(id);
     while(snapshot){if(seen.has(snapshot.profile.id))throw Error('Gateway chain contains a cycle.');seen.add(snapshot.profile.id);rows.push(snapshot);snapshot=snapshot.profile.gateway_id?store.profileSnapshot(snapshot.profile.gateway_id):null;}
@@ -429,16 +430,21 @@ export function createServer(store, { supervisor = null, filter = null, interfac
         }catch(error){return send(error.status || 400,{error:error.message,...(error.code?{code:error.code,inUse:error.inUse}: {})});}
       }
       if(key==='GET /api/connection-groups') return send(200,automaticGateways.groups());
-      if(req.method==='POST' && /^\/api\/profiles\/[\w-]+\/tls-fingerprint$/.test(url.pathname)){
+      if(req.method==='POST' && /^\/api\/profiles\/[\w-]+\/(tls-fingerprint|tls-records)$/.test(url.pathname)){
         const id=url.pathname.split('/')[3];
         if(diagnosticRunning || gatewaySubscriptions.isBusy(id))return send(409,{error:'Wait for the current operation to finish.'});
-        try{return send(200,await inlineChanges.enqueue(()=>fingerprintActions.change(id,body.actionId,body.fingerprint,{key:()=>fingerprintState(id),write:async value=>{
+        const records=url.pathname.endsWith('/tls-records'),actions=records?recordActions:fingerprintActions,configure=records?recordConfig:fingerprintConfig;
+        const write=async value=>{
           const previous=store.profileSnapshot(id);if(!previous)throw Error('Gateway not found.');
-          const row=fingerprintConfig(previous,value);store.db.prepare('UPDATE profile_configs SET config=? WHERE profile_id=?').run(row.config,id);const written=fingerprintState(id);
+          const row=configure(previous,value);store.db.prepare('UPDATE profile_configs SET config=? WHERE profile_id=?').run(row.config,id);const written=fingerprintState(id);
           try{await applyRoutesIfReady(store,supervisor);}
           catch(error){if(store.profileSnapshot(id)?.config?.config===row.config)store.db.prepare('UPDATE profile_configs SET config=? WHERE profile_id=?').run(previous.config.config,id);await applyRoutesIfReady(store,supervisor).catch(()=>{});throw error;}
-          if(fingerprintState(id)!==written)throw Error('The fingerprint result is stale. Run diagnostics again.');return written;
-        }})));}catch(error){return send(409,{error:error.message});}
+          if(fingerprintState(id)!==written)throw Error(records?'The TLS record result is stale. Run diagnostics again.':'The fingerprint result is stale. Run diagnostics again.');return written;
+        };
+        try{return send(200,await inlineChanges.enqueue(async()=>{
+          if(records && body.disable===true){if(!recordsEnabled(store.profileSnapshot(id)))throw Error('TLS record splitting is not enabled.');await write(undefined);return {ok:true,applied:false};}
+          return actions.change(id,body.actionId,records?body.variant:body.fingerprint,{key:()=>fingerprintState(id),write});
+        }));}catch(error){return send(409,{error:error.message});}
       }
       if(req.method==='POST' && /^\/api\/profiles\/[\w-]+\/diagnostics$/.test(url.pathname)) {
         const id=url.pathname.split('/')[3];
@@ -460,7 +466,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
           }catch(error){return send(400,{error:error.message});}
           const controller=new AbortController(),abort=()=>controller.abort();
           const streaming=req.headers.accept==='application/x-ndjson';
-          const checks={https:true,tlsFingerprints:!localDiagnostic && !['tor','lantern','geph'].includes(diagnosticProfile.engine) && body.tlsFingerprints===true,endpoint:!localDiagnostic && !['tor','lantern','geph'].includes(diagnosticProfile.engine) && body.endpoint===true,uplink:!localDiagnostic && body.uplink===true,dns:body.dns===true,sni:body.sni===true,transfer:body.transfer===true,tlsVersions:body.tlsVersions===true,http3:body.http3===true && !gatewayUsesTcpOnly(store.profiles(),id),mtu:!localDiagnostic && !['tor','lantern','geph'].includes(diagnosticProfile.engine) && body.endpoint===true && body.mtu===true,pairedTransfer:!localDiagnostic && body.pairedTransfer===true,speedtest:body.speedtest===true,protocols:body.protocols===true};
+          const checks={https:true,tlsRecords:!localDiagnostic && !['tor','lantern','geph'].includes(diagnosticProfile.engine) && body.tlsRecords===true,tlsFingerprints:!localDiagnostic && !['tor','lantern','geph'].includes(diagnosticProfile.engine) && body.tlsFingerprints===true,endpoint:!localDiagnostic && !['tor','lantern','geph'].includes(diagnosticProfile.engine) && body.endpoint===true,uplink:!localDiagnostic && body.uplink===true,dns:body.dns===true,sni:body.sni===true,transfer:body.transfer===true,tlsVersions:body.tlsVersions===true,http3:body.http3===true && !gatewayUsesTcpOnly(store.profiles(),id),mtu:!localDiagnostic && !['tor','lantern','geph'].includes(diagnosticProfile.engine) && body.endpoint===true && body.mtu===true,pairedTransfer:!localDiagnostic && body.pairedTransfer===true,speedtest:body.speedtest===true,protocols:body.protocols===true};
           const parameters={domains,...(checks.tlsVersions || checks.http3?{protocolDns:{provider:providers[0],family:4}}:{}),...(checks.dns?{dns:{providers,family:dnsFamily}}:{}),...(checks.endpoint?{endpoint:{...endpointDns,providers:[...new Set([endpointDns.provider,...(body.dnsProviders?providers:[])])].slice(0,2),tcpCapture:body.tcpCapture===true}}:{})};
           const startedAt=new Date().toISOString();let environment;
           const identity=()=>{let value;try{value=supervisor.gatewayLocations?.get(diagnosticProfile);}catch{}return {state:value?.status==='ok'?'available':'unavailable',observation:'cached-gateway-location',...(value?.status==='ok'?Object.fromEntries(['ip','country','countryCode','city','provider','asn','source','checkedAt'].map(key=>[key,value[key] ?? null])):{})};};
@@ -474,6 +480,13 @@ export function createServer(store, { supervisor = null, filter = null, interfac
             if(!gatewayUsesTcpOnly(store.profiles(),id))await supervisor.checkGatewayConnection?.(id,{signal:controller.signal});
             const fakeIpRanges=[store.dnsSettings(),supervisor._lastSettings].filter(settings=>settings?.enhancedMode==='fake-ip').map(settings=>settings.fakeIpRange).filter(Boolean);
             const blocklistLookup=diagnosticBlocklist.snapshot();
+            const isolatedTls=async(collector,actions,{signal,onProgress})=>{
+              const snapshot=store.profileSnapshot(id),key=fingerprintState(id),context=supervisor.diagnosticFingerprintContext?.(id);
+              const isCurrent=()=>fingerprintState(id)===key && (!context?.matchesConfig || context.matchesConfig(snapshot.config.config)) && (!context?.isCurrent || context.isCurrent());
+              const value=await collector({snapshot,...context,runtimeAvailable:!!context,wrapped:!!snapshot.profile.gateway_id,signal,onProgress,isCurrent});
+              if(value.recommendations?.length && isCurrent())value.actionId=actions.remember(id,snapshot,key,value.recommendations);
+              return value;
+            };
             const result=await diagnoseDomains({domains,checks,...(diagnosticProfile.engine==='tor'?{budgetMs:420000}:{}),profile:diagnosticProfile,local:localDiagnostic,signal:controller.signal,
               onProgress:value=>event({...value,report:decorate({...value.report,egressIdentity:identity()})}),
               services:{
@@ -498,13 +511,8 @@ export function createServer(store, { supervisor = null, filter = null, interfac
                     getControl:controlId=>supervisor.diagnosticControl?.(controlId),
                     isCurrent:()=>proxySnapshotFingerprint(store.profileSnapshot(id))===initial});
                 },
-                tlsFingerprints:async({signal,onProgress})=>{
-                  const snapshot=store.profileSnapshot(id),key=fingerprintState(id),context=supervisor.diagnosticFingerprintContext?.(id);
-                  const isCurrent=()=>fingerprintState(id)===key && (!context?.matchesConfig || context.matchesConfig(snapshot.config.config)) && (!context?.isCurrent || context.isCurrent());
-                  const value=await diagnosticFingerprints({snapshot,...context,runtimeAvailable:!!context,wrapped:!!snapshot.profile.gateway_id,signal,onProgress,isCurrent});
-                  if(value.recommendations?.length && isCurrent())value.actionId=fingerprintActions.remember(id,snapshot,key,value.recommendations);
-                  return value;
-                },
+                tlsFingerprints:options=>isolatedTls(diagnosticFingerprints,fingerprintActions,options),
+                tlsRecords:options=>isolatedTls(diagnosticRecords,recordActions,options),
                 strategies:({signal,onProgress,endpoint,domain})=>{const snapshot=store.profileSnapshot(id),initial=proxySnapshotFingerprint(snapshot);return diagnosticStrategies({snapshot,endpoint,domain,signal,onProgress,isCurrent:()=>proxySnapshotFingerprint(store.profileSnapshot(id))===initial});},
                 dnsDirect:(request,options)=>diagnosticDns({...request,providers,family:dnsFamily},options),
                 dnsGateway:options=>supervisor.diagnoseGatewayDns(id,{...options,providers,family:dnsFamily}),

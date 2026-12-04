@@ -18,9 +18,9 @@ export function gatewayEditor(snapshot){
  if(row.engine==='geph')return {type:'geph',fields:{},gatewayId:snapshot.profile.gateway_id || null,hasKey:!!snapshot.gephEnvelope};
  if(row.engine==='lantern')return {type:'lantern',fields:{},gatewayId:snapshot.profile.gateway_id || snapshot.profile.gatewayId || null};
  if(row.engine==='tor')return {type:'tor',settings:normalizeTorSettings(JSON.parse(row.config))};
- let type,fields={};
+ let type,fields={},tlsRecordSplit=false;
  if(row.engine==='xray'){
-  type='vless';const out=normalizeXrayProfile(row.config).outbounds[0];
+  type='vless';const out=normalizeXrayProfile(row.config).outbounds[0];tlsRecordSplit=!!out.streamSettings.finalmask;
   for(const [f,path] of Object.entries(paths(out))){const value=path.reduce((v,k)=>v?.[k],out);fields[f]=Array.isArray(value)?value.join(', '):(value ?? '');}
   Object.assign(fields,xrayMuxDraft(out),xhttpDraft(out.streamSettings.xhttpSettings));
   fields.publicKey ||= out.streamSettings?.realitySettings?.password || '';
@@ -35,7 +35,7 @@ export function gatewayEditor(snapshot){
  }else if(/^socks5?:\/\//i.test(row.config)){
   type='socks5';const u=new URL(row.config);fields={server:u.hostname.replace(/^\[|\]$/g,''),port:Number(u.port || 1080),username:decodeURIComponent(u.username),password:decodeURIComponent(u.password)};
  }else throw new Error("The configuration is not available for editing.");
- return {type,gatewayId:snapshot.profile.gateway_id || null,dpiBypass:row.engine==='outline' && snapshot.profile.dpi_bypass===1,fields:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,String(v)]))};
+ return {type,...(tlsRecordSplit?{tlsRecordSplit:true}:{}),gatewayId:snapshot.profile.gateway_id || null,dpiBypass:row.engine==='outline' && snapshot.profile.dpi_bypass===1,fields:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,String(v)]))};
 }
 export function editGatewayConfig(snapshot,input){
  const original=gatewayEditor(snapshot);

@@ -19,6 +19,7 @@ const {t}=usePreferences();
 const phase=ref('settings'),progress=ref(null),elapsed=ref(0);let clock;
 const report=ref(null),loading=ref(false),error=ref(''),uplink=ref(true),endpointCheck=ref(true);
 const dnsFamily=ref('4'),tlsVersionsCheck=ref(false),http3Check=ref(false),mtuCheck=ref(false);
+const recordsCheck=ref(false),recordEnabled=ref(false),recordApplied=ref(false);
 const pairedTransferCheck=ref(false),fingerprintsCheck=ref(false),fingerprintApplied=ref(false),fingerprintSaving=ref(false);
 const transferCheck=ref(false),speedCheck=ref(false),protocolCheck=ref(true),tcpCapture=ref(false);
 const endpointDnsSource=ref('doh'),endpointDnsProvider=ref('');
@@ -36,9 +37,9 @@ const hasEndpoint=computed(()=>props.profile && !['direct','zapret','block','tor
 watch(endpointDnsProvider,value=>{if(dnsSecond.value===value)dnsSecond.value=dnsProviders.value.find(row=>row.id!==value)?.id || '';});
 const groups=computed(()=>diagnosticGroups(report.value,{providers:dnsProviders.value}));
 const overview=computed(()=>diagnosticOverview(report.value));
-const stepLabels={'tls-fingerprints':'TLS fingerprint comparison','tls-fingerprint':'TLS fingerprint comparison',geph:'Connecting to the Geph network',lantern:'Connecting to the Lantern proxy network',tor:'Connecting to the Tor network',mtu:'Route MTU to the proxy server',http3:'HTTP/3 and QUIC','tls-versions':'TLS 1.2 and TLS 1.3','paired-transfer':'Same download through both paths',blocklist:'Domain blocklist lookup','path-comparison':'Comparing connection paths','server-route':'Route to the proxy server',strategies:'Testing DPI bypass strategies',strategy:'Testing DPI bypass strategies',preparing:'Preparing checks',websites:'Opening websites',server:'Reaching the proxy server',internet:'Internet access without the gateway','dns-direct':'Website address lookup without the gateway','dns-gateway':'Website address lookup through this connection','sni-direct':'Website name check without the gateway','sni-gateway':'Website name check through this connection',downloads:'Downloading files',speedtest:'Gateway speedtest',protocols:'TCP and UDP through the gateway'};
+const stepLabels={'tls-records':'TLS record splitting comparison','tls-record':'TLS record splitting comparison','tls-fingerprints':'TLS fingerprint comparison','tls-fingerprint':'TLS fingerprint comparison',geph:'Connecting to the Geph network',lantern:'Connecting to the Lantern proxy network',tor:'Connecting to the Tor network',mtu:'Route MTU to the proxy server',http3:'HTTP/3 and QUIC','tls-versions':'TLS 1.2 and TLS 1.3','paired-transfer':'Same download through both paths',blocklist:'Domain blocklist lookup','path-comparison':'Comparing connection paths','server-route':'Route to the proxy server',strategies:'Testing DPI bypass strategies',strategy:'Testing DPI bypass strategies',preparing:'Preparing checks',websites:'Opening websites',server:'Reaching the proxy server',internet:'Internet access without the gateway','dns-direct':'Website address lookup without the gateway','dns-gateway':'Website address lookup through this connection','sni-direct':'Website name check without the gateway','sni-gateway':'Website name check through this connection',downloads:'Downloading files',speedtest:'Gateway speedtest',protocols:'TCP and UDP through the gateway'};
 const completed=computed(()=>progress.value?.steps?.filter(row=>['finished','skipped'].includes(row.state)).length || 0);
-const currentStep=computed(()=>progress.value?.steps?.find(row=>['tls-fingerprint','strategy','control-selection','path-comparison-attempt'].includes(row.kind) && row.state==='running') || progress.value?.steps?.find(row=>row.state==='running'));
+const currentStep=computed(()=>progress.value?.steps?.find(row=>['tls-record','tls-fingerprint','strategy','control-selection','path-comparison-attempt'].includes(row.kind) && row.state==='running') || progress.value?.steps?.find(row=>row.state==='running'));
 const clockText=computed(()=>`${Math.floor(elapsed.value/60)}:${String(elapsed.value%60).padStart(2,'0')}`);
 function receive(event){
  if(event.progress)progress.value=event.progress;
@@ -56,23 +57,28 @@ async function load(){
  if(domainError.value){error.value=t(domainError.value);return;}
  try{domains.value=normalizeDiagnosticDomains(domains.value);localStorage.setItem('fg.diagnostic-domains',JSON.stringify(domains.value));}catch{}
  stop();phase.value='running';const current=revision;report.value=null;progress.value=null;elapsed.value=0;error.value='';loading.value=true;controller=new AbortController();const began=Date.now();clock=setInterval(()=>{elapsed.value=Math.floor((Date.now()-began)/1000);},1000);
- try{const value=await props.api('profiles/'+props.profile.id+'/diagnostics',{method:'POST',body:JSON.stringify({tlsFingerprints:hasEndpoint.value && fingerprintsCheck.value,uplink:!localDiagnostic.value && uplink.value,endpoint:hasEndpoint.value && endpointCheck.value,tcpCapture:hasEndpoint.value && endpointCheck.value && tcpCapture.value,endpointDnsSource:endpointDnsSource.value,endpointDnsProvider:endpointDnsProvider.value || undefined,dns:dnsCheck.value,tlsVersions:tlsVersionsCheck.value,http3:http3Check.value,mtu:hasEndpoint.value && endpointCheck.value && mtuCheck.value,dnsFamily:Number(dnsFamily.value),domains:domains.value,dnsProviders:compareDns.value?[endpointDnsProvider.value,dnsSecond.value]:[endpointDnsProvider.value],transfer:transferCheck.value,pairedTransfer:!localDiagnostic.value && pairedTransferCheck.value,speedtest:speedCheck.value,protocols:protocolCheck.value,sni:sniCheck.value}),signal:controller.signal,onDiagnosticEvent:event=>{if(current===revision)receive(event);}});if(current===revision){report.value=value;progress.value=value.progress || progress.value;}}
+ try{const value=await props.api('profiles/'+props.profile.id+'/diagnostics',{method:'POST',body:JSON.stringify({tlsRecords:hasEndpoint.value && recordsCheck.value,tlsFingerprints:hasEndpoint.value && fingerprintsCheck.value,uplink:!localDiagnostic.value && uplink.value,endpoint:hasEndpoint.value && endpointCheck.value,tcpCapture:hasEndpoint.value && endpointCheck.value && tcpCapture.value,endpointDnsSource:endpointDnsSource.value,endpointDnsProvider:endpointDnsProvider.value || undefined,dns:dnsCheck.value,tlsVersions:tlsVersionsCheck.value,http3:http3Check.value,mtu:hasEndpoint.value && endpointCheck.value && mtuCheck.value,dnsFamily:Number(dnsFamily.value),domains:domains.value,dnsProviders:compareDns.value?[endpointDnsProvider.value,dnsSecond.value]:[endpointDnsProvider.value],transfer:transferCheck.value,pairedTransfer:!localDiagnostic.value && pairedTransferCheck.value,speedtest:speedCheck.value,protocols:protocolCheck.value,sni:sniCheck.value}),signal:controller.signal,onDiagnosticEvent:event=>{if(current===revision)receive(event);}});if(current===revision){report.value=value;progress.value=value.progress || progress.value;}}
  catch(failure){if(current===revision && failure.name!=='AbortError'){error.value=failure.message;if(progress.value)progress.value={...progress.value,state:'interrupted'};report.value={...(report.value || {attempts:[]}),progress:progress.value || {state:'interrupted',steps:[]}};}}
  finally{if(current===revision){clearInterval(clock);loading.value=false;phase.value='result';}}
 }
-watch(()=>[props.open,props.profile?.id],()=>{if(props.open && props.profile){stop();phase.value='settings';report.value=null;progress.value=null;elapsed.value=0;error.value='';uplink.value=props.profile.engine!=='tor';endpointCheck.value=true;tcpCapture.value=false;endpointDnsSource.value='doh';endpointDnsProvider.value='';dnsCheck.value=false;tlsVersionsCheck.value=false;http3Check.value=false;mtuCheck.value=false;dnsFamily.value='4';domains.value=savedDomains();transferCheck.value=false;pairedTransferCheck.value=false;fingerprintsCheck.value=false;fingerprintApplied.value=false;speedCheck.value=false;protocolCheck.value=true;sniCheck.value=false;compareDns.value=false;loadDnsCatalog();}else stop();},{immediate:true});
+watch(()=>[props.open,props.profile?.id],()=>{if(props.open && props.profile){stop();phase.value='settings';report.value=null;progress.value=null;elapsed.value=0;error.value='';uplink.value=props.profile.engine!=='tor';endpointCheck.value=true;tcpCapture.value=false;endpointDnsSource.value='doh';endpointDnsProvider.value='';dnsCheck.value=false;tlsVersionsCheck.value=false;http3Check.value=false;mtuCheck.value=false;dnsFamily.value='4';domains.value=savedDomains();transferCheck.value=false;pairedTransferCheck.value=false;fingerprintsCheck.value=false;recordsCheck.value=false;recordApplied.value=false;recordEnabled.value=false;loadRecordSetting();fingerprintApplied.value=false;speedCheck.value=false;protocolCheck.value=true;sniCheck.value=false;compareDns.value=false;loadDnsCatalog();}else stop();},{immediate:true});
 onBeforeUnmount(stop);
 function close(){stop();emit('close');}
-async function applyFingerprint(value){
+async function loadRecordSetting(){
+ const current=revision;if(props.profile?.engine!=='xray')return;
+ try{const value=await props.api('profiles/'+props.profile.id+'/config');if(current===revision && props.open)recordEnabled.value=value.tlsRecordSplit===true;}catch{}
+}
+async function applyTlsVariant(kind,value,disable=false){
  if(fingerprintSaving.value)return;const current=revision;fingerprintSaving.value=true;error.value='';
- try{const result=await props.api('profiles/'+props.profile.id+'/tls-fingerprint',{method:'POST',body:JSON.stringify({actionId:report.value.tlsFingerprints.actionId,fingerprint:value})});if(current===revision)fingerprintApplied.value=result.applied;}
+ const records=kind==='records',field=records?'tlsRecords':'tlsFingerprints';
+ try{const result=await props.api('profiles/'+props.profile.id+(records?'/tls-records':'/tls-fingerprint'),{method:'POST',body:JSON.stringify(disable?{disable:true}:{actionId:report.value[field].actionId,[records?'variant':'fingerprint']:value})});if(current===revision){if(records){recordApplied.value=result.applied;recordEnabled.value=result.applied;}else fingerprintApplied.value=result.applied;}}
  catch(failure){if(current===revision)error.value=failure.message;}finally{fingerprintSaving.value=false;}
 }
 function exportReport(){
  const url=URL.createObjectURL(new Blob([JSON.stringify(exportDiagnosticReport(report.value),null,2)],{type:'application/json'}));
  const link=document.createElement('a');link.href=url;link.download='freedomgate-diagnostics.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-function returnToSettings(){stop();report.value=null;progress.value=null;error.value='';elapsed.value=0;fingerprintApplied.value=false;phase.value='settings';}
+function returnToSettings(){stop();report.value=null;progress.value=null;error.value='';elapsed.value=0;fingerprintApplied.value=false;recordApplied.value=false;phase.value='settings';}
 </script>
 <template>
  <AppDialog :open="open" wide :label="t('Диагностика шлюза')" :title="t('Gateway diagnostics {name}',{name:profile?.name || ''})" @close="close">
@@ -87,6 +93,8 @@ function returnToSettings(){stop();report.value=null;progress.value=null;error.v
     <AppSwitch v-model="sniCheck" :disabled="loading" :label="t('Compare SNI and IP addresses')" data-testid="diagnostic-sni-switch" />
     <AppSwitch v-if="hasEndpoint && endpointCheck" v-model="mtuCheck" :disabled="loading" :label="t('Route MTU to the proxy server')" data-testid="diagnostic-mtu-switch" />
     <AppSwitch v-if="!tcpOnlyPath" v-model="http3Check" :disabled="loading" :label="t('Check HTTP/3 and QUIC')" data-testid="diagnostic-http3-switch" />
+    <AppSwitch v-if="hasEndpoint" v-model="recordsCheck" :disabled="loading" :label="t('Compare TLS record splitting for a failed proxy')" data-testid="diagnostic-records-switch" />
+    <AppButton v-if="recordEnabled" variant="secondary" :disabled="fingerprintSaving" data-testid="record-disable" @click="applyTlsVariant('records',undefined,true)">{{t('Turn off TLS record splitting')}}</AppButton>
     <AppSwitch v-if="hasEndpoint" v-model="fingerprintsCheck" :disabled="loading" :label="t('Compare TLS fingerprints for a failed proxy')" data-testid="diagnostic-fingerprints-switch" />
     <AppSwitch v-model="tlsVersionsCheck" :disabled="loading" :label="t('Compare TLS 1.2 and TLS 1.3')" data-testid="diagnostic-tls-versions-switch" />
     <AppSwitch v-model="transferCheck" :disabled="loading" :label="t('Receive data from websites')" data-testid="diagnostic-transfer-switch" />
@@ -147,10 +155,16 @@ function returnToSettings(){stop();report.value=null;progress.value=null;error.v
        <div class="diagnostic-detail">
         <p v-if="card.description">{{t(card.description)}}</p><p>{{t(card.message,card.params)}}</p><p v-if="card.next && card.id.startsWith('xray-connection')">{{t(card.next)}}</p>
         <div v-if="card.id==='tls-fingerprints' && report?.tlsFingerprints?.actionId" class="form-section" data-testid="fingerprint-actions">
-         <AppButton v-if="fingerprintApplied" :disabled="fingerprintSaving" variant="secondary" data-testid="fingerprint-restore" @click="applyFingerprint('restore')">{{t('Restore original TLS fingerprint')}}</AppButton>
-         <template v-else><AppButton v-for="value in report.tlsFingerprints.recommendations" :key="value" :disabled="fingerprintSaving" variant="secondary" :data-testid="'fingerprint-apply-'+value" @click="applyFingerprint(value)">{{t('Apply {fingerprint} to this gateway',{fingerprint:value==='chrome'?'Chrome':'Firefox'})}}</AppButton></template>
+         <AppButton v-if="fingerprintApplied" :disabled="fingerprintSaving" variant="secondary" data-testid="fingerprint-restore" @click="applyTlsVariant('fingerprints','restore')">{{t('Restore original TLS fingerprint')}}</AppButton>
+         <template v-else><AppButton v-for="value in report.tlsFingerprints.recommendations" :key="value" :disabled="fingerprintSaving" variant="secondary" :data-testid="'fingerprint-apply-'+value" @click="applyTlsVariant('fingerprints',value)">{{t('Apply {fingerprint} to this gateway',{fingerprint:value==='chrome'?'Chrome':'Firefox'})}}</AppButton></template>
          <p v-if="profile?.subscriptionId">{{t('Subscription updates may replace this TLS fingerprint setting.')}}</p>
          <p v-if="fingerprintApplied" role="status">{{t('TLS fingerprint applied to this gateway.')}}</p>
+        </div>
+        <div v-if="card.id==='tls-records' && report?.tlsRecords?.actionId" class="form-section" data-testid="record-actions">
+         <AppButton v-if="recordApplied" :disabled="fingerprintSaving" variant="secondary" data-testid="record-restore" @click="applyTlsVariant('records','restore')">{{t('Restore original TLS records')}}</AppButton>
+         <AppButton v-else :disabled="fingerprintSaving" variant="secondary" data-testid="record-apply" @click="applyTlsVariant('records','two-records')">{{t('Apply TLS record splitting to this gateway')}}</AppButton>
+         <p v-if="profile?.subscriptionId">{{t('Subscription updates may replace this connection setting.')}}</p>
+         <p v-if="recordApplied" role="status">{{t('TLS record splitting applied to this gateway.')}}</p>
         </div>
         <dl v-if="card.rows?.length" class="diagnostic-list"><div v-for="(row,index) in card.rows" :key="index" class="diagnostic-check"><dt>{{row.label?t(row.label):row.target}}<template v-if="row.operation"> · {{t(row.operation)}}</template></dt><dd>{{t(row.message,row.params)}}<p v-for="(detail,detailIndex) in row.details" :key="detailIndex">{{t(detail.message,detail.params)}}</p><p v-if="row.redirects" class="diagnostic-muted">{{t('Redirects: {chain}',{chain:row.redirects})}}</p></dd></div></dl>
        </div>
