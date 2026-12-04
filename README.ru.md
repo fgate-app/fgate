@@ -22,6 +22,8 @@ FreedomGate помогает сохранить доступ к сайтам и 
 
 ![Настройка правил для доменов и IP](docs/images/domain-ip-rules-ru.png)
 
+![Редактирование правила для доменов и IP](docs/images/domain-ip-rule-editor-ru.png)
+
 ### Список шлюзов
 
 ![Список шлюзов FreedomGate](docs/images/gateways-ru.png)

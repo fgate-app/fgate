@@ -22,6 +22,8 @@ These screenshots use fictional data. Gateway addresses come from documentation-
 
 ![Domain and IP rule settings](docs/images/domain-ip-rules-en.png)
 
+![Domain and IP rule editor](docs/images/domain-ip-rule-editor-en.png)
+
 ### Gateways
 
 ![FreedomGate gateway list](docs/images/gateways-en.png)
