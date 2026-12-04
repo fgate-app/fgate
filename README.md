@@ -1,115 +1,128 @@
 # FreedomGate
 
-> **Альфа-версия.** FreedomGate активно разрабатывается. Не все функции могут работать так, как задумано: возможны ошибки, нестабильные подключения и изменения поведения между версиями. Перед использованием в основной домашней сети проверьте систему на одном устройстве, сохраните резервную копию и возможность вернуться к прежнему подключению.
+**English** | [Русский](README.ru.md)
 
-FreedomGate помогает сохранить доступ к сайтам и приложениям, когда привычный VPN перестаёт работать, отдельные протоколы блокируются, а разные устройства требуют разных настроек. Он объединяет VPN-подключения, обход DPI, Tor и другие способы доступа и позволяет управлять ими через понятный веб-интерфейс.
+> **Alpha software.** FreedomGate is under active development. Some features may not work as intended, connections may be unstable, and behavior can change between versions. Try it with one device before using it for your home network. Keep a configuration backup and a way to restore your previous connection.
 
-Сервис предназначен, прежде всего, для домашнего использования: для тех, кто умеет настроить роутер или установить Linux, но не хочет вручную собирать конфигурации нескольких сетевых программ. FreedomGate устанавливается на отдельное устройство — например, мини-ПК или Raspberry Pi — и обслуживает подключённые к нему устройства.
+FreedomGate helps keep websites and apps accessible when a familiar VPN stops working, protocols are blocked, or different devices need different routes. It brings VPN connections, DPI bypass, Tor, and other access methods together in one web interface.
 
-Сегодня работает один способ подключения, завтра — другой. Задача FreedomGate — дать возможность сменить выход, собрать цепочку подключений и понять причину сбоя, сохраняя привычные правила для домашней сети.
+It is designed primarily for home users who can configure a router or install Linux but would rather avoid maintaining several networking tools by hand. Install FreedomGate on a separate Linux device, such as a mini PC or Raspberry Pi, and route your client devices through it.
 
-## Как это работает
+A connection method that works today may stop working tomorrow. FreedomGate lets you switch exits, chain connections, and investigate failures while keeping your home network's routing rules.
+
+## Interface
+
+These screenshots use fictional data. Gateway addresses come from documentation-only address ranges; no real gateway addresses or keys are shown.
+
+### Network map
+
+![FreedomGate network map](docs/images/network-map-en.png)
+
+### Domain and IP rule settings
+
+![Domain and IP rule settings](docs/images/domain-ip-rules-en.png)
+
+### Gateways
+
+![FreedomGate gateway list](docs/images/gateways-en.png)
+
+## How it works
 
 ```text
-Домашние устройства
-        ↓
-FreedomGate: DNS и правила маршрутизации для доменов, сетей и устройств
-        ↓
-Прямой доступ / VPN / цепочка VPN / обход DPI / Tor / Lantern / Geph
-        ↓
-     Интернет
+Home devices
+     ↓
+FreedomGate: DNS and routing rules for domains, networks, and devices
+     ↓
+Direct / VPN / VPN chain / DPI bypass / Tor / Lantern / Geph
+     ↓
+  Internet
 ```
 
-Ядро системы — **[mihomo](https://github.com/MetaCubeX/mihomo)**. Оно принимает трафик и направляет его согласно правилам: например, местные региональные сайты — напрямую, зарубежные сайты или отдельные устройства — через VPN.
+The routing core is **[mihomo](https://github.com/MetaCubeX/mihomo)**. It receives traffic and sends it through the route selected by your rules: for example, local services directly and other websites or particular devices through a VPN.
 
-FreedomGate добавляет к ядру управление подключениями, подписками, сетью, диагностикой и резервными копиями. Дополнительные модули расширяют способы доступа:
+FreedomGate adds connection management, subscriptions, network configuration, diagnostics, and backups. Additional modules extend the available access methods:
 
-| Основные компонент | Для чего используется |
+| Component | Purpose |
 |---|---|
-| **Xray** | Подключения на базе Xray, в том числе VLESS с REALITY, и развёртывание собственных VPN-серверов |
-| **Outline SDK** | Shadowsocks, включая конфигурации с префиксом. К сожаление ядро mihomo не умеет работать с префиксами в shadowsocks конфигах                 |
-| **zapret2** | Изменение способа передачи пакетов для обхода некоторых видов DPI-фильтрации |
-| **Tor и Snowflake** | Альтернативный TCP-выход в интернет через сеть Tor; Snowflake помогает подключиться к ней через посредников |
-| **Lantern** | Экспериментальный TCP-шлюз через внешние прокси Lantern; можно завернуть в другой шлюз |
-| **Geph** | Экспериментальный TCP-шлюз с личным ключом аккаунта Geph; поддерживает заворачивание через другие шлюзы |
-| **AdGuard Home** |  DoH и DoT DNS резолверы помогают спрятаться от правайдера и избежать подмены DNS на уровне сети. И конечно фильтрация рекламы и трекеров  |
-| **FRP** | Обратный канал для функции облачного доступа к FreedomGate |
+| **Xray** | Xray connections, including VLESS with REALITY, and deployment of your own VPN servers |
+| **Outline SDK** | Shadowsocks, including configurations with prefixes that mihomo does not support |
+| **zapret2** | Changes packet transmission to bypass some forms of DPI filtering |
+| **Tor and Snowflake** | An alternative TCP exit through Tor; Snowflake helps reach the Tor network through intermediaries |
+| **Lantern** | An experimental TCP gateway through external Lantern proxies; can be wrapped in another gateway |
+| **Geph** | An experimental TCP gateway using your Geph account key; supports wrapping through another gateway |
+| **AdGuard Home** | DNS, encrypted DNS resolvers, and ad/tracker filtering |
+| **FRP** | A reverse channel for FreedomGate's cloud access feature |
 
-Можно импортировать распространённые VPN- и прокси-конфигурации, включая Shadowsocks, VLESS, VMess, Trojan, Hysteria 2, TUIC и WireGuard, а также подключения в формате Clash/mihomo. Конкретный набор параметров должен поддерживаться выбранным движком: совместимость с любым конфигом из интернета не гарантируется.
+Supported imports include common VPN and proxy configurations such as Shadowsocks, VLESS, VMess, Trojan, Hysteria 2, TUIC, and WireGuard, plus supported configuration files. Compatibility depends on the protocol and its parameters; importing a configuration does not guarantee that it will work on your network.
 
-## Что можно делать
+## Key features
 
-### Настраивать доступ для домашней сети
+### Routing for your home network
 
-Создавайте правила для доменов, IP-адресов, подсетей и отдельных устройств. Направляйте трафик через конкретный шлюз, группу шлюзов, напрямую, или через обход DPI; ненужные адреса можно блокировать.
+Create rules for domains, IP addresses, subnets, and selected devices. Send traffic through a gateway, a gateway group, Direct, or DPI bypass, or block selected addresses.
 
-Для правил доступны готовые списки сервисов и IP-сетей. Список добавляется как одна привязка, а каталог можно обновлять как модуль системы: после обновления каталога правило получает новые записи автоматически. Можно дополнять его своими адресами и исключениями. Рекламные и трекинговые поднаборы отделены от сервисных.
+Ready-made service domain lists and IP network lists can be attached to rules. A list remains a reference: updating the list module updates the rule's entries automatically. Add your own addresses and exclusions alongside lists. Advertising and tracking subsets are separated from service lists.
 
-FreedomGate может создавать собственную Wi-Fi-точку доступа или обслуживать проводную клиентскую сеть, включая VLAN, с DHCP и DNS. Чтобы правила охватывали устройства существущей локальной сети, их трафик должен проходить через FreedomGate: одной установки приложения в домашней LAN недостаточно, потребуется настройка правил и маршрутов на роутере.
+FreedomGate can run its own Wi-Fi access point or serve a wired client network, including a VLAN, with DHCP and DNS. To apply rules to existing LAN devices, their traffic must pass through FreedomGate. Installing the application on the LAN alone does not achieve this; router configuration is required.
 
-### Использовать несколько путей и цепочки подключений
+### Multiple paths and connection chains
 
-Если VPN заблокирован на прямом пути, его можно попробовать **завернуть в другой работающий шлюз**:
+If a VPN is blocked on the direct path, try **wrapping it in another working gateway**:
 
 ```text
-Устройство → FreedomGate → доступный внешний шлюз → нужный VPN → интернет
+Device → FreedomGate → reachable intermediate gateway → required VPN → Internet
 ```
 
-Например, доступный промежуточный прокси может доставлять соединение до недоступного напрямую VPN-сервера. Для совместимых подключений также доступны заворачивание в Tor и отдельная настройка обхода DPI.
+An intermediate proxy may reach a VPN server that is inaccessible directly. Compatible connections can also be wrapped in Tor or use a separate DPI bypass setting.
 
-Это разные инструменты: zapret2 помогает при некоторых механизмах распознавания трафика, а промежуточный шлюз меняет путь подключения. Они не устраняют любую блокировку. Возможность цепочки зависит от протокола и поддержки TCP/UDP каждым её участником.
+These methods address different problems. zapret2 can help with some traffic recognition techniques; an intermediate gateway changes the connection path. Neither bypasses every restriction. Chaining depends on each protocol's TCP/UDP support.
 
-Шлюзы можно объединять в группы, в том числе вложенные, чтобы управлять наборами подключений.
-При отказе выбранного VPN скрытого переключения напрямую нет. При этом трафик, для которого не создано правило, по умолчанию идёт напрямую — FreedomGate не является автоматическим запретом любого выхода вне VPN по умолчанию.
+Organize gateways into groups, including nested groups. A failed VPN does not silently fall back to Direct. However, traffic without a matching rule uses Direct by default: FreedomGate does not automatically block all traffic outside VPNs.
 
-### Управлять VPN-подписками
+### VPN subscriptions
 
-Добавьте URL подписки, выберите нужные подключения и настройте период обновления. Они появятся в общем списке шлюзов и конфиги будут обновляться автоматически. Доступно и ручное обновление из подписки.
+Add a subscription URL, choose connections, and set an update interval. Its configurations appear in the main gateway list and update automatically. Manual refresh is also available.
 
-Если адрес подписки не открывается напрямую, загрузчик пробует доступные шлюзы. Тот же принцип используется для скачивания ресурсов обновлений. Подписка должна содержать поддерживаемые подключения.
+If the subscription URL cannot be reached directly, the downloader tries available gateways. Resource downloads for updates use the same approach. Subscription contents must use supported connection formats.
 
-### Развернуть собственный VPN на VPS
+### Deploy your own VPN on a VPS
 
-В списке шлюзов нажмите **«+» → «Развернуть VPN»**. Укажите адрес уже созданного VPS и доступ по SSH. FreedomGate установит сервер, создаст персональное подключение и добавит его в список шлюзов. Вдохновлено AmneziaVPN.
+In the gateway list, choose **“+” → “Deploy VPN”**. Enter the address of an existing VPS and SSH credentials. FreedomGate installs the server, creates a personal connection, and adds it to the gateway list. This workflow is inspired by AmneziaVPN.
 
-Поддерживаются VLESS с REALITY и Shadowsocks. Нужен VPS с Debian или Ubuntu и SSH-доступ от root либо с sudo без пароля. VPS пользователь приобретает и создаёт сам; FreedomGate не управляет аккаунтом хостинга. Удаление шлюза из интерфейса не означает удаления службы на VPS.
+VLESS with REALITY and Shadowsocks are supported. You need a VPS running Debian or Ubuntu and SSH access as root or with passwordless sudo. You purchase and provision the VPS yourself; FreedomGate does not manage hosting accounts. Deleting a gateway from the interface does not remove its server service from the VPS.
 
-### Диагностировать проблемы
+### Gateway diagnostics
 
-Диагностика помогает отделить проблему DNS, недоступность сервера и отказ загрузки сайтов через выбранный шлюз. Результат объясняет, что удалось проверить и на каком этапе возникла проблема; технические подробности можно скачать в JSON.
+Diagnostics help distinguish DNS failures, an unreachable proxy server, and failures to load websites through a gateway. Results explain what worked and where a check failed. Technical details can be downloaded as JSON.
 
-В зависимости от типа шлюза и выбранных опций доступны дополнительные проверки транспорта и сетевого пути, скорости и способов обхода. Тайм-аут сам по себе не считается доказательством блокировки провайдером. Успешное открытие одного сайта также не означает, что остальные будут работать.
+Depending on the gateway and selected options, additional checks cover transport, network paths, speed, and bypass strategies. A timeout alone does not prove ISP blocking, and one successful website does not prove that all others are accessible.
 
-### Сохранить настройки и перенести их
+### Configuration backups and migration
 
-В разделе **«Настройки → Система»** можно создавать резервные копии, восстанавливать конфигурацию и экспортировать её в зашифрованный файл. Файл вместе с секретной строкой подходит для переноса на другое устройство.
+Under **Settings → System**, create backups, restore configuration, and export an encrypted file. The file and its secret phrase can transfer your configuration to another device.
 
-В конфигурацию входят подключения и ключи, правила, подписки, настройки сети и пользователей. Это резервная копия настроек FreedomGate, а не образ всей операционной системы. Храните файл и секретную строку отдельно; при переносе на другое устройство проверьте соответствие сетевых интерфейсов.
+Backups include connections and keys, rules, subscriptions, network settings, and users. They contain FreedomGate configuration, not an operating system image. Store the file and secret separately. Check network interface assignments when moving to different hardware.
 
-### Уведомления Telegram
+### Telegram notifications
 
-В **«Настройки → Telegram»** администратор может подключить своего бота для
-уведомлений о сбоях, восстановлении, переключении шлюзов и обслуживании системы.
-Токен хранится зашифрованным. При потере интернета или остановке FreedomGate
-немедленная отправка невозможна; актуальные события доставляются после
-восстановления. После восстановления конфигурации бота нужно включить заново.
+An administrator can configure a bot under **Settings → Telegram** to receive notifications about failures, recovery, gateway switches, and maintenance. The token is encrypted at rest. Delivery cannot be immediate while FreedomGate is stopped or offline; relevant events are delivered after recovery. After restoring configuration, the integration must be enabled again.
 
-## Установка
+## Installation
 
-### Что потребуется
+### Requirements
 
-- Отдельный Linux-хост или виртуальная машина с доступом к необходимым сетевым интерфейсам и TUN.
-- 64-битная архитектура **ARM64** или **x86-64 (AMD64)**.
-- Права администратора и интернет для загрузки зависимостей и сборки модулей.
-- Для собственной Wi-Fi-точки — адаптер с поддержкой режима AP и подходящий драйвер Linux. Для проводных клиентов — отдельный порт либо настроенная VLAN.
+- A dedicated Linux host or VM with access to the necessary network interfaces and TUN.
+- A 64-bit **ARM64** or **x86-64 (AMD64)** system.
+- Administrator privileges and Internet access for dependencies and module builds.
+- For a Wi-Fi access point, an AP-capable adapter and Linux driver. For wired clients, a separate port or configured VLAN.
 
-Установщик поддерживает Debian 13, Ubuntu 24.04/26.04 LTS и Raspberry Pi OS 13 с 64-битной системой. Поддержка проверок установщика не означает, что каждая модель оборудования и каждая чистая установка уже испытаны.
+The native installer supports Debian 13, Ubuntu 24.04/26.04 LTS, and Raspberry Pi OS 13 with 64-bit userspace. Installer compatibility checks do not mean every hardware model and clean installation has been tested.
 
-> **На время установки может понадобиться VPN.** Ресурсы с релизами некоторых модулей и их зависимостями могут быть заблокированы вашим провайдером. В таком случае включите VPN или другой рабочий способ доступа **на устройстве, где запускается установщик**, и повторите установку. VPN только в браузере или на телефоне не обеспечивает доступ установщику. Это относится и к скачиванию компонентов при сборке Docker-образа.
+> **A VPN may be needed during installation.** Your ISP may block release servers or dependencies for some modules. Enable a VPN or another working access method **on the host running the installer**, then retry. A browser-only VPN or a VPN on your phone does not provide connectivity to the installer. This also applies when building a Docker image.
 
-### Обычная установка
+### Standard installation
 
-Установите Git, если его ещё нет, и получите исходники:
+Install prerequisites and clone the repository:
 
 ```sh
 sudo apt update
@@ -118,179 +131,173 @@ git clone --depth 1 https://github.com/fgate-app/fgate.git
 cd fgate
 ```
 
-Проверьте совместимость системы, затем запустите установку:
+Check compatibility, then install:
 
 ```sh
 sudo sh install.sh --check
 sudo sh install.sh
 ```
 
-Проверка до установки показывает конфликты портов, старые сетевые службы и
-правила firewall, текущие DNS/маршруты и свободное место. При блокирующем
-конфликте установка останавливается до загрузок и `apt`. Чужие службы
-автоматически не отключаются; сначала сохраните и согласуйте план миграции.
-Для проверки нужны Python 3, iproute2 и nftables.
+Preflight checks report port conflicts, existing network services and firewall rules, current DNS/routes, and free space. Blocking conflicts stop installation before downloads and `apt`. Existing services are not disabled automatically; plan the migration first. Preflight requires Python 3, iproute2, and nftables.
 
+Standard installation downloads a prebuilt package from [GitHub Releases](https://github.com/fgate-app/fgate/releases), verifies its Ed25519 signature and checksum, then runs the installer. ARM64 and x86-64 have separate archives. Packages include the web interface, Node.js, Tor/Snowflake, Lantern, Geph, Outline, and initial network module binaries, avoiding on-device compilation. Linux system packages for DHCP, Wi-Fi, firewall, and libraries still come from `apt`, so OS repositories must be reachable.
 
-Обычная установка скачивает готовый комплект из [GitHub Releases](https://github.com/fgate-app/fgate/releases), проверяет подпись Ed25519 и контрольную сумму перед запуском. Для ARM64 и x86-64 выпускаются отдельные архивы. Комплект содержит интерфейс, Node.js, Tor/Snowflake, Lantern, Geph, Outline и начальные версии сетевых модулей: собирать их на устройстве не нужно. Системные пакеты Linux (DHCP, Wi-Fi, firewall и библиотеки) устанавливаются через `apt`, поэтому доступ к репозиториям ОС всё равно необходим.
+### Alpha: install from source
 
-### Альфа: установка из исходников
-
-Для разработки и проверки изменений, ещё не вошедших в релиз:
+To develop or try changes that have not reached a release:
 
 ```sh
 sudo sh install.sh --alpha
 ```
 
-Этот вариант скачивает зависимости и при необходимости компилирует изменённые модули. Он занимает больше времени и требует доступа к источникам их разработчиков. В разделе «Модули» у системы можно выбрать канал **«Релизы»** либо **«Альфа · сборка из исходников»**. Недоступность релиза не переключает установку на сборку автоматически.
+This path downloads dependencies and compiles changed modules when necessary. It takes longer and needs access to upstream sources. In the system module row, use the gear beside its version to choose **Releases** or **Alpha · build from source**. Your choice is saved until you change it. An unavailable release does not automatically trigger a source build.
 
-Подпись проверяется публичным ключом `packaging/release-signing.pem` из доверенной копии репозитория; приватного ключа в приложении и релизах нет. Архивы содержат лицензии, исходники модифицированных компонентов и ссылки на их происхождение. Перед обновлением сохраните резервную копию конфигурации.
+Verification uses `packaging/release-signing.pem` from your trusted repository checkout. Private signing keys are not included. Release packages include licenses, modified component sources, and provenance references. Back up your configuration before updating.
 
-После завершения откройте в браузере:
-
-```text
-http://<локальный-IP-устройства>/
-```
-
-Создайте администратора. Затем добавьте шлюз через **«+»** в списке шлюзов, проверьте его диагностикой, настройте клиентскую сеть и правила маршрутизации. Включение сетевых настроек может изменить подключение клиентов; сначала сохраните доступ к управлению устройством.
-
-### Подключение устройств: выберите схему
-
-После установки есть два способа подключить клиентов: собственная Wi-Fi-точка FreedomGate и проводная клиентская сеть через VLAN. Их можно использовать одновременно. В обоих случаях FreedomGate выдаёт адреса **в своих клиентских подсетях**, а основной роутер обеспечивает ему выход в интернет.
-
-Названия интерфейсов ниже приведены для примера: на вашем устройстве вместо `eth0` и `wlan0` могут быть другие. Выберите их из списка в интерфейсе. Клиентские подсети не должны пересекаться между собой, с домашней сетью или с используемыми VPN-сетями. Перед применением оставьте доступ к панели через обычную домашнюю сеть и сохраните настройки роутера.
-
-#### Вариант 1. Собственная точка доступа Wi-Fi
-
-Самый простой вариант для начала: роутер продолжает работать как раньше, а телефон или компьютер подключается к отдельной Wi-Fi-сети FreedomGate.
+After installation, open:
 
 ```text
-Интернет → домашний роутер → Ethernet → FreedomGate → свой Wi-Fi → устройства
+http://<device-LAN-IP>/
 ```
 
-1. Подключите Linux-устройство с FreedomGate кабелем к домашнему роутеру. Сначала убедитесь, что у самого устройства работает интернет. Его Ethernet-адрес и маршрут настраиваются средствами ОС; FreedomGate не создаёт подключение к провайдеру автоматически.
-2. Откройте **«Настройки → Сеть»**. В поле **«Вход (uplink)»** выберите подключённый к роутеру Ethernet-интерфейс, например `eth0`.
-3. В **«Выход (клиенты)»** выберите Wi-Fi-интерфейс, например `wlan0`, а в **«Тип выхода»** — **«Точка доступа»**. Адаптер и драйвер должны поддерживать режим AP; не используйте этот же интерфейс одновременно как Wi-Fi-подключение к роутеру.
-4. Задайте SSID и пароль своей сети. Пример адреса в поле **«Подсеть клиентов»** — `10.20.0.1/24`, диапазон **«DHCP от / до»** — `10.20.0.100`–`10.20.0.200`. Дополнительную проводную сеть пока оставьте выключенной.
-5. Нажмите **«Сохранить и применить»**. Подключите одно устройство к новому SSID с автоматическим получением IP и DNS.
-6. Проверьте: клиент получил адрес из выбранного диапазона, шлюз — `10.20.0.1`, открываются несколько сайтов. Добавьте правило для тестового домена через рабочий VPN и убедитесь в разделе соединений, что выбран нужный путь.
+Create an administrator, add a gateway with **“+”**, run diagnostics, and configure the client network and routing rules. Applying network settings can interrupt client connectivity; retain a management path to the device.
 
-DHCP домашнего роутера выключать не нужно: он обслуживает другую сеть. Это самостоятельная точка доступа, но ей всё равно нужен uplink для интернета.
+### Connecting devices
 
-#### Вариант 2. Клиентская сеть через VLAN на роутере
+FreedomGate can provide its own Wi-Fi access point and a wired client network through a VLAN. Both can run at the same time. It provides DHCP **within its own client subnets**, while your main router supplies its Internet uplink.
 
-Этот вариант позволяет подключать к FreedomGate проводные устройства через управляемый роутер или коммутатор. Один кабель может одновременно передавать обычный uplink и отдельную клиентскую VLAN.
+Interface names below are examples; choose the actual interfaces in the UI. Client subnets must not overlap with each other, your home LAN, or VPN networks. Keep management access through the normal home network and back up your router settings before applying changes.
+
+#### Option 1: a standalone Wi-Fi access point
+
+This is the simplest starting point. Your router continues to work normally, while selected devices join FreedomGate's separate Wi-Fi network.
 
 ```text
-Домашняя сеть роутера ── без тега ──┐
-                                   ├── один кабель ── eth0 FreedomGate
-Клиенты отдельной VLAN ── VLAN 20 ──┘                 └─ eth0.20: DHCP и шлюз
+Internet → home router → Ethernet → FreedomGate → its Wi-Fi → devices
 ```
 
-**Нужен роутер/коммутатор с поддержкой VLAN 802.1Q.** В примере обычная домашняя сеть идёт без тега, а VLAN 20 — с тегом. Номер 20 можно заменить свободным номером. Это клиентская VLAN FreedomGate, а не схема «FreedomGate как дополнительный WAN-провайдер роутера».
+1. Connect the Linux host to your home router by Ethernet. Confirm that the host itself has Internet access. Its Ethernet address and default route are configured in the OS; FreedomGate does not establish an ISP connection automatically.
+2. Open **Settings → Network**. Select the Ethernet interface connected to your router, such as `eth0`, as **Uplink**.
+3. Choose a Wi-Fi interface such as `wlan0` for the client output and select **Access point** as its type. Both adapter and driver must support AP mode. Do not simultaneously use this interface as the host's Wi-Fi uplink.
+4. Set an SSID and password. For example, use `10.20.0.1/24` as the client subnet and `10.20.0.100`–`10.20.0.200` as the DHCP range. Leave the additional wired client network disabled initially.
+5. Choose **Save and apply**. Join the new SSID with one device using automatic IP and DNS settings.
+6. Confirm that it receives an address from that range, uses `10.20.0.1` as its gateway, and opens several websites. Add a test domain rule through a working VPN and confirm the route in Connections.
 
-1. На роутере выберите физический порт, к которому подключён FreedomGate. Сохраните на нём обычную домашнюю сеть **untagged**, добавьте VLAN 20 **tagged**. Не меняйте существующий путь управления роутером. Точные пункты меню зависят от его модели и прошивки.
-2. Для тестового проводного клиента выделите другой порт: VLAN 20 **untagged**, PVID **20**; уберите с него прежнюю домашнюю VLAN. Если используется отдельная точка Wi-Fi, её SSID должен быть привязан к той же VLAN.
-3. В VLAN 20 отключите DHCP-сервер роутера. Шлюз и DNS клиентам будет выдавать FreedomGate. Для этой схемы роутер/коммутатор передаёт клиентскую VLAN на уровне Ethernet, а не предоставляет ей собственный альтернативный выход в интернет.
-4. В FreedomGate откройте **«Настройки → Сеть»**. Выберите **«Вход (uplink)» → `eth0`**, **«Выход (клиенты)» → `eth0`**, **«Тип выхода» → Ethernet**, **«VLAN ID» → 20**. FreedomGate создаст интерфейс `eth0.20`; создавать его вручную для этого примера не нужно.
-5. Укажите **«Подсеть клиентов» → `10.30.0.1/24`**, DHCP — `10.30.0.100`–`10.30.0.200`, затем нажмите **«Сохранить и применить»**. Без VLAN один и тот же физический интерфейс нельзя выбрать одновременно для uplink и клиентов.
-6. Подключите тестовый клиент к выделенному порту и обновите DHCP-аренду. Ожидаемый адрес — `10.30.0.100`–`10.30.0.200`, шлюз — `10.30.0.1`. Если адрес из обычной домашней сети, проверьте VLAN/PVID; если адрес не выдан — tagged/untagged на обоих портах и работу DHCP FreedomGate.
-7. Проверьте DNS, открытие нескольких сайтов и применение тестового правила через VPN. Клиент должен появиться в списке DHCP-клиентов FreedomGate; в соединениях должен отображаться его собственный IP.
+Leave the home router's DHCP enabled: it serves a different network. The access point still requires an Internet uplink.
 
-Чтобы сохранить и Wi-Fi FreedomGate, оставьте основную клиентскую сеть в режиме точки доступа из первого варианта. Включите **«Проводную клиентскую сеть»**, выберите порт `eth0`, VLAN 20, подсеть `10.30.0.1/24` и отдельный DHCP-диапазон. Wi-Fi и VLAN будут работать одновременно, с разными подсетями.
+#### Option 2: a client VLAN through your router
 
-**Что проверено:** клиентская VLAN, DHCP, перехват DNS, NAT и изоляция подсетей испытаны в Linux-стенде с виртуальными сетевыми интерфейсами. Физическая VLAN-связка с конкретной моделью домашнего роутера пока не проверена. Поэтому начните с одного выделенного клиентского порта; не переносите сразу всю домашнюю сеть.
+A managed router or switch can connect wired clients to FreedomGate. One cable can carry both the regular uplink and a separate client VLAN.
 
-### Установка в Docker
+```text
+Router's home LAN ── untagged ──┐
+                               ├── one cable ── FreedomGate eth0
+Client VLAN ──────── VLAN 20 ───┘                └─ eth0.20: DHCP and gateway
+```
 
-Нужны установленный **Docker Engine**, **Compose v2** и Linux-хост с **cgroup v2**. Из каталога проекта выполните:
+**An 802.1Q VLAN-capable router or switch is required.** In this example the home LAN is untagged and VLAN 20 is tagged. Choose another unused VLAN ID if needed. This is a FreedomGate client VLAN, not a setup where the router treats FreedomGate as an additional WAN provider.
+
+1. On the router, keep the FreedomGate port's normal home LAN **untagged** and add VLAN 20 **tagged**. Preserve the existing router management path. Exact menu names depend on the router and firmware.
+2. Assign a different port to the test client: VLAN 20 **untagged**, PVID **20**, with its previous home VLAN removed. An external Wi-Fi access point can also map an SSID to this VLAN.
+3. Disable the router's DHCP server for VLAN 20. FreedomGate will supply the clients' gateway and DNS settings. The router/switch bridges this VLAN at Ethernet level rather than providing a separate Internet route.
+4. In **Settings → Network**, select `eth0` for both uplink and client output, **Ethernet** as the output type, and VLAN ID **20**. FreedomGate creates `eth0.20`; you do not need to create it manually for this example.
+5. Set the client subnet to `10.30.0.1/24` and DHCP range to `10.30.0.100`–`10.30.0.200`, then save and apply. Without a VLAN, the same physical interface cannot be both uplink and client output.
+6. Connect the test client to its assigned port and renew its DHCP lease. Expect an address in that range and gateway `10.30.0.1`. A home LAN address indicates a VLAN/PVID problem; no lease calls for checking both ports' tagged/untagged settings and FreedomGate DHCP.
+7. Check DNS, several websites, and a test VPN routing rule. The client should appear in FreedomGate's DHCP client list, with its own IP visible in Connections.
+
+To keep FreedomGate Wi-Fi as well, retain the first option's access point settings, then enable **Wired client network**, selecting `eth0`, VLAN 20, `10.30.0.1/24`, and its own DHCP range. Wi-Fi and VLAN clients use different subnets concurrently.
+
+**Validation limits:** client VLANs, DHCP, DNS interception, NAT, and subnet isolation have been tested with virtual Linux network interfaces. A physical VLAN setup with a particular home router model has not yet been verified. Start with one dedicated client port before moving the rest of the network.
+
+### Docker installation
+
+Use **Docker Engine**, **Compose v2**, and a Linux host with **cgroup v2**. From the project directory:
 
 ```sh
 sudo sh install.sh --container --check
 sudo sh install.sh --container
 ```
 
-Контейнер использует сеть хоста и расширенные привилегии: он управляет сетевыми интерфейсами, TUN, DHCP и firewall. Это не изолированная веб-панель. Docker Desktop и rootless Docker не поддерживаются. Не запускайте контейнерную и обычную установки одновременно на одном хосте.
+The container uses host networking and elevated privileges to manage network interfaces, TUN, DHCP, and firewall rules. Docker Desktop and rootless Docker are not supported. Do not run container and native installations simultaneously on one host.
 
-Состояние хранится в Docker volumes. Сборка образа также требует загрузки и сборки компонентов. Полный сетевой сценарий Docker требует дополнительной проверки на целевом оборудовании; его нельзя считать столь же испытанным, как рабочую обычную установку.
+State is stored in Docker volumes. Image builds also download and compile components. The full Docker networking workflow needs further validation on target hardware and should not be considered as well tested as the working native installation.
 
-### Обновление через веб-интерфейс
+### Updating from the web interface
 
-FreedomGate автоматически проверяет доступные обновления раз в 24 часа, пока служба работает; открытая панель не требуется. Результаты появляются в таблице модулей. Установка запускается только администратором вручную. Расписание сохраняется при перезапуске.
+FreedomGate checks for updates automatically every 24 hours while its service is running; the web interface does not need to stay open. Results appear in the module table. Only an administrator can start installation, and it remains a manual action. The schedule survives restarts.
 
-При обычной установке Linux откройте **«Настройки → Модули и интеграции»**. В меню строки **«Система»** выберите **«Проверить обновление»**, затем **«Обновить»** и подтвердите действие. Операция доступна только администратору.
+For a native installation, open **Settings → Modules and integrations**. In the **System** row's menu, check for updates, then choose Update and confirm. Use the gear beside the system version to select the persistent update source.
 
-FreedomGate получает текущий коммит ветки `main` официального репозитория `fgate-app/fgate`, загружает исходники именно этой ревизии и запускает обычный установщик отдельной службой. В колонке версии отображаются процент завершённых этапов, текущий компонент, действие и время выполнения. Неизменившиеся Tor/Snowflake, Lantern, Geph и Outline используются повторно после сверки исходников сборки, версии и контрольных сумм; FRP также использует проверенный локальный кэш. Операции каждого модуля показаны отдельным прогрессбаром в его строке, а строка системы сохраняет общий прогресс. Для каждого скачивания сначала проверяется прямой доступ, затем доступные шлюзы; разные ресурсы могут загружаться через разные шлюзы. Это относится и к Tor, и к зависимостям сборки. Неизменившиеся установленные бинарники сохраняются; изменение прогресса или способа скачивания не требует их пересборки. Во время перезапуска панель и соединения могут временно пропасть; после восстановления связи откройте страницу снова и проверьте результат.
+**Releases** downloads a signed prebuilt release. **Alpha** downloads a pinned `main` commit from `fgate-app/fgate` and builds from source. An independent service first activates the new application and then installs new or changed modules. Progress shows the current component, action, elapsed time, and completed stages. Each module has its own progress indicator while the system row retains overall progress.
 
-Загрузка исходного архива при недоступности прямого пути пробуется через доступные шлюзы. Для архивов модулей, Go- и npm-зависимостей при веб-обновлении также используется автоматический подбор пути. Если не работают ни direct, ни доступные шлюзы, потребуется восстановить доступ или включить VPN на хосте. Требуется не менее 3 ГиБ свободного места для начала обновления; фактический объём сборки зависит от компонентов.
+Unchanged module binaries are reused after checking their build inputs, versions, architecture, and checksums. FRP also uses a verified local cache. Each resource download first tries Direct, then available gateways; different resources may use different paths. This includes Tor and build dependencies. Reusing an installed binary does not require rebuilding it. The interface and connections may briefly disappear during restarts; reopen the page and check the result after reconnection.
 
-Перед заменой приложения создаётся резервная копия установщика. Если установка или проверка готовности завершатся ошибкой, выполняется попытка вернуть предыдущую версию приложения. Это не заменяет экспорт вашей конфигурации: храните собственную резервную копию перед обновлением альфа-версии. Технический журнал установки сохраняется на хосте в закрытом каталоге резервной копии.
+If neither Direct nor available gateways can reach a required resource, restore connectivity or enable a VPN on the host. Starting an update requires at least 3 GiB of free space; actual build space depends on components.
 
-**Docker обновляется снаружи контейнера**, пересборкой образа. Также сохраняется ручной способ: получить новые исходники (`git pull --ff-only` в каталоге без локальных изменений) и выполнить `sudo sh install.sh`, либо `sudo sh install.sh --container` для Docker.
+The installer creates a backup before replacing the application. If installation or readiness checks fail, it attempts to restore the previous application. This does not replace your exported configuration backup. Technical installation logs remain in the host's private backup directory.
 
-## Вопросы и ответы
+**Update Docker externally** by rebuilding the image. Manual native updates remain available: run `git pull --ff-only` in a clean checkout, then `sudo sh install.sh`, or use `sudo sh install.sh --alpha` for a source build. Use `sudo sh install.sh --container` for Docker.
 
-### Нужно ли ставить VPN на каждый телефон и компьютер?
+## Questions and answers
 
-Если устройство использует FreedomGate как сетевой шлюз, отдельный VPN-клиент для этого не нужен. Но FreedomGate должен находиться на пути трафика. Устройства в другой сети автоматически через него не пойдут.
+### Do I need a VPN client on every phone and computer?
 
-### Заменяет ли FreedomGate домашний роутер?
+No, if the device uses FreedomGate as its network gateway. Its traffic must actually pass through FreedomGate; devices on another network will not use it automatically.
 
-Он может обслуживать свои клиентские сети, но не обязан заменять весь роутер. Основной роутер может сохранять подключение к провайдеру и остальные функции. Поддержка VLAN уже есть; автоматическая интеграция с MikroTik/Keenetic, транзитный режим для существующей LAN и Multi-WAN пока не являются готовыми функциями.
+### Does it replace my home router?
 
-### Будет ли работать вся домашняя сеть?
+It can serve its own client networks while your main router retains the ISP connection and other functions. VLAN support is available. Automatic MikroTik/Keenetic integration, transit mode for an existing LAN, and multi-WAN are not finished features.
 
-Да, если она подключена по поддерживаемой схеме и её трафик проходит через FreedomGate. Для начала проще подключить одно устройство к клиентской сети FreedomGate и проверить правила, прежде чем переносить остальные.
+### Can it cover my entire home network?
 
-### Достаточно ли бесплатного VPN?
+Yes, with a supported setup that sends its traffic through FreedomGate. Start with one client and verify routing before moving other devices.
 
-Можно использовать доступные бесплатные конфигурации и подписки, но их скорость, срок жизни и надёжность зависят от оператора. Промежуточный шлюз не делает недоверенный сервис доверенным. В цепочке каждый участник видит свою часть соединения; защита сайта через HTTPS остаётся важной.
+### Is a free VPN enough?
 
-### Tor, Lantern или Geph дают универсальный VPN?
+Free configurations and subscriptions can be used, but their speed, availability, and reliability depend on the operator. An intermediate gateway does not make an untrusted provider trustworthy. Each link in a chain sees its part of the connection; website HTTPS remains important.
 
-Нет. Эти шлюзы передают TCP, но не произвольный UDP/QUIC. Tor по умолчанию настроен на подключение только через Snowflake. Возможны ограничения скорости, CAPTCHA и отказы сайтов. Lantern пока экспериментальный; используется модифицированная сборка без прямого выхода пользовательского трафика при отказе внешних прокси. Для Geph нужен собственный аккаунт и его ключ; в первой интеграции поддерживается только TCP. Использование Tor как шлюза не даёт обычному браузеру всех защит Tor Browser.
+### Are Tor, Lantern, and Geph full VPN replacements?
 
-### Обход DPI заменяет VPN?
+These gateways carry TCP, not arbitrary UDP/QUIC. Tor defaults to Snowflake-only connections. Expect possible speed limits, CAPTCHAs, and website refusals. Lantern is experimental and uses a modified build that does not send user traffic directly when external proxies fail. Geph requires your own account key and currently supports TCP only. Using Tor as a gateway does not give a normal browser all of Tor Browser's protections.
 
-Иногда он позволяет подключиться напрямую к ресурсу, который блокируется по признакам трафика. Но он не меняет внешний IP и не создаёт зашифрованный VPN-туннель. При блокировке самого адреса или других ограничениях может потребоваться иной путь.
+### Does DPI bypass replace a VPN?
 
-### Можно ли подключиться к домашним правилам извне?
+Sometimes it restores direct access to a service blocked by traffic recognition. It does not change your public IP or create an encrypted VPN tunnel. An IP block or another restriction may require a different path.
 
-Есть точки доступа и функция облачного доступа с клиентскими подключениями Outline/Shadowsocks и VLESS. Для облачного доступа нужен настроенный облачный сервер и приглашение от его администратора: сам проект не предоставляет общий бесплатный сервер. Применение домашних правил не гарантирует доступность входного сервера из любой сети.
+### Can I use my home routing rules remotely?
 
-### Можно ли перенести резервную копию на другой компьютер?
+Access points and cloud access support Outline/Shadowsocks and VLESS clients. Cloud access requires a configured cloud server and an invitation from its administrator; this project does not provide a shared free server. Applying home rules does not guarantee that the entry server is reachable from every network.
 
-Да, через экспортированный файл и секретную строку. Сетевые интерфейсы могут отличаться, поэтому настройки сети нужно проверить. Если облачная идентичность занята или её доступность нельзя подтвердить, восстановление выполняется без облачного доступа и его прежних клиентских ключей.
+### Can I restore a backup on another computer?
 
-### Что делать, если после установки сайт не открывается?
+Yes, using the exported file and its secret phrase. Check network interface assignments on the new host. If the cloud identity is already occupied or its availability cannot be confirmed, restoration excludes cloud access and its old client keys.
 
-Сначала запустите диагностику нужного шлюза и сравните несколько доменов. Проверьте, какое правило выбрало маршрут. Если не работает только часть сервиса, причиной могут быть дополнительные API/CDN-адреса. Для сообщения о проблеме полезен JSON-отчёт диагностики; перед публикацией любых конфигов и логов проверьте, что в них нет ключей и секретных URL подписок.
+### What if a website does not open after installation?
 
-## Проекты, на которых основан FreedomGate
+Run diagnostics on the relevant gateway and compare several domains. Check which rule selected the route. If only part of a service fails, additional API/CDN addresses may be involved. A diagnostic JSON report helps with bug reports. Before sharing logs or configurations, check for keys and secret subscription URLs.
 
-FreedomGate использует работу следующих проектов:
+## Projects used by FreedomGate
 
-- [mihomo](https://github.com/MetaCubeX/mihomo) — маршрутизация, TUN и прокси-протоколы.
-- [Xray-core](https://github.com/XTLS/Xray-core) — дополнительные подключения и VPN-серверы.
-- [Outline SDK](https://github.com/Jigsaw-Code/outline-sdk) — транспорт Shadowsocks.
-- [zapret2](https://github.com/bol-van/zapret2) — обход DPI.
-- [Tor](https://www.torproject.org/) и [Snowflake](https://snowflake.torproject.org/) — альтернативная сеть и подключение к ней.
-- [Lantern headless client](https://github.com/getlantern/lantern-headless-client) — основа модифицированного шлюза Lantern.
-- [Geph5](https://github.com/geph-official/geph5) — основа модифицированного TCP-шлюза Geph.
-- [AdGuard Home](https://github.com/AdguardTeam/AdGuardHome) — DNS и фильтрация.
-- [FRP](https://github.com/fatedier/frp) — обратный канал облачного доступа.
-- [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat) — каталог доменов и IP-сетей для правил.
-- [Re:filter](https://github.com/1andrevich/Re-filter-lists) — списки для диагностики блокировок.
+FreedomGate builds on these projects:
 
-Сторонние проекты сохраняют собственные лицензии и авторство. Модифицированные исходники Lantern и Geph и материалы их лицензий сохраняются в соответствующих комплектах; MIT-лицензия FreedomGate их не заменяет.
+- [mihomo](https://github.com/MetaCubeX/mihomo) — routing, TUN, and proxy protocols.
+- [Xray-core](https://github.com/XTLS/Xray-core) — additional connections and VPN servers.
+- [Outline SDK](https://github.com/Jigsaw-Code/outline-sdk) — Shadowsocks transport.
+- [zapret2](https://github.com/bol-van/zapret2) — DPI bypass.
+- [Tor](https://www.torproject.org/) and [Snowflake](https://snowflake.torproject.org/) — an alternative network and connectivity to it.
+- [Lantern headless client](https://github.com/getlantern/lantern-headless-client) — the basis of the modified Lantern gateway.
+- [Geph5](https://github.com/geph-official/geph5) — the basis of the modified Geph TCP gateway.
+- [AdGuard Home](https://github.com/AdguardTeam/AdGuardHome) — DNS and filtering.
+- [FRP](https://github.com/fatedier/frp) — the cloud access reverse channel.
+- [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat) — domain and IP network lists for routing.
+- [Re:filter](https://github.com/1andrevich/Re-filter-lists) — lists for blocking diagnostics.
+- [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) — service icons.
+- [Simple Icons](https://github.com/simple-icons/simple-icons) — brand icons.
 
-## Источники иконок
+Third-party projects retain their own licenses and attribution. Modified Lantern and Geph sources and their license materials are included in their respective packages. FreedomGate's MIT license does not replace those licenses.
 
-- [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons)
-- [Simple Icons](https://github.com/simple-icons/simple-icons)
+## License
 
-## Лицензия
+FreedomGate's own code and documentation are available under the [MIT license](LICENSE). You may use, modify, and redistribute the project, including commercially, while retaining the copyright notice and license text. MIT does not require you to publish your modifications.
 
-Собственный код и документация FreedomGate доступны по [лицензии MIT](LICENSE). Можно свободно использовать, изменять и распространять проект, в том числе коммерчески, сохраняя уведомление об авторстве и текст лицензии. Лицензия не требует открывать собственные изменения.
-
-Первоисточник: **[github.com/fgate-app/fgate](https://github.com/fgate-app/fgate)**. При публикации производной версии просим указывать ссылку на него. Требования лицензий сторонних компонентов применяются отдельно, в том числе при распространении сборок.
+Original project: **[github.com/fgate-app/fgate](https://github.com/fgate-app/fgate)**. When publishing a derivative, please link to it. Third-party license obligations apply separately, including when distributing builds.
