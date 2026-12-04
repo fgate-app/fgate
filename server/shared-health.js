@@ -78,7 +78,7 @@ export class SharedGatewayHealth {
     if(byTag.has(tag))result=canonical?this.metric(byTag.get(tag),data):this.overall(byTag.get(tag),data);
     else if(!plan)result=evaluate(data.proxies[tag]?.now || 'REJECT',path,canonical);
     else{
-     const candidates=plan.choices.map(name=>({...evaluate(name,path,plan.kind==='native' && name===plan.pool),name}));
+     const candidates=plan.choices.map(name=>({...evaluate(name,path,canonical || plan.kind==='native' && name===plan.pool),name}));
      let best;
      if(plan.kind==='balance')best=candidates.find(candidate=>candidate.state==='ok');
      else if(plan.kind==='native' && candidates[0]?.state==='ok')best=candidates[0];
@@ -89,7 +89,8 @@ export class SharedGatewayHealth {
       const current=eligible.find(candidate=>candidate.name===data.proxies[tag]?.now && candidate.state==='ok');
       if(best && current && current.delay-best.delay<=plan.tolerance)best=current;
      }
-     choices.set(tag,best?(plan.kind==='balance'?plan.pool:best.name):'REJECT');
+     const balancedReady=plan.kind==='balance' && candidates.some(candidate=>evaluate(candidate.name,path,true).state==='ok');
+     if(!canonical)choices.set(tag,best?(balancedReady?plan.pool:best.name):'REJECT');
      result=best || {state:candidates.some(candidate=>candidate.state==='checking')?'checking':'error'};
     }
     // A malformed cyclic graph is path-dependent; do not memoize its result.

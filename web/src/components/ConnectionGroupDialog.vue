@@ -3,7 +3,7 @@ import {groupSelectionModes,groupBalanceStrategies,readGroupSelection} from '../
 import {isRegionalGroup} from '../../../shared/geography.js';
 import RegionPicker from './RegionPicker.vue';
 import AppSelect from './AppSelect.vue';
-import {isAutoGroup} from '../../../shared/auto-group.js';
+import {autoMembers,isAutoGroup} from '../../../shared/auto-group.js';
 import AppSwitch from './AppSwitch.vue';
 import {connectionGroupLocalExit,expandConnectionGroup,connectionGroupContains} from '../../../shared/connection-groups.js';
 import {useFormFeedback} from '../composables/useFormFeedback.js';
@@ -32,7 +32,7 @@ const options=computed(()=>[...props.profiles.map(profile=>({value:profile.id,la
 watch(()=>props.open,open=>{if(open){selection.value=readGroupSelection(props.group?.selection);name.value=props.group?.name || '';members.value=[...(props.group?.members || [])];wakeDisabled.value=props.group?.autoSettings?.wakeDisabled ?? false;allowDirect.value=props.group?.autoSettings?.allowDirect ?? false;locations.value=[...(props.group?.regionSettings?.locations || [])];reserve.value=props.group?.regionSettings?.fallbackId || '';reserveEnabled.value=!!reserve.value;}});
 const manualOptions=computed(()=>{
  const group={...props.group,id:props.group?.id || '__editing',enabled:true,kind:regional.value?'region':automatic.value?'auto':'manual',members:members.value,selection:selection.value};
- const ids=regional.value || automatic.value?props.group?.resolvedMembers || []:expandConnectionGroup([...props.groups.filter(g=>g.id!==group.id),group],group.id,{preserveRegionalGroups:true,preserveSelectionGroups:true,preserveGroupId:selection.value.selectedId});
+ const ids=automatic.value?autoMembers(props.profiles,{allowDirect:allowDirect.value}):regional.value?props.group?.resolvedMembers || []:expandConnectionGroup([...props.groups.filter(g=>g.id!==group.id),group],group.id,{preserveRegionalGroups:true,preserveSelectionGroups:true,preserveGroupId:selection.value.selectedId});
  const candidates=ids.map(id=>props.profiles.find(p=>p.id===id) || props.groups.find(g=>g.id===id)).filter(p=>p && p.enabled!==false);
  const remote=candidates.filter(p=>!connectionGroupLocalExit(props.groups,props.profiles,p.id));
  return (remote.length?remote:candidates).map(p=>({value:p.id,label:p.builtin?t(p.name):p.name}));

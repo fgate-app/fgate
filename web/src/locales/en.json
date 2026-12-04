@@ -2669,6 +2669,5 @@
   "No eligible gateway is available. Only an explicitly configured reserve can be used.": "No eligible gateway is available. Only an explicitly configured reserve can be used.",
   "Invalid gateway group selection settings.": "Invalid gateway group selection settings.",
   "Selected gateway is not a group member.": "Selected gateway is not a group member.",
-  "Invalid selected gateway reference.": "Invalid selected gateway reference.",
   "Multiple gateways": "Multiple gateways"
 }

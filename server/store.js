@@ -1,4 +1,4 @@
-import {normalizeGroupSelection,readGroupSelection} from '../shared/group-selection.js';
+import {validateGroupSelection,normalizeGroupSelection,readGroupSelection} from '../shared/group-selection.js';
 import {isRegionalGroup,normalizeRegionSettings} from '../shared/geography.js';
 import {AUTO_GROUP_ID,isAutoGroup,normalizeAutoSettings,autoMembers} from '../shared/auto-group.js';
 import {normalizeRuleDevices,isGlobalBlock,validateRuleDevicePolicy} from '../shared/rule-devices.js';
@@ -306,12 +306,11 @@ export class Store {
     if (id && !current) return null;
     if(current && input?.kind!==undefined && input.kind!==current.kind)throw Error('Gateway group type cannot be changed.');
     const selection=normalizeGroupSelection(input?.selection ?? current?.selection);
-    if(selection.selectedId && ![...this.profiles(),...groups].some(p=>p.id===selection.selectedId))throw Error('Selected gateway is not a group member.');
-    if(selection.selectedId && (isAutoGroup(current) || (input?.kind ?? current?.kind)==='region') && !this.profiles().some(p=>p.id===selection.selectedId))throw Error('Selected gateway is not a group member.');
     if(isAutoGroup(current)){
       if(input?.name!==undefined && input.name!=='Auto' || input?.members!==undefined)throw Error('Automatic gateway membership cannot be edited.');
       if(input?.enabled!==undefined && typeof input.enabled!=='boolean')throw Error('Invalid gateway group state.');
       const settings=normalizeAutoSettings({...current.autoSettings,...input?.autoSettings});
+      validateGroupSelection({...current,selection,autoSettings:settings},groups,this.profiles());
       this.db.prepare('UPDATE connection_groups SET enabled=?,auto_settings=?,selection_settings=? WHERE id=?').run(Number(input?.enabled ?? current.enabled),JSON.stringify(settings),JSON.stringify(selection),id);
       return this.connectionGroups().find(row=>row.id===id);
     }
@@ -331,7 +330,7 @@ export class Store {
     if(input?.enabled!==undefined && typeof input.enabled!=='boolean')throw Error('Invalid gateway group state.');
     const group = {id: current?.id || randomUUID(), name, members,selection,kind,...(regionSettings?{regionSettings,resolvedMembers:[]}:{}),enabled:input?.enabled ?? current?.enabled ?? true,builtin:false, createdAt: current?.createdAt || new Date().toISOString()};
     expandConnectionGroup([...groups.filter(row=>row.id!==group.id),group],group.id,{rejectCycles:true});
-    if(selection.selectedId && kind==='manual' && !expandConnectionGroup([...groups.filter(row=>row.id!==group.id),group].map(row=>({...row,enabled:true})),group.id,{preserveRegionalGroups:true,preserveSelectionGroups:true,preserveGroupId:selection.selectedId}).includes(selection.selectedId))throw Error('Selected gateway is not a group member.');
+    validateGroupSelection(group,groups,this.profiles());
     this.db.prepare('INSERT INTO connection_groups (id,name,members,created_at,enabled,kind,region_settings,selection_settings) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,members=excluded.members,enabled=excluded.enabled,region_settings=excluded.region_settings,selection_settings=excluded.selection_settings').run(group.id,name,JSON.stringify(members),group.createdAt,Number(group.enabled),kind,JSON.stringify(regionSettings || {}),JSON.stringify(selection));
     return group;
   }

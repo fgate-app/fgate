@@ -1,3 +1,4 @@
+import {refreshBalancedGroup} from './group-telemetry.js';
 import {readGroupSelection} from '../shared/group-selection.js';
 import {parse as parseYaml,stringify as stringifyYaml} from 'yaml';
 import {configureSharedHealth} from './shared-health-config.js';
@@ -479,7 +480,7 @@ export class MihomoSupervisor {
       const result=await this.collectTelemetry(profiles, groups);
       this.gatewayLocations.prune(profiles.map(profile=>profile.id));
       for(const saved of profiles){const profile=this.autoEnabledIds?.has(saved.id)?{...saved,enabled:true}:saved;const metric=result.profiles[profile.id];if(metric){Object.assign(metric,this.httpHealth.get(profile));metric.location=this.gatewayLocations.get(this.diagnosticEnabledIds?.has(profile.id)?{...profile,enabled:true}:profile);const saved=this.diagnosticLocationResults.get(profile.id);if(profile.enabled===false && !this.diagnosticEnabledIds?.has(profile.id) && saved?.key===gatewayFingerprint(profiles,this._routes.configs || [],profile.id))metric.location=saved.value;metric.udp=gatewayUsesTcpOnly(profiles,profile.id)?{status:'unsupported',delay:null}:this.collectUdpTelemetry(profile);if(profile.engine==='lantern')metric.lantern=this.lantern.status()[profile.id];if(profile.engine==='tor')metric.tor=this.tor.status()[profile.id];if(profile.enabled===false){metric.ping=null;metric.httpStatus='disabled';}}}
-      for(const group of groups){const metric=result.groups[group.id];if(metric){const selected=result.profiles[metric.selectedId];if(selected)for(const key of ['ping','httpStatus','httpHistory','httpEndpoint','measuredAt'])metric[key]=selected[key];metric.udp=selected?.udp || {status:'unmeasured',delay:null};}}
+      for(const group of groups){const metric=result.groups[group.id];if(metric){refreshBalancedGroup(metric,result.profiles);const selected=result.profiles[metric.selectedId];if(selected)for(const key of ['ping','httpStatus','httpHistory','httpEndpoint','measuredAt'])metric[key]=selected[key];metric.udp=selected?.udp || {status:'unmeasured',delay:null};}}
       return result;
     }
     catch { return {available: false, profiles: {}, groups: {}}; }

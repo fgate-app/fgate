@@ -2669,6 +2669,5 @@
   "No eligible gateway is available. Only an explicitly configured reserve can be used.": "Подходящих шлюзов пока нет. Возможен только явно настроенный резерв.",
   "Invalid gateway group selection settings.": "Некорректные настройки выбора шлюза в группе.",
   "Selected gateway is not a group member.": "Выбранный шлюз не входит в группу.",
-  "Invalid selected gateway reference.": "Некорректная ссылка на выбранный шлюз.",
   "Multiple gateways": "Несколько шлюзов"
 }

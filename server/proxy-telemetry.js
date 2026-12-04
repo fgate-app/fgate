@@ -1,3 +1,10 @@
+import {refreshBalancedGroup} from './group-telemetry.js';
+const isBalanced=proxy=>proxy?.type?.toLowerCase().replace('-','')==='loadbalance';
+function balanceMembers(proxies,tags,root){
+ const ids=new Set(),seen=new Set(),pending=[root];
+ while(pending.length){const name=pending.pop();if(seen.has(name))continue;seen.add(name);if(tags.has(name)){ids.add(tags.get(name));continue;}const proxy=proxies[name];if(isBalanced(proxy))pending.push(...[...(proxy.all || [])].reverse());else if(proxy?.now)pending.push(proxy.now);}
+ return [...ids];
+}
 // Never expose controller responses: they contain destinations, client addresses and credentials.
 export function createTelemetryCollector(request, {now = Date.now, cacheMs = 1000} = {}) {
   let previous = new Map(), sampledAt = 0, cached = null, pending = null;
@@ -22,14 +29,13 @@ export function createTelemetryCollector(request, {now = Date.now, cacheMs = 100
         let selected=proxies[tag]?.now;
         const visited=new Set([tag]);
         while(selected && selected!=='REJECT' && !tags.has(selected) && !visited.has(selected)){
-          visited.add(selected);if(proxies[selected]?.type?.toLowerCase().replace('-','')==='loadbalance')break;selected=proxies[selected]?.now;
+          visited.add(selected);if(isBalanced(proxies[selected]))break;selected=proxies[selected]?.now;
         }
         const measured = latency(selected);
         result.groups[id] = {selectedId: tags.get(selected) || null, ...measured,...(selected==='REJECT'?{blocked:true}:{})};
-        const balanced=proxies[selected]?.type?.toLowerCase().replace('-','')==='loadbalance';
+        const balanced=isBalanced(proxies[selected]);
         if(balanced){
-          const active=new Set(),walk=(name,seen=new Set())=>{if(seen.has(name))return;seen.add(name);if(tags.has(name)){const key=tags.get(name);if(result.profiles[key]?.httpStatus==='ok')active.add(key);return;}const proxy=proxies[name];if(proxy?.type?.toLowerCase().replace('-','')==='loadbalance')for(const child of proxy.all || [])walk(child,seen);else if(proxy?.now)walk(proxy.now,seen);};walk(selected);
-          result.groups[id]={...result.groups[id],balanced:true,activeIds:[...active],httpStatus:active.size?'ok':'unmeasured',ping:null};
+          result.groups[id]={...result.groups[id],balanced:true,memberIds:balanceMembers(proxies,tags,selected)};refreshBalancedGroup(result.groups[id],result.profiles);
         }
         const group=groups.find(g=>g.id===id);
         if(group?.kind==='region'){result.groups[id].blocked=selected==='REJECT';result.groups[id].fallbackActive=!!group.regionSettings?.fallbackId && (!!tags.get(selected) || balanced) && proxies[`${tag}-choice`]?.now!==`${tag}-primary`;}

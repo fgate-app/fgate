@@ -2786,6 +2786,5 @@
   "No eligible gateway is available. Only an explicitly configured reserve can be used.": "尚无符合条件的网关，仅可使用显式配置的备用出口。",
   "Invalid gateway group selection settings.": "网关组选择设置无效。",
   "Selected gateway is not a group member.": "所选网关不是该组的成员。",
-  "Invalid selected gateway reference.": "所选网关引用无效。",
   "Multiple gateways": "多个网关"
 }
