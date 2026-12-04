@@ -38,7 +38,8 @@ import {trafficState} from './traffic-state.js';
 import {createRouteTrafficCollector} from './route-traffic.js';
 import {groupRouteRules} from './route-entries.js';
 import { zapretMark } from '../shared/zapret.js';
-import { XraySupervisor } from './xray.js';
+import { XraySupervisor,xrayClientKey } from './xray.js';
+import {normalizeXrayProfile} from './xray-profile.js';
 import { randomBytes } from 'node:crypto';
 import { createTelemetryCollector } from './proxy-telemetry.js';
 import {createHttpHealth} from './http-health.js';
@@ -546,6 +547,18 @@ export class MihomoSupervisor {
       for(const comparison of report.comparisons)Object.assign(comparison,{state:'incomplete',validResponses:0});
     }
     return report;
+  }
+
+  diagnosticFingerprintContext(id){
+    const profile=this._routes.profiles.find(row=>row.id===id),entry=this.xray.entries.get(id),wrap=profile?.gatewayId?this.wrapperEndpoints.get(profile.gatewayId):null;
+    if(!entry?.process || profile?.gatewayId && !wrap)return null;
+    const config=this._routes.configs.find(row=>row.profile_id===id),wrapEndpoint=wrap?{...wrap,key:gatewayFingerprint(this._routes.profiles,this._routes.configs,profile.gatewayId),remoteDns:gatewayUsesTcpOnly(this._routes.profiles,profile.gatewayId)}:undefined;
+    if(!config || entry.hash!==xrayClientKey(normalizeXrayProfile(config.config),wrapEndpoint))return null;
+    const child=entry.process,fingerprint=gatewayFingerprint(this._routes.profiles,this._routes.configs,id);
+    return {matchesConfig:value=>value===config.config,binary:process.platform==='linux'?`/proc/${child.pid}/exe`:this.xray.binary,
+      ...(net.isIP(entry.address)?{resolve:async()=>[{address:entry.address,family:net.isIP(entry.address)}]}:{}),
+      ...(wrapEndpoint?{wrapEndpoint}:{}),
+      isCurrent:()=>this.state==='running' && entry.process===child && this.xray.entries.get(id)===entry && (!wrap || this.wrapperEndpoints.get(profile.gatewayId)===wrap) && gatewayFingerprint(this._routes.profiles,this._routes.configs,id)===fingerprint};
   }
 
   diagnosticEngines(id){

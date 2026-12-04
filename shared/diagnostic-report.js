@@ -1,6 +1,7 @@
 // Keep measurements while removing local addressing and stored profile identities.
 export function exportDiagnosticReport(report,context={ids:new Map()}) {
   const copy=JSON.parse(JSON.stringify(report)),ids=context.ids;
+  if(copy.tlsFingerprints)delete copy.tlsFingerprints.actionId;
   const alias=id=>{if(!ids.has(id))ids.set(id,`gateway-${ids.size+1}`);return ids.get(id);};
   if(copy.profileId)copy.profileId=alias(copy.profileId);
   if(copy.route){delete copy.route.gateway;delete copy.route.prefsrc;}

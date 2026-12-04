@@ -12,17 +12,18 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 export async function unusedPort(){const server=net.createServer();await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});const port=server.address().port;await new Promise(resolve=>server.close(resolve));return port;}
 function listening(port){return new Promise(resolve=>{const socket=net.connect({host:'127.0.0.1',port,timeout:200});const done=ok=>{socket.destroy();resolve(ok);};socket.once('connect',()=>done(true));socket.once('error',()=>done(false));socket.once('timeout',()=>done(false));});}
 
+export const xrayClientKey=(config,wrapEndpoint)=>createHash('sha256').update(JSON.stringify([config,wrapEndpoint || null])).digest('hex');
 export class XraySupervisor {
  constructor({binary=process.env.FREEDOMGATE_XRAY || moduleBinary('xray','xray','/opt/freedomgate/modules/xray/v26.10.31/xray'),stateDir=process.env.FREEDOMGATE_STATE_DIR || '/var/lib/freedomgate',resolve=lookup,diagnosticLog=null}={}){
   this.binary=binary;this.dir=join(stateDir,'xray');this.entries=new Map();this.resolve=resolve;this.diagnosticLog=diagnosticLog;
  }
  status(){return {state:!existsSync(this.binary)?'unavailable':[...this.entries.values()].some(entry=>!entry.process)?'error':this.entries.size?'running':'stopped',running:this.entries.size,ready:[...this.entries.values()].filter(entry=>entry.process).length};}
- async prepare(configs){
+ async prepare(configs,{signal}={}){
   const next=new Map(),created=[];
   try{
    for(const row of configs.filter(row=>row.engine==='xray')){
     const config=normalizeXrayProfile(row.config);
-    const hash=createHash('sha256').update(JSON.stringify([config,row.wrapEndpoint || null])).digest('hex');
+    const hash=xrayClientKey(config,row.wrapEndpoint);
     let entry=this.entries.get(row.profile_id);
     if(!entry || entry.hash!==hash || !entry.process){
      if(!existsSync(this.binary))throw new Error("Xray-core is not installed.");
@@ -46,7 +47,7 @@ export class XraySupervisor {
      if(row.wrapEndpoint)wrapXhttpStream(outbound.streamSettings,'gateway-wrapper');
      const managed={log:{loglevel:this.diagnosticLog?'info':'error'},inbounds:[{tag:'local',listen:'127.0.0.1',port,protocol:'socks',settings:{auth:'noauth',udp:true}}],outbounds:[{...outbound,tag:'vpn'},...(row.wrapEndpoint?[{tag:'gateway-wrapper',protocol:'socks',settings:{servers:[{address:'127.0.0.1',port:row.wrapEndpoint.port,users:[{user:row.wrapEndpoint.username,pass:row.wrapEndpoint.password}]}]}}]:[])],routing:{rules:[{type:'field',inboundTag:['local'],outboundTag:'vpn'}]}};
      writeFileSync(entry.path,JSON.stringify(managed),{mode:0o600});
-     await this.validate(entry.path);this.start(entry);await this.ready(entry);
+     await this.validate(entry.path,{signal});if(signal?.aborted)throw Error("Diagnostic cancelled.");this.start(entry);await this.ready(entry,{signal});
     }
     next.set(row.profile_id,entry);
    }
@@ -58,8 +59,8 @@ export class XraySupervisor {
    rollback:async()=>{if(settled)return;settled=true;await Promise.all(created.map(entry=>this.stopEntry(entry)));},
   };
  }
- validate(path){return new Promise((resolve,reject)=>{
-  const child=spawn(this.binary,['run','-test','-config',path],{stdio:'ignore'});
+ validate(path,{signal}={}){return new Promise((resolve,reject)=>{
+  const child=spawn(this.binary,['run','-test','-config',path],{stdio:'ignore',signal,killSignal:'SIGKILL'});
   const timer=setTimeout(()=>{child.kill('SIGKILL');reject(new Error("Xray validation timed out."));},15000);
   child.once('error',()=>{clearTimeout(timer);reject(new Error("Failed to start Xray."));});
   child.once('exit',code=>{clearTimeout(timer);code===0?resolve():reject(new Error("Xray rejected the connection configuration."));});
@@ -90,7 +91,7 @@ export class XraySupervisor {
   },Math.min(30000,1000*2**Math.min(entry.retries++,5)));
   entry.timer.unref();
  }
- async ready(entry){for(let n=0;n<80;n++){if(!entry.process || entry.process.exitCode!==null)break;if(await listening(entry.port))return;await wait(100);}throw new Error("Xray did not open its local connection port.");}
+ async ready(entry,{signal}={}){for(let n=0;n<80;n++){if(signal?.aborted)throw Error("Diagnostic cancelled.");if(!entry.process || entry.process.exitCode!==null)break;if(await listening(entry.port))return;await wait(100);}throw new Error("Xray did not open its local connection port.");}
  async stopEntry(entry){
   entry.stopping=true;clearTimeout(entry.timer);const child=entry.process;entry.process=null;
   await stopManagedProcess(child,{timeout:2000});

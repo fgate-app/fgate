@@ -30,7 +30,7 @@ export async function diagnosticEnvironment({engines=[],python=false,zapret=fals
 }
 export function diagnosticMetadata(report,{environment,startedAt,finishedAt,checks,parameters}={}){
   const measured={};
-  for(const key of ['endpointControl','uplinkControl','dnsMatrix','gatewayDnsMatrix','gatewaySniControl','sniControl','localDns','localSni','transfer','speedtest','protocols','proxyStrategies','endpointRoute','pathComparison','pairedTransfer','tlsVersions','http3','mtu'])if(report[key]){
+  for(const key of ['endpointControl','uplinkControl','dnsMatrix','gatewayDnsMatrix','gatewaySniControl','sniControl','localDns','localSni','transfer','speedtest','protocols','proxyStrategies','tlsFingerprints','endpointRoute','pathComparison','pairedTransfer','tlsVersions','http3','mtu'])if(report[key]){
     measured[key]={state:report[key].limits?'recorded':'unavailable',limits:report[key].limits || null,attemptLimits:(report[key].attempts || []).map(row=>row.limits || null)};
   }
   if(report.phase==='endpoint-only'){

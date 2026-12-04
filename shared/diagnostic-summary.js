@@ -85,6 +85,24 @@ export function diagnosticSummary(report,{providers=[]}={}){
       message:'TCP probes show which network hops answered. A silent hop does not identify a blocking device.',
       rows:(report.endpointRoute.results || []).map(row=>({target:row.address,state:row.targetReached?'ok':'unavailable',message:row.targetReached?'The node answered at hop {hops}.':row.lastReplyTtl?'The last reply was from hop {hops}; the node did not answer within the probe limits.':'No hop count could be established within the probe limits.',params:{hops:row.hopCount || row.lastReplyTtl}}))});
   }
+  if(report.tlsFingerprints){
+    const value=report.tlsFingerprints;
+    const reasons={
+      'unsupported-fingerprint-settings':'This proxy has additional security settings that cannot be preserved by this comparison.',
+      'unsupported-fingerprint-engine':'TLS fingerprint comparison is available only for Xray gateways.',
+      'unsupported-fingerprint-transport':'TLS fingerprint comparison requires VLESS over TCP with TLS or REALITY.',
+      'fingerprint-wrapper-unavailable':'The selected outer gateway is unavailable. No direct connection was attempted.',
+      'fingerprint-runtime-unavailable':'The gateway runtime is unavailable for an isolated comparison.',
+      'endpoint-tcp-unreachable':'The proxy server cannot be reached. TLS variants cannot be compared before a TCP connection is established.',
+      'baseline-working':'The original connection worked. Other TLS fingerprints were not tested.',
+      'baseline-inconclusive':'The original connection failure could not be confirmed. Other TLS fingerprints were not tested.',
+      'configuration-changed':'The settings changed during the test. Run diagnostics again before using these results.',
+      'budget-exhausted':'The comparison time limit was reached. No TLS fingerprint was recommended.'
+    };
+    add({id:'tls-fingerprints',title:'TLS fingerprint comparison',state:value.outcome==='ok'?'ok':value.outcome==='failed'?'failed':'unavailable',
+      message:reasons[value.reason] || (value.recommendations?.length?'Another secure connection variant worked in both attempts while the original failed before and after it. This does not establish DPI blocking.':'No reproducible improvement was confirmed. The gateway settings have not been changed.'),
+      rows:(value.results || []).map(row=>({label:row.label,state:row.state,message:reasons[row.reason] || (row.state==='ok'?'The proxy returned a secure website response in both attempts.':row.state==='partial'?'This connection variant worked inconsistently.':row.state==='failed'?'Both requests through this proxy failed.':'The comparison could not be completed.')}))});
+  }
   if(report.proxyStrategies){
     const sweep=report.proxyStrategies;
     add({id:'proxy-strategies',title:'DPI bypass strategy tests',state:sweep.outcome || 'unavailable',

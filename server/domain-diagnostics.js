@@ -113,6 +113,19 @@ export async function diagnoseDomains({domains,local=false,checks,profile,signal
   }
   }
   const allFailed=!local && !['tor','lantern','geph'].includes(profile?.engine) && !endpointFailure && report.attempts.length && report.attempts.every(row=>row.outcome==='failed');
+  if(checks.tlsFingerprints){
+   if(allFailed && services.tlsFingerprints){
+    const anchor={id:'tls-fingerprints',kind:'tls-fingerprints',state:'pending'};steps.push(anchor);const variants=new Map();
+    await run(anchor,signal=>services.tlsFingerprints({signal,onProgress:value=>{
+     report.tlsFingerprints=value;
+     for(const row of value.results || []){
+      if(!variants.has(row.id)){const stage={id:'tls-fingerprint:'+row.id,kind:'tls-fingerprint',label:row.label,state:'pending'};variants.set(row.id,stage);steps.push(stage);}
+      Object.assign(variants.get(row.id),{state:['pending','running'].includes(row.state)?row.state:'finished',outcome:row.state});
+     }
+     emit();
+    }}),value=>{report.tlsFingerprints=value;});
+   }else report.tlsFingerprints={state:'completed',outcome:'unavailable',reason:endpointFailure?'endpoint-tcp-unreachable':report.attempts.some(row=>row.outcome==='ok')?'baseline-working':'baseline-inconclusive',results:[],recommendations:[]};
+  }
   if(allFailed)await comparePaths();
   if(allFailed && report.pathComparison?.outcome!=='same-success' && services.strategies){
    const anchor={id:'strategies',kind:'strategies',state:'pending'};steps.push(anchor);const strategySteps=new Map();
@@ -154,6 +167,7 @@ export function diagnosticStepOutcome(kind,value){
  if(kind==='blocklist')return ['listed','not-listed'].includes(value?.state)?'ok':'unavailable';
  if(kind==='path-comparison')return value?.outcome==='same-success'?'ok':value?.outcome==='path-dependent'?'partial':'unavailable';
  if(kind==='server-route')return value?.state==='completed'?'ok':'unavailable';
+ if(kind==='tls-fingerprints')return value?.outcome || 'unavailable';
  if(kind==='strategies')return value?.outcome || 'unavailable';
  if(kind==='mtu')return value?.outcome || 'unavailable';
  if(kind==='http3')return value?.outcome || 'unavailable';
