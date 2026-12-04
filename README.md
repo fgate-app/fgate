@@ -12,17 +12,21 @@ A connection method that works today may stop working tomorrow. FreedomGate lets
 
 ## Interface
 
-These screenshots use fictional data. Gateway addresses come from documentation-only address ranges; no real gateway addresses or keys are shown.
-
 ### Network map
+
+See how devices, rules, and gateways connect, follow the path your traffic takes, and spot connection problems.
 
 ![FreedomGate network map](docs/images/network-map-en.png)
 
 ### Domain and IP rule settings
 
+Choose how websites, apps, and IP networks connect: through a VPN, a gateway group, or directly. Use ready-made service lists, add your own addresses, and apply rules to selected devices.
+
 ![Domain and IP rule settings](docs/images/service-routing-rules-en.png)
 
 ### Gateways
+
+Add VPN configurations and subscriptions, organize connections into groups, and wrap a blocked VPN in a working gateway. Compare latency, check exit locations, and run diagnostics.
 
 ![FreedomGate gateway list](docs/images/gateways-en.png)
 
