@@ -174,3 +174,15 @@ test('chosen update source survives manager restart and subsequent checks',()=>f
  const restarted=new SystemUpdates({state:m.state,release:m.release,supported:true,fetchImpl:m.fetchImpl});
  assert.equal(restarted.snapshot().channel,'alpha');await restarted.check();assert.equal(restarted.snapshot().channel,'alpha');assert.equal(restarted.snapshot().candidate.channel,'alpha');
 }));
+
+test('restoring source preferences hides a candidate from another channel and blocks installation',()=>fixture(async m=>{
+ const {writeUpdateSource}=await import('../server/system-update-source.js');
+ await m.check();assert.equal(m.snapshot().state,'available');
+ writeUpdateSource(m.preferencesFile,'release');assert.equal(m.snapshot().channel,'release');assert.equal(m.snapshot().candidate,null);
+ assert.throws(()=>m.start('update',commit),/Check for system updates first/);
+}));
+test('source migration preserves legacy choices but never overwrites a restored preference',()=>fixture(async m=>{
+ await m.set({channel:undefined,candidate:{version:commit}});m.initializeSource();assert.equal(m.source(),'alpha');
+ await m.set({channel:'release'});m.initializeSource();assert.equal(m.source(),'alpha');
+ m.start('check',undefined,'release');assert.equal(m.source(),'release');await m.task;
+}));

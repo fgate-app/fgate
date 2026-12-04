@@ -1,3 +1,4 @@
+import {UPDATE_SOURCE_FILE,parseUpdateSource} from '../shared/update-source.js';
 import {isRegionalGroup,normalizeRegionSettings} from '../shared/geography.js';
 import {AUTO_GROUP_ID,isAutoGroup,normalizeAutoSettings} from '../shared/auto-group.js';
 import {normalizeDnsPolicy} from '../shared/adguard-policy.js';
@@ -56,6 +57,8 @@ export class ConfigurationBackups{
   const tables=readTables(this.store.db,TABLES);
   const repositories=Object.fromEntries(SECRET_TABLES.map(table=>[table,existsTable(this.store.db,table)?this.repository(table).all():[]]));
   const files={};for(const file of FILES){try{const path=join(this.stateDir,file);if(!lstatSync(path).isFile())throw fail('Invalid configuration state.',500);if(lstatSync(path).size>BACKUP_LIMIT)throw fail('Configuration file is too large.',413);files[file]=readFileSync(path).toString('base64');}catch(error){if(error.code!=='ENOENT')throw error;}}
+  if(files[UPDATE_SOURCE_FILE]===undefined)files[UPDATE_SOURCE_FILE]=Buffer.from(JSON.stringify({channel:'release'})).toString('base64');
+  try{parseUpdateSource(Buffer.from(files[UPDATE_SOURCE_FILE],'base64').toString('utf8'));}catch{throw fail('Invalid system update source configuration.',500);}
   return this.portable({format:'freedomgate-snapshot',version:2,createdAt:new Date().toISOString(),tables,repositories,files,telegram:readTelegram(telegramRepository(this.store,this.stateDir))});
  }
  // Lists are stored once as module data; route groups carry only stable references.
@@ -109,6 +112,7 @@ export class ConfigurationBackups{
    for(const table of SECRET_TABLES){const rows=snapshot.repositories[table];if(!Array.isArray(rows)||rows.length>10000||new Set(rows.map(r=>r?.id)).size!==rows.length||rows.some(r=>!r||typeof r.id!=='string'||!r.id.length))throw fail('Invalid encrypted repository contents.');}
    for(const row of snapshot.repositories.geph_credentials)if(!snapshot.tables.profiles.some(profile=>profile.id===row.id && profile.engine==='geph') || typeof row.secrets?.key!=='string' || !row.secrets.key.trim() || row.secrets.key.length>512 || /[\x00-\x1f\x7f]/.test(row.secrets.key))throw fail('Invalid Geph account key in configuration.');
    for(const value of Object.values(snapshot.files))base64(value);
+   snapshot.files[UPDATE_SOURCE_FILE]=Buffer.from(JSON.stringify({channel:snapshot.files[UPDATE_SOURCE_FILE]===undefined?'release':parseUpdateSource(base64(snapshot.files[UPDATE_SOURCE_FILE]).toString('utf8'))})).toString('base64');
   }catch(error){if(error instanceof HttpError)throw error;throw fail('Invalid configuration file.');}finally{temp.close();}
   return this.portable(snapshot);
  }

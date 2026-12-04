@@ -1,3 +1,4 @@
+import {UPDATE_SOURCE_FILE} from '../shared/update-source.js';
 import {mkdirSync,writeFileSync,renameSync,unlinkSync,openSync,closeSync,fsyncSync,lstatSync,readFileSync,rmSync} from 'node:fs';
 import {dirname,join} from 'node:path';
 import {randomUUID,createHash} from 'node:crypto';
@@ -11,7 +12,7 @@ export function replaceConfigurationFile(path,bytes,{rename=renameSync,mode=0o60
 }
 
 function syncDirectory(path){const file=openSync(path,'r');try{fsyncSync(file);}finally{closeSync(file);}}
-export const CONFIGURATION_FILES=Object.freeze(['adguard/AdGuardHome.yaml','domain-lists/catalog.json']);
+export const CONFIGURATION_FILES=Object.freeze(['adguard/AdGuardHome.yaml','domain-lists/catalog.json',UPDATE_SOURCE_FILE]);
 const journalFolder=stateDir=>join(stateDir,'configuration-restore');
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 const invalid=()=>Error('The interrupted configuration restore could not be recovered. Check the local restore journal.');
@@ -22,7 +23,7 @@ export function beginConfigurationFiles(db,stateDir,previous){
  mkdirSync(stateDir,{recursive:true,mode:0o700});const folder=journalFolder(stateDir);mkdirSync(folder,{mode:0o700});const id=randomUUID(),files=[];
  try{
   for(const [index,name] of CONFIGURATION_FILES.entries()){
-   const bytes=previous[name];if(bytes!==null)replaceConfigurationFile(join(folder,String(index)),bytes);
+   const bytes=previous[name]??null;if(bytes!==null)replaceConfigurationFile(join(folder,String(index)),bytes);
    files.push({name,sha256:bytes===null?null:digest(bytes)});
   }
   replaceConfigurationFile(join(folder,'journal.json'),JSON.stringify({version:1,id,files}));syncDirectory(stateDir);return id;
@@ -36,7 +37,7 @@ export function recoverConfigurationFiles(db,stateDir){
   const journal=join(folder,'journal.json');let info;try{info=lstatSync(journal);}catch(error){if(error.code==='ENOENT'){finishConfigurationFiles(stateDir);return;}throw error;}
   if(!info.isFile() || info.size>4096)throw invalid();
   const value=JSON.parse(readFileSync(journal,'utf8'));
-  if(value.version!==1 || !/^[a-f0-9-]{36}$/.test(value.id) || !Array.isArray(value.files) || value.files.length!==CONFIGURATION_FILES.length || value.files.some((file,index)=>file.name!==CONFIGURATION_FILES[index] || file.sha256!==null && !/^[a-f0-9]{64}$/.test(file.sha256)))throw invalid();
+  if(value.version!==1 || !/^[a-f0-9-]{36}$/.test(value.id) || !Array.isArray(value.files) || ![CONFIGURATION_FILES.length,2].includes(value.files.length) || value.files.some((file,index)=>file.name!==CONFIGURATION_FILES[index] || file.sha256!==null && !/^[a-f0-9]{64}$/.test(file.sha256)))throw invalid();
   let committed=false;
   if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='configuration_restore_commit'").get())committed=db.prepare('SELECT token FROM configuration_restore_commit WHERE id=1').get()?.token===value.id;
   if(!committed){

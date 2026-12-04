@@ -16,6 +16,7 @@ test('portable encrypted configuration restores every configuration table and se
  const source=new AccessPointRepository(store.db,{stateDir:dir,present:value=>value});source.save({id:'point',secrets:{password:'SSH_PASSWORD',privateKey:'PRIVATE_KEY',instanceId:'preserved-instance'},clients:[{password:'CLIENT_KEY'}]});
  new AccessPointRepository(store.db,{stateDir:dir,present:value=>value,table:'gateway_subscriptions'}).save({id:'source',url:'https://example.org/SECRET_TOKEN'});
  store.db.prepare('INSERT INTO network_settings VALUES (1,?)').run(JSON.stringify({client:{password:'WIFI_PASSWORD'}}));mkdirSync(join(dir,'adguard'));writeFileSync(join(dir,'adguard/AdGuardHome.yaml'),'users:\n - password: HASHED_PASSWORD');
+ writeFileSync(join(dir,'system-update-source.json'),JSON.stringify({channel:'alpha'}));
  const before=backups.capture(),secret=generateBackupSecret(),encrypted=await encryptConfiguration(before,secret),serialized=JSON.stringify(encrypted);assert.equal(secret.length,43);for(const sensitive of ['VERY_SECRET_PASSWORD','PRIVATE_KEY','SECRET_TOKEN','WIFI_PASSWORD','HASHED_PASSWORD','password_hash'])assert.ok(!serialized.includes(sensitive));assert.notDeepEqual(await encryptConfiguration(before,secret),encrypted);
  const other=mkdtempSync(join(tmpdir(),'fg-backup-target-')),target=new Store(':memory:');new Auth(target.db);
  try{const repo=new AccessPointRepository(target.db,{stateDir:other,present:value=>value});repo.save({id:'old',secret:'old'});const oldKey=readFileSync(join(other,'access-points.key'));assert.notDeepEqual(oldKey,readFileSync(join(dir,'access-points.key')));const restore=new ConfigurationBackups(target,{stateDir:other,present:value=>value});restore.apply(restore.validate(await decryptConfiguration(encrypted,secret)));const after=restore.capture();assert.deepEqual(after.tables,before.tables);assert.deepEqual(after.repositories,before.repositories);assert.deepEqual(after.files,before.files);assert.deepEqual(readFileSync(join(other,'access-points.key')),oldKey);assert.equal(target.db.prepare('SELECT count(*) n FROM sessions').get().n,0);const login=await new Auth(target.db).login('admin','Backup fixture password','fixture');assert.equal(login.user.username,'admin');}finally{target.close();rmSync(other,{recursive:true,force:true});}
@@ -174,4 +175,35 @@ test('regional selectors and fallback references survive restore without cached 
  const region=store.saveConnectionGroup(null,{name:'EU',kind:'region',regionSettings:{locations:['region:european-union','country:US'],fallbackId:manual.id}});const copy=backups.capture();backups.apply(backups.validate(copy));const g=store.connectionGroups().find(g=>g.id===region.id);assert.equal(g.kind,'region');assert.deepEqual(g.regionSettings,{locations:['region:european-union','country:US'],fallbackId:manual.id});assert.deepEqual(g.resolvedMembers,[]);
  for(const mutate of [s=>s.tables.connection_groups.find(g=>g.id===region.id).region_settings=JSON.stringify({locations:['country:XX']}),s=>s.tables.connection_groups.find(g=>g.id===manual.id).members=JSON.stringify([region.id]),s=>s.tables.connection_groups.find(g=>g.id===region.id).region_settings=JSON.stringify({locations:['country:US'],fallbackId:'missing'})]){const bad=structuredClone(copy);mutate(bad);assert.throws(()=>backups.validate(bad));}
  for(const row of old.tables.connection_groups){delete row.kind;delete row.region_settings;}backups.apply(backups.validate(old));assert.equal(store.connectionGroups().find(g=>g.id===manual.id).kind,'manual');
+}));
+
+test('update source is portable without copying runtime update state; old copies default to releases',()=>fixture(async({dir,backups})=>{
+ const name='system-update-source.json',path=join(dir,name);writeFileSync(path,JSON.stringify({channel:'alpha'}));
+ const snapshot=backups.capture(),secret=generateBackupSecret();
+ assert.equal(snapshot.files['system.json'],undefined);
+ const decoded=await decryptConfiguration(await encryptConfiguration(snapshot,secret),secret);
+ writeFileSync(path,JSON.stringify({channel:'release'}));backups.apply(backups.validate(decoded));
+ assert.equal(JSON.parse(readFileSync(path,'utf8')).channel,'alpha');
+ const old=structuredClone(snapshot);delete old.files[name];backups.apply(backups.validate(old));
+ assert.equal(JSON.parse(readFileSync(path,'utf8')).channel,'release');
+ for(const value of [{channel:'unknown'},{channel:'alpha',token:'secret'},[],null]){
+  const invalid=structuredClone(snapshot);invalid.files[name]=Buffer.from(JSON.stringify(value)).toString('base64');
+  assert.throws(()=>backups.validate(invalid),/Invalid configuration/);
+ }
+ assert.equal(JSON.parse(readFileSync(path,'utf8')).channel,'release');
+}));
+
+test('failed restore rolls back the update source with other configuration files',()=>fixture(async({dir,store,backups})=>{
+ const path=join(dir,'system-update-source.json');writeFileSync(path,JSON.stringify({channel:'alpha'}));
+ const snapshot=backups.capture();snapshot.files['system-update-source.json']=Buffer.from(JSON.stringify({channel:'release'})).toString('base64');
+ const refresh=store.refreshDomainPresets;store.refreshDomainPresets=()=>{throw Error('Restore fixture');};
+ try{assert.throws(()=>backups.apply(backups.validate(snapshot)),/Restore fixture/);}finally{store.refreshDomainPresets=refresh;}
+ assert.equal(JSON.parse(readFileSync(path,'utf8')).channel,'alpha');
+}));
+test('an interrupted journal from before update-source support remains recoverable',()=>fixture(async({dir,store})=>{
+ const {beginConfigurationFiles,recoverConfigurationFiles}=await import('../server/configuration-files.js');
+ mkdirSync(join(dir,'adguard'));writeFileSync(join(dir,'adguard/AdGuardHome.yaml'),'changed');
+ beginConfigurationFiles(store.db,dir,{'adguard/AdGuardHome.yaml':Buffer.from('original'),'domain-lists/catalog.json':null});
+ const journal=join(dir,'configuration-restore/journal.json'),value=JSON.parse(readFileSync(journal,'utf8'));value.files.pop();writeFileSync(journal,JSON.stringify(value));
+ recoverConfigurationFiles(store.db,dir);assert.equal(readFileSync(join(dir,'adguard/AdGuardHome.yaml'),'utf8'),'original');
 }));

@@ -43,3 +43,28 @@ test('the unprivileged preparation leaves runtime installation to the independen
 test('native installer hands off before dependency installation after read-only preflight',async()=>{
  const script=await readFile(new URL('../scripts/install.sh',import.meta.url),'utf8');const handoff=script.indexOf('"$ROOT/scripts/update-bootstrap.mjs"');assert.ok(handoff>script.indexOf('python3 "$ROOT/scripts/install-preflight.py"'));assert.ok(handoff<script.indexOf('apt-get update'));
 });
+
+test('legacy metadata migration verifies the saved archive and refuses modified source files',async()=>{
+ const {execFile}=await import('node:child_process'),{promisify}=await import('node:util');
+ await promisify(execFile)('python3',['-c',`
+import pathlib,tempfile,tarfile,hashlib,json,subprocess,sys,shutil
+project=pathlib.Path.cwd()
+with tempfile.TemporaryDirectory() as temporary:
+ work=pathlib.Path(temporary);source=work/'source';source.mkdir()
+ for name in ['scripts','packaging']:(source/name).mkdir()
+ for name in ['extract-system.py','release_artifacts.py','install_support.py']:shutil.copyfile(project/'scripts'/name,source/'scripts'/name)
+ for name in ['install.sh','package.json','scripts/install.sh','packaging/modules.lock.json']:(source/name).write_text('{}')
+ archive=work/'source.tar.gz';commit='a'*40
+ with tarfile.open(archive,'w:gz') as out:out.add(source,arcname='fgate-'+commit)
+ (work/'job.json').write_text(json.dumps({'commit':commit,'sha256':hashlib.sha256(archive.read_bytes()).hexdigest()}))
+ (source/'system-release.json').write_text(json.dumps({'commit':commit}))
+ command=[sys.executable,str(project/'scripts/verify-legacy-update.py'),str(work)]
+ subprocess.run(command,check=True,capture_output=True)
+ assert (source/'release-manifest.json').is_file()
+ (source/'release-manifest.json').unlink();(source/'package.json').write_text('changed')
+ assert subprocess.run(command,capture_output=True).returncode!=0
+ assert not (source/'release-manifest.json').exists()
+ (work/'job.json').write_text(json.dumps({'commit':commit,'sha256':'0'*64}))
+ assert subprocess.run(command,capture_output=True).returncode!=0
+ `]);
+});

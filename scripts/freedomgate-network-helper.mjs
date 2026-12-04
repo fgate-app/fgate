@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {UPDATE_SOURCE_FILE} from '../shared/update-source.js';
 import {createResourceFetch,validDownloadGateways} from '../server/resource-fetch.js';
 import {probePathMtu} from '../server/path-mtu.js';
 import {hostapdConfig,normalizeStaticLeases,dnsmasqConfig,nftConfig} from '../server/network-config.js';
@@ -499,7 +500,8 @@ async function statusNetwork() {
 }
 
 let moduleDownloadGateways=[],moduleBatchTask=null;
-const systemUpdates=new SystemUpdates({gateways:()=>moduleDownloadGateways,fetchImpl:createResourceFetch({gateways:()=>moduleDownloadGateways})});
+const systemUpdates=new SystemUpdates({preferencesFile:join(process.env.FREEDOMGATE_STATE_DIR||'/var/lib/freedomgate',UPDATE_SOURCE_FILE),gateways:()=>moduleDownloadGateways,fetchImpl:createResourceFetch({gateways:()=>moduleDownloadGateways})});
+systemUpdates.initializeSource();
 const moduleUpdates=new ModuleUpdates({fetchImpl:createResourceFetch({gateways:()=>moduleDownloadGateways}),restart:async id=>{const zapret=zapretCurrent;await moduleUpdates.restartService(id);if(id==='zapret' && zapret)await zapretApply(zapret);}});
 const strategyDiagnostics=new ProxyStrategyHelper({run,paths:zapretPaths,stopDaemon:stopOwnedDaemon,runDir:RUN_DIR});
 

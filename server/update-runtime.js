@@ -1,11 +1,11 @@
 import {existsSync} from 'node:fs';
-const jobReady=source=>existsSync(join(source,'packaging/prebuilt/kit.json'));
 import {readFile,mkdir,cp,access,writeFile,rm} from 'node:fs/promises';
 import {join,dirname,basename} from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {readSystemRelease} from './system-release.js';
 const run=promisify(execFile);
+const jobReady=source=>existsSync(join(source,'packaging/prebuilt/kit.json'));
 export const updateWorkPattern=/^\/opt\/freedomgate\/module-updates\/system-work-[a-f0-9-]+$/;
 
 // Prepare an independent, verified coordinator before touching application modules.

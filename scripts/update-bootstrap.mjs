@@ -1,4 +1,4 @@
-import {readFile} from 'node:fs/promises';
+import {readFile,access} from 'node:fs/promises';
 import {resolve,dirname} from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
@@ -11,6 +11,7 @@ if(updateWorkPattern.test(work)){
   if(!Number.isSafeInteger(pid)||pid<2)throw Error('The legacy updater is not running.');
   const args=(await readFile('/proc/'+pid+'/cmdline','utf8')).split('\0').filter(Boolean);
   if(!isLegacyUpdater(args,work))throw Error('The legacy updater identity does not match.');
+  try{await access(source+'/release-manifest.json');}catch(error){if(error.code!=='ENOENT')throw error;await execute('python3',[source+'/scripts/verify-legacy-update.py',work],{timeout:120000});}
   const runtime=await prepareUpdateRuntime(work,{legacyPid:pid,prepareNode:false});
   await execute('systemd-run',coordinatorArguments(runtime,work,{legacy:true}),{timeout:15000});
   // The independent coordinator freezes the old timer. Its ExecStopPost reaps
