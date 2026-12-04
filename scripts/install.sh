@@ -52,10 +52,10 @@ while [ "$#" -gt 0 ]; do
   --container) mode=container;;
   --native) mode=native;;
   --check) check=1;;
-  --alpha) channel=alpha;;
+  --nightly|--alpha) channel=alpha;;
   --release) channel=release;;
   --with-lantern) :;;
-  --help|-h) printf 'Usage: sudo sh scripts/install.sh [--native|--container] [--check] [--release|--alpha]\nLinux Debian 13, Ubuntu 24.04/26.04 LTS, Raspberry Pi OS 13; ARM64 or x86-64.\n';exit 0;;
+  --help|-h) printf 'Usage: sudo sh scripts/install.sh [--native|--container] [--check] [--release|--nightly]\nLinux Debian 13, Ubuntu 24.04/26.04 LTS, Raspberry Pi OS 13; ARM64 or x86-64.\n';exit 0;;
   *) echo "Unknown option: $1" >&2;exit 2;;
  esac
  shift

@@ -27,10 +27,10 @@ try{
  await page.goto(base+'/settings/modules');
  const sourceButton=page.getByTestId('system-update-source');
  await expect(sourceButton).toBeVisible();assert.equal(await sourceButton.locator('xpath=ancestor::td').getAttribute('data-testid'),'module-version');
- await sourceButton.click();await page.getByTestId('system-update-channel').click();await page.getByRole('option',{name:'Альфа · сборка из исходников',exact:true}).click();assert.equal(systemChannel,'release');
+ await sourceButton.click();await page.getByTestId('system-update-channel').click();await page.getByRole('option',{name:'Ночные сборки',exact:true}).click();assert.equal(systemChannel,'release');
  await page.getByRole('button',{name:'Отмена',exact:true}).click();await sourceButton.click();await expect(page.getByTestId('system-update-channel')).toHaveValue('Релизы');
- await page.getByTestId('system-update-channel').click();await page.getByRole('option',{name:'Альфа · сборка из исходников',exact:true}).click();await page.getByTestId('save-update-source').click();await expect.poll(()=>systemChannel).toBe('alpha');await expect(page.locator('dialog[open]')).toHaveCount(0);
- await page.reload({waitUntil:'networkidle'});await sourceButton.click();await expect(page.getByTestId('system-update-channel')).toHaveValue('Альфа · сборка из исходников');
+ await page.getByTestId('system-update-channel').click();await page.getByRole('option',{name:'Ночные сборки',exact:true}).click();await page.getByTestId('save-update-source').click();await expect.poll(()=>systemChannel).toBe('alpha');await expect(page.locator('dialog[open]')).toHaveCount(0);
+ await page.reload({waitUntil:'networkidle'});await sourceButton.click();await expect(page.getByTestId('system-update-channel')).toHaveValue('Ночные сборки');
  await page.getByTestId('system-update-channel').click();await page.getByRole('option',{name:'Релизы',exact:true}).click();await page.getByTestId('save-update-source').click();await expect.poll(()=>systemChannel).toBe('release');systemState='current';
  const allRequest=page.waitForRequest(request=>request.url()===base+'/api/modules' && request.method()==='POST');
  const allResponse=page.waitForResponse(response=>response.url()===base+'/api/modules' && response.request().method()==='POST');

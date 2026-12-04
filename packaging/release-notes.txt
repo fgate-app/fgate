@@ -1,9 +1,13 @@
-FreedomGate 0.2.1 — first prepared release
+FreedomGate 0.2.2 — Alpha
 
-Prepared Linux ARM64 and x86-64 installation kits include the web interface, Node.js and pinned Tor/Snowflake, Lantern, Geph and Outline binaries. Installation requires supported Linux and OS networking packages; the device does not compile bundled modules.
+Alpha software: FreedomGate is under active development. Some features may not work as expected, connections may be unstable, and behavior can change. Back up your configuration and retain a way to restore your previous connection.
 
-The Releases channel verifies an Ed25519-signed inventory before installing. The Alpha channel retains source builds from main. Back up your configuration before upgrading. FreedomGate remains alpha software: some functionality may not work as expected.
+Changes in 0.2.2:
+- Reorder domain/IP rules by dragging rows; arrow controls remain available. Fixed-priority blocking rules stay pinned.
+- Git commit updates are now labelled Nightly builds. The product remains Alpha, including prepared releases.
+- Preserve the selected update source in encrypted backups and support migration from earlier source updaters.
+- Keep recent interface, rule logo, DNS configuration and device naming fixes.
 
-See README for supported systems, installation, network setup and recovery. No user configurations, passwords or account keys are included.
+Prepared Linux ARM64 and x86-64 installation kits include the web interface, Node.js and pinned bundled modules. Releases verify an Ed25519-signed inventory. Nightly builds use a pinned main commit and compile changed modules when needed. Existing saved source preferences remain compatible.
 
-Upgrade fix: preserve installed independent module builds even when their initial seed uses the same version and a different compiler. Existing configuration and module links remain unchanged.
+No user configurations, passwords or account keys are included. See README for supported systems, installation, network setup and recovery.

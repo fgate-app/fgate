@@ -14,7 +14,7 @@ if [ -z "$channel" ];then
  if [ -n "${FREEDOMGATE_RESOURCE_NODE:-}" ];then channel=alpha;else channel=release;fi
 fi
 for option in "$@";do
- case "$option" in --alpha|--container|--check|--help|-h) channel=alpha;; esac
+ case "$option" in --nightly|--alpha|--container|--check|--help|-h) channel=alpha;; esac
 done
 if [ "$channel" = release ] && [ ! -f "$ROOT/packaging/prebuilt/kit.json" ];then
  sh "$ROOT/scripts/install.sh" --check

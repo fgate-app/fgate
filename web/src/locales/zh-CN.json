@@ -2698,6 +2698,7 @@
   "Update channel": "更新渠道",
   "Releases": "正式发布",
   "Alpha · build from source": "Alpha · 从源码构建",
+  "Nightly builds": "每夜构建",
   "Downloading installation package": "正在下载安装包",
   "Checking installation package": "正在验证安装包",
   "Preparing runtime": "正在准备运行环境",

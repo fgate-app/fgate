@@ -16,5 +16,6 @@ test('source workers reach the source installer while fresh installations keep t
    const env={...process.env};delete env.FREEDOMGATE_RESOURCE_NODE;delete env.FREEDOMGATE_INSTALL_CHANNEL;
    const result=await execute('sh',[join(root,'install.sh')],{env:{...env,...variables}});assert.equal(result.stdout.trim(),expected);
   }
+  for(const flag of ['--nightly','--alpha']){const env={...process.env};delete env.FREEDOMGATE_RESOURCE_NODE;delete env.FREEDOMGATE_INSTALL_CHANNEL;const result=await execute('sh',[join(root,'install.sh'),flag],{env});assert.equal(result.stdout.trim(),'source:'+flag);}
  }finally{await rm(root,{recursive:true,force:true});}
 });

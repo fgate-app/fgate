@@ -146,15 +146,15 @@ Preflight checks report port conflicts, existing network services and firewall r
 
 Standard installation downloads a prebuilt package from [GitHub Releases](https://github.com/fgate-app/fgate/releases), verifies its Ed25519 signature and checksum, then runs the installer. ARM64 and x86-64 have separate archives. Packages include the web interface, Node.js, Tor/Snowflake, Lantern, Geph, Outline, and initial network module binaries, avoiding on-device compilation. Linux system packages for DHCP, Wi-Fi, firewall, and libraries still come from `apt`, so OS repositories must be reachable.
 
-### Alpha: install from source
+### Nightly builds: install from source
 
 To develop or try changes that have not reached a release:
 
 ```sh
-sudo sh install.sh --alpha
+sudo sh install.sh --nightly
 ```
 
-This path downloads dependencies and compiles changed modules when necessary. It takes longer and needs access to upstream sources. In the system module row, use the gear beside its version to choose **Releases** or **Alpha · build from source**. Your choice is saved until you change it. An unavailable release does not automatically trigger a source build.
+This path downloads dependencies and compiles changed modules when necessary. It takes longer and needs access to upstream sources. In the system module row, use the gear beside its version to choose **Releases** or **Nightly builds**. Your choice is saved until you change it. An unavailable release does not automatically trigger a source build.
 
 Verification uses `packaging/release-signing.pem` from your trusted repository checkout. Private signing keys are not included. Release packages include licenses, modified component sources, and provenance references. Back up your configuration before updating.
 
@@ -232,7 +232,7 @@ FreedomGate checks for updates automatically every 24 hours while its service is
 
 For a native installation, open **Settings → Modules and integrations**. In the **System** row's menu, check for updates, then choose Update and confirm. Use the gear beside the system version to select the persistent update source.
 
-**Releases** downloads a signed prebuilt release. **Alpha** downloads a pinned `main` commit from `fgate-app/fgate` and builds from source. An independent service first activates the new application and then installs new or changed modules. Progress shows the current component, action, elapsed time, and completed stages. Each module has its own progress indicator while the system row retains overall progress.
+**Releases** downloads a signed prebuilt release. **Nightly builds** downloads a pinned `main` commit from `fgate-app/fgate` and builds from source. An independent service first activates the new application and then installs new or changed modules. Progress shows the current component, action, elapsed time, and completed stages. Each module has its own progress indicator while the system row retains overall progress.
 
 Unchanged module binaries are reused after checking their build inputs, versions, architecture, and checksums. FRP also uses a verified local cache. Each resource download first tries Direct, then available gateways; different resources may use different paths. This includes Tor and build dependencies. Reusing an installed binary does not require rebuilding it. The interface and connections may briefly disappear during restarts; reopen the page and check the result after reconnection.
 
@@ -240,7 +240,7 @@ If neither Direct nor available gateways can reach a required resource, restore 
 
 The installer creates a backup before replacing the application. If installation or readiness checks fail, it attempts to restore the previous application. This does not replace your exported configuration backup. Technical installation logs remain in the host's private backup directory.
 
-**Update Docker externally** by rebuilding the image. Manual native updates remain available: run `git pull --ff-only` in a clean checkout, then `sudo sh install.sh`, or use `sudo sh install.sh --alpha` for a source build. Use `sudo sh install.sh --container` for Docker.
+**Update Docker externally** by rebuilding the image. Manual native updates remain available: run `git pull --ff-only` in a clean checkout, then `sudo sh install.sh`, or use `sudo sh install.sh --nightly` for a source build. Use `sudo sh install.sh --container` for Docker.
 
 ## Questions and answers
 

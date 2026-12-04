@@ -57,7 +57,7 @@ async function saveSource(){
             </div>
           </AppDataCard>
         <AppDialog :open="sourceOpen" :title="t('Update source')" @close="!sourceSaving && (sourceOpen=false)">
-          <div class="form-section"><label>{{t('Update source')}}<AppSelect v-model="source" data-testid="system-update-channel" :label="t('Update source')" :options="[{value:'release',label:t('Releases')},{value:'alpha',label:t('Alpha · build from source')}]" :disabled="sourceSaving" /></label></div>
+          <div class="form-section"><label>{{t('Update source')}}<AppSelect v-model="source" data-testid="system-update-channel" :label="t('Update source')" :options="[{value:'release',label:t('Releases')},{value:'alpha',label:t('Nightly builds')}]" :disabled="sourceSaving" /></label></div>
           <template #footer><AppButton variant="secondary" :disabled="sourceSaving" @click="sourceOpen=false">{{t('Отмена')}}</AppButton><AppButton data-testid="save-update-source" :disabled="sourceSaving || management.moduleWorking" @click="saveSource">{{t('Сохранить')}}</AppButton></template>
         </AppDialog>
         <AppDialog :open="!!management.moduleUpdateDialog" :title="t(management.moduleUpdateDialog?.id==='system'?'Update FreedomGate':'Обновить модуль')" @close="management.moduleUpdateDialog=null">
