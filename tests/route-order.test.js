@@ -60,3 +60,9 @@ test('device routes override domain and IP routes after global blocks, including
  assert.ok(!yaml.includes('10.20.0.116'));
  assert.deepEqual(owners.map(row=>row?.kind||null),['groups','devices','devices','devices','devices','groups','groups',null]);
 });
+
+test('relative row placement is atomic, preserves hidden rows and rejects fixed/missing targets',()=>{
+ const store=new Store(':memory:');try{const direct=store.profiles().find(p=>p.engine==='direct'),block=store.addRouteGroup({name:'Pinned',entries:['blocked.example'],routeId:'block'}),a=store.addRouteGroup({name:'A',entries:['a.example'],routeId:direct.id}),hidden=store.addRouteGroup({name:'Hidden',entries:['hidden.example'],routeId:direct.id}),b=store.addRouteGroup({name:'B',entries:['b.example'],routeId:direct.id}),c=store.addRouteGroup({name:'C',entries:['c.example'],routeId:direct.id});
+ const ids=()=>store.routeGroups().map(row=>row.id);store.placeRouteGroup(c.id,a.id,'before');assert.deepEqual(ids(),[block.id,c.id,a.id,hidden.id,b.id]);store.placeRouteGroup(c.id,b.id,'after');assert.deepEqual(ids(),[block.id,a.id,hidden.id,b.id,c.id]);const before=ids();for(const args of [[block.id,a.id,'before'],[a.id,block.id,'after'],[a.id,'missing','before'],[a.id,b.id,'invalid']])assert.throws(()=>store.placeRouteGroup(...args));assert.deepEqual(ids(),before);store.placeRouteGroup(a.id,a.id,'before');assert.deepEqual(ids(),before);store.moveRouteGroup(c.id,'up');assert.deepEqual(ids(),[block.id,a.id,hidden.id,c.id,b.id]);
+ }finally{store.close();}
+});

@@ -1,0 +1,4 @@
+import {ref} from 'vue';
+import AppTable from '../components/AppTable.vue';
+export default {title:'Components/Table/Reorder',component:AppTable};
+export const Rules={render:()=>({components:{AppTable},setup(){const rows=ref([{id:'fixed',name:'Fixed priority',fixed:true},...Array.from({length:8},(_,i)=>({id:'rule-'+i,name:'Rule '+(i+1)}))]);function reorder({id,targetId,placement}){const next=rows.value.filter(row=>row.id!==id),item=rows.value.find(row=>row.id===id);next.splice(next.findIndex(row=>row.id===targetId)+(placement==='after'?1:0),0,item);rows.value=next;}return {rows,reorder};},template:'<div class="data-card"><AppTable class="data-table" reorderable @reorder="reorder"><thead><tr><th>Name</th><th>Route</th></tr></thead><tbody><tr v-for="row in rows" :key="row.id" :data-row-key="row.id" :data-row-movable="!row.fixed"><td>{{row.name}}</td><td>Direct</td></tr></tbody></AppTable></div>'})};

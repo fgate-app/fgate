@@ -1804,6 +1804,7 @@
   "Select between 1 and 100 connections.": "Select between 1 and 100 connections.",
   "This group is used by routes. Update those routes first.": "This group is used by routes. Update those routes first.",
   "Invalid direction.": "Invalid direction.",
+  "Invalid row placement.": "Invalid row placement.",
   "Blocking rules cannot be reordered.": "Blocking rules cannot be reordered.",
   "Invalid rule state.": "Invalid rule state.",
   "Select a route from the connections list.": "Select a route from the connections list.",

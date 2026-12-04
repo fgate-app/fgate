@@ -1804,6 +1804,7 @@
   "Select between 1 and 100 connections.": "Выберите от 1 до 100 подключений.",
   "This group is used by routes. Update those routes first.": "Группа используется в маршрутах. Сначала измените эти маршруты.",
   "Invalid direction.": "Некорректное направление.",
+  "Invalid row placement.": "Некорректная позиция строки.",
   "Blocking rules cannot be reordered.": "Порядок блокировок не изменяется.",
   "Invalid rule state.": "Некорректное состояние правила.",
   "Select a route from the connections list.": "Выберите маршрут из списка подключений.",

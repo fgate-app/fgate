@@ -1921,6 +1921,7 @@
   "Select between 1 and 100 connections.": "请选择 1–100 个连接。",
   "This group is used by routes. Update those routes first.": "此分组正在被路由使用，请先修改相关路由。",
   "Invalid direction.": "方向无效。",
+  "Invalid row placement.": "行位置无效。",
   "Blocking rules cannot be reordered.": "无法调整拦截规则的顺序。",
   "Invalid rule state.": "规则状态无效。",
   "Select a route from the connections list.": "请从连接列表中选择路由。",

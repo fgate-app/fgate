@@ -372,6 +372,16 @@ export class Store {
     [rows[index],rows[next]]=[rows[next],rows[index]];
     return transaction(this.db,()=>{[...all.filter(isGlobalBlock),...rows].forEach((row,position)=>this.db.prepare('UPDATE route_groups SET position=? WHERE id=?').run(position,row.id));});
   }
+  placeRouteGroup(id,targetId,placement) {
+    if(!['before','after'].includes(placement) || typeof targetId!=='string')throw Error('Invalid row placement.');
+    const all=this.routeGroups(),selected=all.find(row=>row.id===id),target=all.find(row=>row.id===targetId);
+    if(!selected || !target)throw Error('Group not found.');
+    if(isGlobalBlock(selected) || isGlobalBlock(target))throw Error('Global blocking rules have a fixed priority.');
+    if(id===targetId)return;
+    const rows=all.filter(row=>!isGlobalBlock(row) && row.id!==id),index=rows.findIndex(row=>row.id===targetId)+(placement==='after'?1:0);
+    rows.splice(index,0,selected);
+    return transaction(this.db,()=>{[...all.filter(isGlobalBlock),...rows].forEach((row,position)=>this.db.prepare('UPDATE route_groups SET position=? WHERE id=?').run(position,row.id));});
+  }
   setRouteEnabled(kind,id,enabled) {
     const table={groups:'route_groups',devices:'device_routes',locals:'local_routes'}[kind];
     if(!table || typeof enabled!=='boolean')throw new Error("Invalid rule state.");
