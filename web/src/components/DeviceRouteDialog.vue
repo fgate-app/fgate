@@ -1,4 +1,5 @@
 <script setup>
+import AppFieldLabel from './AppFieldLabel.vue';
 import {validDeviceIdentifier} from '../lib/form-validation.js';
 import {useFormFeedback} from '../composables/useFormFeedback.js';
 import { computed, ref, watch } from 'vue';
@@ -63,14 +64,14 @@ function submit() {
           <AppInput v-model="name" maxlength="100" :disabled="disabled" />
         </label>
         <label>
-          {{ t('IP или MAC-адрес') }}
+          <AppFieldLabel :text="t('IP или MAC-адрес')" :help="t('При создании правила устройству будет назначен статический адрес.')" />
           <AppSelect v-model="identifier" editable :options="clientOptions" :label="t('IP или MAC-адрес')" maxlength="64" :disabled="disabled" placeholder="192.168.1.50" @select="selectClient" />
         </label>
         <label>
           {{ t('Маршрут') }}
           <AppSelect v-model="routeId" :label="t('Маршрут')" :options="routes" :disabled="disabled" />
         </label>
-        <p class="muted">{{ t('При создании правила устройству будет назначен статический адрес.') }}</p>
+
       </div>
     </div>
     <template #footer>

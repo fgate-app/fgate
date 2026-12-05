@@ -1,4 +1,5 @@
 <script setup>
+import AppFieldLabel from '../components/AppFieldLabel.vue';
 import {ref,computed,onMounted,onUnmounted,watch} from 'vue';
 import {usePreferences} from '../preferences.js';
 import {notify} from '../lib/toasts.js';
@@ -62,8 +63,8 @@ onMounted(async()=>{await load();if(!closed)timer=setInterval(load,5000);});onUn
   <form v-if="settings" class="telegram-form form-section" @submit.prevent="save" data-testid="telegram-settings">
    <AppSwitch v-model="settings.enabled" :label="t('Enable Telegram notifications')" :disabled="busy" />
    <label>{{t('Bot token')}}<AppPasswordInput v-model="token" autocomplete="new-password" :placeholder="hasToken?t('Saved token — leave empty to keep it'):''" :disabled="busy" /></label>
-   <label>{{t('Notification recipients')}}<AppTagInput suggest suggest-on-focus :model-value="settings.chatIds" :tag-meta="chatTags" :suggestions="chatOptions" :label="t('Notification recipients')" :placeholder="t('Choose a chat or enter its numeric ID')" :max-tags="20" :disabled="busy" data-testid="telegram-recipients" @focus="detectChats" @search="chatQuery=$event" @suggestion="selectChat" @update:model-value="selectRecipients" /></label>
-   <AppInfoBlock>{{t('Send /start to your bot in the desired Telegram chat. Available chats appear in the suggestions. The token stays hidden after saving.')}}</AppInfoBlock>
+   <label><AppFieldLabel :text="t('Notification recipients')" :help="t('Send /start to your bot in the desired Telegram chat. Available chats appear in the suggestions. The token stays hidden after saving.')" /><AppTagInput suggest suggest-on-focus :model-value="settings.chatIds" :tag-meta="chatTags" :suggestions="chatOptions" :label="t('Notification recipients')" :placeholder="t('Choose a chat or enter its numeric ID')" :max-tags="20" :disabled="busy" data-testid="telegram-recipients" @focus="detectChats" @search="chatQuery=$event" @suggestion="selectChat" @update:model-value="selectRecipients" /></label>
+
    <p v-if="chatNotice" role="status">{{t(chatNotice)}}</p>
    <label>{{t('Notification language')}}<AppSelect v-model="settings.language" :options="[{value:'en',label:'English'},{value:'ru',label:'Русский'},{value:'zh',label:'中文'}]" :disabled="busy" /></label>
    <fieldset class="form-section"><legend>{{t('Events')}}</legend><AppCheckbox v-for="(label,key) in categories" :key="key" :label="t(label)" :model-value="settings.categories.includes(key)" :disabled="busy" @update:model-value="settings.categories=$event?[...settings.categories,key]:settings.categories.filter(x=>x!==key)" /></fieldset>

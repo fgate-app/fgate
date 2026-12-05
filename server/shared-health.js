@@ -1,8 +1,9 @@
+import {GroupHealthChecks,groupProbeUrl} from './group-health-checks.js';
 // Controller snapshots contain secrets. Only normalized health is exposed to
 // the existing telemetry projection; this registry stays inside the supervisor.
 export class SharedGatewayHealth {
- constructor(request,{now=Date.now,serialize=fn=>fn(),isCurrent=()=>true,transportState=()=> 'ready',alternateMetric=null,pollMs=1000}={}){Object.assign(this,{request,now,serialize,isCurrent,transportState,alternateMetric,pollMs});this.version=0;this.closed=true;this.entries=new Map();this.plans=[];}
- configure(plan){this.version++;this.cached=null;this.pending=null;this.entries=new Map((plan?.entries || []).map(e=>[e.id,e]));this.plans=plan?.groups || [];this.refreshes=new Map();this.supplements=new Map();}
+ constructor(request,{now=Date.now,serialize=fn=>fn(),isCurrent=()=>true,transportState=()=> 'ready',alternateMetric=null,pollMs=1000}={}){Object.assign(this,{request,now,serialize,isCurrent,transportState,alternateMetric,pollMs});this.version=0;this.closed=true;this.entries=new Map();this.plans=[];this.scoped=new GroupHealthChecks(request,{now});}
+ configure(plan){this.version++;this.scoped.reset();this.scopedResults=new Map();this.planResults=new Map();this.cached=null;this.pending=null;this.entries=new Map((plan?.entries || []).map(e=>[e.id,e]));this.plans=plan?.groups || [];this.refreshes=new Map();this.supplements=new Map();}
  async read(){
   if(this.cached && this.now()-this.cachedAt<this.pollMs)return this.cached;
   if(this.pending)return this.pending;
@@ -50,6 +51,20 @@ export class SharedGatewayHealth {
   }
   return this.supplements.get(key).pending;
  }
+ scopedMetric(tag,check,data,byTag){
+  if(tag==='REJECT')return {state:'error',reason:'gateway-unavailable'};
+  const leaves=[],states=[],trace=[],seen=new Set(),pending=[tag];
+  while(pending.length){const name=pending.pop();if(seen.has(name))continue;seen.add(name);const id=byTag.get(name),entry=id && this.entries.get(id);
+   if(entry){const transport=this.isCurrent(entry)?this.transportState(entry):'connecting';states.push(transport);trace.push([name,entry.key,transport]);if(transport==='ready')leaves.push(entry);continue;}
+   const proxy=data.proxies[name];trace.push([name,proxy?.now,proxy?.all]);if(proxy?.now && proxy.now!=='REJECT')pending.push(proxy.now);else if(proxy?.type?.toLowerCase().replace('-','')==='loadbalance')pending.push(...(proxy.all || []));
+  }
+  if(!leaves.length)return {state:this.planResults.get(tag)?.state==='error' || states.length && states.every(state=>state==='failed')?'error':'checking',reason:'gateway-unavailable'};
+  const leaf=leaves.length===1?leaves[0]:null,url=groupProbeUrl(check),query='?timeout='+check.timeout+'&url='+encodeURIComponent(url);
+  const target=tag,key=byTag.has(tag)?leaf?.key:JSON.stringify(trace);
+  const path='/proxies/'+encodeURIComponent(tag)+'/delay'+query;
+  return {memberIds:leaves.map(entry=>entry.id),local:leaves.every(entry=>entry.local),...this.scoped.observe(target,check,{key,path})};
+ }
+ checkStatus(id){return this.scopedResults?.get(id) || null;}
  async synchronize(){
   const version=this.version;
   await this.serialize(async()=>{
@@ -78,9 +93,13 @@ export class SharedGatewayHealth {
     if(byTag.has(tag))result=canonical?this.metric(byTag.get(tag),data):this.overall(byTag.get(tag),data);
     else if(!plan)result=evaluate(data.proxies[tag]?.now || 'REJECT',path,canonical);
     else{
-     const candidates=plan.choices.map(name=>({...evaluate(name,path,canonical || plan.kind==='native' && name===plan.pool),name}));
+     const candidates=plan.choices.map(name=>{
+      const internal=plan.check && plans.get(name)?.check?.groupId===plan.check.groupId;
+      return {...(plan.check && !internal?this.scopedMetric(name,plan.check,data,byTag):evaluate(name,path,canonical || plan.kind==='native' && name===plan.pool)),name};
+     });
      let best;
-     if(plan.kind==='balance')best=candidates.find(candidate=>candidate.state==='ok');
+     if(plan.kind==='manual')best=candidates[0]?.state==='ok'?candidates[0]:undefined;
+     else if(plan.kind==='balance')best=candidates.find(candidate=>candidate.state==='ok');
      else if(plan.kind==='native' && candidates[0]?.state==='ok')best=candidates[0];
      else if(plan.kind==='fallback' || plan.kind==='native' && plan.nativeType==='fallback')best=priority(plan.kind==='native'?candidates.slice(1):candidates);
      else{
@@ -89,9 +108,13 @@ export class SharedGatewayHealth {
       const current=eligible.find(candidate=>candidate.name===data.proxies[tag]?.now && candidate.state==='ok');
       if(best && current && current.delay-best.delay<=plan.tolerance)best=current;
      }
-     const balancedReady=plan.kind==='balance' && candidates.some(candidate=>evaluate(candidate.name,path,true).state==='ok');
+     const nativeStates=plan.kind==='balance'?candidates.map(candidate=>evaluate(candidate.name,path,true).state):[];
+     const balancedReady=plan.kind==='balance' && nativeStates.includes('ok') && (!plan.check || candidates.every((candidate,index)=>candidate.state==='ok' || nativeStates[index]==='error'));
      if(!canonical)choices.set(tag,best?(balancedReady?plan.pool:best.name):'REJECT');
-     result=best || {state:candidates.some(candidate=>candidate.state==='checking')?'checking':'error'};
+     const last=candidates.filter(candidate=>candidate.time).sort((a,b)=>a.time-b.time).at(-1);
+     result=best || {...last,state:candidates.some(candidate=>candidate.state==='checking')?'checking':'error'};
+     this.planResults.set(tag,result);
+     if(plan.check?.output)this.scopedResults.set(plan.check.groupId,{state:result.state,activeIds:[...new Set(candidates.filter(candidate=>candidate.state==='ok').flatMap(candidate=>candidate.memberIds || []))],url:plan.check.url,reason:result.reason || (result.state==='error'?'gateway-unavailable':null),delay:result.delay ?? null,measuredAt:result.time?new Date(result.time).toISOString():null,history:result.history || []});
     }
     // A malformed cyclic graph is path-dependent; do not memoize its result.
     // Normal validated groups form a DAG and each shared branch is read once.
@@ -103,6 +126,6 @@ export class SharedGatewayHealth {
   });
  }
  tick(){if(this.closed || this.task)return this.task || Promise.resolve();this.task=this.synchronize().catch(()=>{}).finally(()=>{this.task=null;if(!this.closed){this.timer=setTimeout(()=>this.tick(),this.pollMs);this.timer.unref?.();}});return this.task;}
- start(){clearTimeout(this.timer);this.closed=false;return this.tick();}
- stop(){this.closed=true;this.version++;clearTimeout(this.timer);this.cached=null;}
+ start(){if(this.scoped.controller.signal.aborted)this.scoped.reset();clearTimeout(this.timer);this.closed=false;return this.tick();}
+ stop(){this.scoped.stop();this.closed=true;this.version++;clearTimeout(this.timer);this.cached=null;}
 }

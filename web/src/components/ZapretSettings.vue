@@ -1,4 +1,5 @@
 <script setup>
+import AppFieldLabel from './AppFieldLabel.vue';
 import {createApiClient} from '../lib/api.js';
 import {useFormFeedback} from '../composables/useFormFeedback.js';
 import { computed, ref, watch } from 'vue';
@@ -143,7 +144,7 @@ watch(() => props.open, open => {
         </label>
 
         <label>
-          {{ t('Домен для проверки') }}
+          <AppFieldLabel :text="t('Домен для проверки')" :help="t('Автоподбор проверяет HTTP(S). Работу UDP проверяйте в нужном приложении.')" />
           <input v-model="target" class="app-input" list="zapret-targets" placeholder="youtube.com" :disabled="busy || running" />
           <datalist id="zapret-targets">
             <option v-for="domain in testTargets" :key="domain" :value="domain" />
@@ -155,7 +156,7 @@ watch(() => props.open, open => {
           {{ running ? t('Проверяем…') : t('Определить автоматически') }}
         </AppButton>
 
-        <p v-if="settings.udp" class="muted">{{ t('Автоподбор проверяет HTTP(S). Работу UDP проверяйте в нужном приложении.') }}</p>
+
 
         <ul v-if="results.length" class="autotune-results" role="status">
           <li v-for="result in results" :key="result.strategy" :class="'is-' + result.state">
@@ -190,8 +191,8 @@ watch(() => props.open, open => {
 
         <section class="form-section">
           <h3>{{ t('UDP-трафик') }}</h3>
-          <AppSwitch v-model="settings.udp" :label="t('Обрабатывать UDP кроме QUIC')" data-testid="zapret-udp" :disabled="busy || running" />
-          <p class="muted">{{ t('UDP обрабатывается только для маршрутов через zapret. Для трафика без имени домена используйте правила по IP или устройству.') }}</p>
+          <AppSwitch v-model="settings.udp" :label="t('Обрабатывать UDP кроме QUIC')" :help="t('UDP обрабатывается только для маршрутов через zapret. Для трафика без имени домена используйте правила по IP или устройству.')" data-testid="zapret-udp" :disabled="busy || running" />
+
           <template v-if="settings.udp">
             <label>
               {{ t('UDP-порты') }}
@@ -199,7 +200,7 @@ watch(() => props.open, open => {
             </label>
             <div class="form-row">
               <label>
-                {{ t('Способ обхода UDP') }}
+                <AppFieldLabel :text="t('Способ обхода UDP')" :help="t('Стратегия применяется к первым трём исходящим пакетам соединения. QUIC настраивается отдельно.')" />
                 <AppSelect v-model="settings.udpStrategy" :label="t('Способ обхода UDP')" :options="udpStrategyOptions" data-testid="zapret-udp-strategy" :disabled="busy || running" />
               </label>
               <label>
@@ -207,7 +208,7 @@ watch(() => props.open, open => {
                 <AppInput v-model="settings.udpRepeats" type="number" min="1" max="20" :disabled="busy || running" data-testid="zapret-udp-repeats" />
               </label>
             </div>
-            <p class="muted">{{ t('Стратегия применяется к первым трём исходящим пакетам соединения. QUIC настраивается отдельно.') }}</p>
+
           </template>
         </section>
 

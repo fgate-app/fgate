@@ -97,12 +97,12 @@ function returnToSettings(){stop();report.value=null;progress.value=null;error.v
     <AppButton v-if="recordEnabled" variant="secondary" :disabled="fingerprintSaving" data-testid="record-disable" @click="applyTlsVariant('records',undefined,true)">{{t('Turn off TLS record splitting')}}</AppButton>
     <AppSwitch v-if="hasEndpoint" v-model="fingerprintsCheck" :disabled="loading" :label="t('Compare TLS fingerprints for a failed proxy')" data-testid="diagnostic-fingerprints-switch" />
     <AppSwitch v-model="tlsVersionsCheck" :disabled="loading" :label="t('Compare TLS 1.2 and TLS 1.3')" data-testid="diagnostic-tls-versions-switch" />
-    <AppSwitch v-model="transferCheck" :disabled="loading" :label="t('Receive data from websites')" data-testid="diagnostic-transfer-switch" />
+    <AppSwitch v-model="transferCheck" :disabled="loading" :label="t('Receive data from websites')" :help="t('Requests up to 1 MiB from each listed website. This is not a speed test; redirects and large responses may prevent the check.')" data-testid="diagnostic-transfer-switch" />
     <AppSwitch v-if="!localDiagnostic" v-model="pairedTransferCheck" :disabled="loading" :label="t('Compare one download with and without the gateway')" data-testid="diagnostic-paired-transfer-switch" />
     <AppSwitch v-model="protocolCheck" :disabled="loading" :label="t('Check TCP and UDP')" data-testid="diagnostic-protocol-switch" />
-    <AppSwitch v-model="speedCheck" :disabled="loading" :label="t('Measure gateway speed')" data-testid="diagnostic-speed-switch" />
-    <p v-if="speedCheck">{{t('Cloudflare speedtest: downloads up to 8 MiB and uploads up to 2 MiB. Runs once through the selected connection.')}}</p>
-    <p v-if="transferCheck">{{t('Requests up to 1 MiB from each listed website. This is not a speed test; redirects and large responses may prevent the check.')}}</p>
+    <AppSwitch v-model="speedCheck" :disabled="loading" :label="t('Measure gateway speed')" :help="t('Cloudflare speedtest: downloads up to 8 MiB and uploads up to 2 MiB. Runs once through the selected connection.')" data-testid="diagnostic-speed-switch" />
+
+
    </section>
    <section v-if="dnsCheck || sniCheck || tlsVersionsCheck || http3Check || (hasEndpoint && endpointCheck)" class="form-section" aria-labelledby="diagnostic-parameters-title" data-testid="diagnostic-parameters">
     <h4 id="diagnostic-parameters-title">{{t('Test parameters')}}</h4>
@@ -112,8 +112,8 @@ function returnToSettings(){stop();report.value=null;progress.value=null;error.v
     <label v-if="compareDns && (dnsCheck || (hasEndpoint && endpointCheck && endpointDnsSource==='doh'))">{{t('Second DNS resolver')}}<AppSelect v-model="dnsSecond" :options="dnsOptions.filter(row=>row.value!==endpointDnsProvider)" :label="t('Second DNS resolver')" :disabled="loading" /></label>
     <template v-if="hasEndpoint && endpointCheck">
      <label>{{t('Server address DNS source')}}<AppSelect v-model="endpointDnsSource" :label="t('Server address DNS source')" :disabled="loading" :options="[{value:'doh',label:t('DoH over the direct uplink')},{value:'system',label:t('System DNS')}]" /></label>
-     <AppSwitch v-model="tcpCapture" :disabled="loading" :label="t('Check the server response in more detail')" data-testid="diagnostic-capture-switch" />
-     <p v-if="tcpCapture">{{t('Checks one direct connection to the server for up to 10 seconds. No message contents are recorded.')}}</p>
+     <AppSwitch v-model="tcpCapture" :disabled="loading" :label="t('Check the server response in more detail')" :help="t('Checks one direct connection to the server for up to 10 seconds. No message contents are recorded.')" data-testid="diagnostic-capture-switch" />
+
     </template>
    </section>
    </div>

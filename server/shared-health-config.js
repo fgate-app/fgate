@@ -1,9 +1,10 @@
+import {customGroupHealth} from '../shared/group-health.js';
 import {gatewayFingerprint} from './gateway-location.js';
 import {gatewayHealthInterval,gatewayHealthTimeout,gatewayHealthUrls} from './gateway-health-policy.js';
 
 // Standalone configurations keep autonomous group checks. Managed configurations
 // share actual proxy objects through one native provider per gateway instead.
-export function configureSharedHealth(config,{profiles,configs=[],url=gatewayHealthUrls[0],interval=gatewayHealthInterval/1000,timeoutForProfile=()=>gatewayHealthTimeout}={}){
+export function configureSharedHealth(config,{profiles,configs=[],url=gatewayHealthUrls[0],interval=gatewayHealthInterval/1000,timeoutForProfile=()=>gatewayHealthTimeout,groupChecks={}}={}){
  config.profile={...config.profile,'store-selected':false};
  const groups=config['proxy-groups'] ||= [],providers=config['proxy-providers'] ||= {},byTag=new Map(),entries=[],plans=[];
  const proxies=new Map((config.proxies || []).map(p=>[p.name,p])),moved=new Set();
@@ -26,12 +27,24 @@ export function configureSharedHealth(config,{profiles,configs=[],url=gatewayHea
  config.proxies=(config.proxies || []).filter(p=>!moved.has(p.name));if(!config.proxies.length)delete config.proxies;
  const nativePools=[];
  for(const group of [...groups]){
+  const scope=groupChecks[group.name],check=scope && customGroupHealth(scope)?scope:null;
+  const poolUrl=url;
+  if(group.type==='select' && check){
+   const name=group.name,members=group.proxies || [];group.proxies=['REJECT',...members.filter(member=>member!=='REJECT')];
+   plans.push({name,kind:'manual',choices:members,check});continue;
+  }
+  if(check && ['url-test','fallback'].includes(group.type)){
+   const name=group.name,type=group.type,members=group.proxies || [],tolerance=group.tolerance || 0;
+   Object.keys(group).forEach(key=>{if(key!=='name')delete group[key];});group.type='select';group.proxies=['REJECT',...members.filter(member=>member!=='REJECT')];
+   plans.push({name,kind:type==='fallback'?'fallback':'fastest',choices:members,tolerance,check});continue;
+  }
   if(group.type==='load-balance'){
    const name=group.name,members=group.proxies || [],pool='fg-pool-'+name;
-   group.name=pool;group.interval=0;group.url=url;group.use=members.filter(tag=>byTag.has(tag)).map(tag=>byTag.get(tag));group.proxies=members.filter(tag=>!byTag.has(tag));
-   if(!group.use.length)delete group.use;if(!group.proxies.length)delete group.proxies;
+   group.name=pool;group.interval=0;group.url=poolUrl;
+   group.use=members.filter(tag=>byTag.has(tag)).map(tag=>byTag.get(tag));group.proxies=members.filter(tag=>!byTag.has(tag));
+   if(!group.use?.length)delete group.use;if(!group.proxies?.length)delete group.proxies;
    group['empty-fallback']='REJECT';groups.push({name,type:'select',proxies:['REJECT',pool,...members]});
-   plans.push({name,kind:'balance',pool,choices:members});continue;
+   plans.push({name,kind:'balance',pool,choices:members,...(check?{check}:{} )});continue;
   }
   if(!['url-test','fallback'].includes(group.type))continue;
   const members=group.proxies || [],allLeaves=members.length && members.every(tag=>byTag.has(tag));

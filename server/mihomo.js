@@ -1,3 +1,4 @@
+import {readGroupHealth} from '../shared/group-health.js';
 import {refreshBalancedGroup} from './group-telemetry.js';
 import {readGroupSelection} from '../shared/group-selection.js';
 import {parse as parseYaml,stringify as stringifyYaml} from 'yaml';
@@ -143,6 +144,7 @@ export function buildMihomoConfig(settings, { mixedPort = 7890, dnsPort = 15353,
     proxyTags.add(tag);
   }
   const connectionGroupTags = new Map((routes.connectionGroups || []).map(group=>[group.id,`cg-${group.id}`]));
+  const groupChecks={};
   const groupMap=new Map((routes.connectionGroups || []).map(group=>[group.id,group]));
 
   for (const group of routes.connectionGroups || []) {
@@ -156,12 +158,15 @@ export function buildMihomoConfig(settings, { mixedPort = 7890, dnsPort = 15353,
     const localExit=id=>connectionGroupLocalExit(routes.connectionGroups,routes.profiles,id);
     const primary=enabled.filter(id=>!localExit(id)).map(memberTag);
     const reserve=[...enabled.filter(id=>localExit(id)==='zapret'),...enabled.filter(id=>localExit(id)==='direct')].map(memberTag);
-    const health=[`    url: ${gatewayHealthUrls[0]}`,`    interval: ${gatewayHealthInterval/1000}`,`    timeout: ${gatewayHealthTimeout}`,'    lazy: false'];
+    const healthSettings=readGroupHealth(group.health);
+    const health=[`    url: ${JSON.stringify(healthSettings.url)}`,`    interval: ${healthSettings.interval}`,`    timeout: ${healthSettings.timeout}`,'    lazy: false'];
+    const scope=(name,output=false)=>{groupChecks[name]={...healthSettings,groupId:group.id,output};};
     const emitPool=(name,members)=>{
+      scope(name,name===tag);
       const choices=selection.mode==='select'?[members.includes(memberTag(selection.selectedId))?memberTag(selection.selectedId):'REJECT']:members.length?members:['REJECT'];
       proxyGroups.push(`  - name: ${name}`,`    type: ${selection.mode}`,'    proxies:',...choices.map(member=>`      - ${member}`));
       if(selection.mode!=='select')proxyGroups.push(...health);
-      if(selection.mode==='url-test')proxyGroups.push('    tolerance: 30');
+      if(selection.mode==='url-test')proxyGroups.push(`    tolerance: ${healthSettings.tolerance}`);
       if(selection.mode==='load-balance')proxyGroups.push(`    strategy: ${selection.strategy}`);
     };
     if(isRegionalGroup(group)){
@@ -170,6 +175,7 @@ export function buildMihomoConfig(settings, { mixedPort = 7890, dnsPort = 15353,
       const fallbackAvailable=fallbackGroup?fallbackGroup.enabled!==false:!!fallbackProfile && routingAvailable(fallbackId);
       const fallback=valid && group.enabled!==false && fallbackAvailable?memberTag(fallbackId):'REJECT';
       emitPool(primaryTag,enabled.map(memberTag));
+      scope(choiceTag,true);
       proxyGroups.push(`  - name: ${choiceTag}`,`    type: ${fallbackId?'fallback':'select'}`,'    proxies:',`      - ${primaryTag}`,...(fallbackId?[`      - ${fallback}`,...health]:[]));
       proxyGroups.push(`  - name: ${tag}`,'    type: select','    proxies:',`      - ${choiceTag}`,'      - REJECT');
       continue;
@@ -180,6 +186,7 @@ export function buildMihomoConfig(settings, { mixedPort = 7890, dnsPort = 15353,
     }
     if(reserve.length && !primary.length && selection.mode==='select' && reserve.includes(memberTag(selection.selectedId))){emitPool(tag,reserve);continue;}
     if(reserve.length){
+      scope(tag,true);
       proxyGroups.push(`  - name: ${tag}`,'    type: fallback','    proxies:',...(primary.length?[primaryTag,...reserve]:reserve).map(member=>`      - ${member}`),...health);
     }
   }
@@ -277,7 +284,7 @@ ${lanSubnets.filter(Boolean).map(subnet => `    - ${subnet}`).join('\n')}${lanSu
   - MATCH,DIRECT
 `;
   if(!sharedHealth)return rendered;
-  const shared=configureSharedHealth(parseYaml(rendered),{profiles:routes.profiles,configs:routes.configs,...(typeof sharedHealth==='object'?sharedHealth:{})});
+  const shared=configureSharedHealth(parseYaml(rendered),{profiles:routes.profiles,configs:routes.configs,groupChecks,...(typeof sharedHealth==='object'?sharedHealth:{})});
   onSharedHealth?.(shared.plan);return stringifyYaml(shared.config);
 }
 
@@ -480,7 +487,7 @@ export class MihomoSupervisor {
       const result=await this.collectTelemetry(profiles, groups);
       this.gatewayLocations.prune(profiles.map(profile=>profile.id));
       for(const saved of profiles){const profile=this.autoEnabledIds?.has(saved.id)?{...saved,enabled:true}:saved;const metric=result.profiles[profile.id];if(metric){Object.assign(metric,this.httpHealth.get(profile));metric.location=this.gatewayLocations.get(this.diagnosticEnabledIds?.has(profile.id)?{...profile,enabled:true}:profile);const saved=this.diagnosticLocationResults.get(profile.id);if(profile.enabled===false && !this.diagnosticEnabledIds?.has(profile.id) && saved?.key===gatewayFingerprint(profiles,this._routes.configs || [],profile.id))metric.location=saved.value;metric.udp=gatewayUsesTcpOnly(profiles,profile.id)?{status:'unsupported',delay:null}:this.collectUdpTelemetry(profile);if(profile.engine==='lantern')metric.lantern=this.lantern.status()[profile.id];if(profile.engine==='tor')metric.tor=this.tor.status()[profile.id];if(profile.enabled===false){metric.ping=null;metric.httpStatus='disabled';}}}
-      for(const group of groups){const metric=result.groups[group.id];if(metric){refreshBalancedGroup(metric,result.profiles);const selected=result.profiles[metric.selectedId];if(selected)for(const key of ['ping','httpStatus','httpHistory','httpEndpoint','measuredAt'])metric[key]=selected[key];metric.udp=selected?.udp || {status:'unmeasured',delay:null};}}
+      for(const group of groups){const metric=result.groups[group.id];if(metric){refreshBalancedGroup(metric,result.profiles);const selected=result.profiles[metric.selectedId];if(selected)for(const key of ['ping','httpStatus','httpHistory','httpEndpoint','measuredAt'])metric[key]=selected[key];metric.udp=selected?.udp || {status:'unmeasured',delay:null};const check=this.sharedHealth?.checkStatus?.(group.id);if(check){if(metric.balanced)metric.activeIds=check.activeIds;metric.controlCheck=check;metric.httpStatus=check.state==='ok'?'ok':check.state==='error'?'error':'checking';metric.httpEndpoint=check.url;metric.measuredAt=check.measuredAt;metric.httpHistory=metric.balanced?[]:check.history;metric.ping=metric.balanced?null:check.delay;}}}
       return result;
     }
     catch { return {available: false, profiles: {}, groups: {}}; }

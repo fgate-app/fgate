@@ -1,4 +1,5 @@
 <script setup>
+import AppFieldLabel from './AppFieldLabel.vue';
 import {useFormFeedback} from '../composables/useFormFeedback.js';
 import {computed,ref,useId,watch} from 'vue';
 import {usePreferences} from '../preferences.js';
@@ -39,9 +40,9 @@ function clear(){if(blocked.value)return;validation.value='';emit('update:modelV
 defineExpose({focus:()=>chooseButton.value?.focus()});
 </script>
 <template>
- <div class="app-file-upload" :class="{dragging,disabled:blocked,invalid:!!message}" role="group" :aria-labelledby="id+'-label'" :aria-describedby="hint?id+'-hint':undefined" :aria-busy="loading" :aria-disabled="blocked" :aria-invalid="!!message" @dragenter.prevent="!blocked && (dragging=true)" @dragover.prevent="!blocked && (dragging=true)" @dragleave.prevent="leave" @drop.prevent="drop">
-  <span :id="id+'-label'" class="file-upload-label">{{label}}</span>
-  <input :id="id" ref="input" v-bind="$attrs" class="file-upload-native" type="file" hidden :accept="accept" :disabled="blocked" :aria-label="label" :aria-describedby="hint?id+'-hint':undefined" :aria-invalid="!!message" @change="change" />
+ <div class="app-file-upload" :class="{dragging,disabled:blocked,invalid:!!message}" role="group" :aria-labelledby="id+'-label'"  :aria-busy="loading" :aria-disabled="blocked" :aria-invalid="!!message" @dragenter.prevent="!blocked && (dragging=true)" @dragover.prevent="!blocked && (dragging=true)" @dragleave.prevent="leave" @drop.prevent="drop">
+  <AppFieldLabel :id="id+'-label'" class="file-upload-label" :text="label" :help="hint" />
+  <input :id="id" ref="input" v-bind="$attrs" class="file-upload-native" type="file" hidden :accept="accept" :disabled="blocked" :aria-label="label"  :aria-invalid="!!message" @change="change" />
   <div class="file-upload-zone">
    <AppIcon :name="modelValue?'file':'upload'" class="file-upload-icon" />
    <div class="file-upload-details" role="status" aria-live="polite">
@@ -49,11 +50,10 @@ defineExpose({focus:()=>chooseButton.value?.focus()});
     <span class="file-upload-caption">{{loading?t('Чтение файла…'):modelValue?fileSize:t('Или выберите файл на устройстве')}}</span>
    </div>
    <div class="file-upload-actions">
-    <AppButton ref="chooseButton" variant="secondary" :disabled="blocked" :aria-controls="id" :aria-describedby="hint?id+'-hint':undefined" @click="input?.click()">{{t(modelValue?'Заменить файл':'Выбрать файл')}}</AppButton>
+    <AppButton ref="chooseButton" variant="secondary" :disabled="blocked" :aria-controls="id"  @click="input?.click()">{{t(modelValue?'Заменить файл':'Выбрать файл')}}</AppButton>
     <AppButton v-if="modelValue" variant="secondary" size="s" icon-only :disabled="blocked" :aria-label="t('Убрать файл')" @click="clear"><AppIcon name="close" /></AppButton>
    </div>
   </div>
-  <small v-if="hint" :id="id+'-hint'" class="file-upload-hint">{{hint}}</small>
  </div>
 </template>
 <style scoped>
@@ -69,7 +69,7 @@ defineExpose({focus:()=>chooseButton.value?.focus()});
 .file-upload-icon{width:var(--space-6);height:var(--space-6);flex-shrink:0;color:var(--color-text-secondary)}
 .file-upload-details{display:grid;gap:var(--space-1);flex:1;min-width:0;flex-basis:var(--space-12)}
 .file-upload-title{font-weight:500;color:var(--color-text-primary);overflow-wrap:anywhere}
-.file-upload-caption,.file-upload-hint{color:var(--color-text-secondary);line-height:1.45;font-size:var(--font-size-body)}
+.file-upload-caption{color:var(--color-text-secondary);line-height:1.45;font-size:var(--font-size-body)}
 .file-upload-actions{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap}
 @media(max-width:600px){.file-upload-actions{flex-basis:100%;justify-content:flex-end}}
 </style>

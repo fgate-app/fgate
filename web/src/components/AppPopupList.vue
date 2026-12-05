@@ -3,11 +3,13 @@ import {onBeforeUnmount,ref} from 'vue';
 import {cancelOverlay,enterOverlay,leaveOverlay} from '../lib/overlay-motion.js';
 defineOptions({inheritAttrs:false});
 const props=defineProps({open:{type:Boolean,default:true},to:{type:[String,Object],default:'body'},role:{type:String,default:'listbox'},label:String,listId:String,emptyText:String,upward:Boolean});
+const emit=defineEmits(['prepare']);
 const element=ref();
 defineExpose({element});
 function enter(popup,done){
  if(typeof popup.showPopover==='function' && !popup.matches(':popover-open'))popup.showPopover();
- enterOverlay(popup,done,{upward:props.upward});
+ emit('prepare',popup);
+ enterOverlay(popup,done,{upward:props.upward || popup.style.getPropertyValue('--popup-flip')==='1'});
 }
 function leave(popup,done){leaveOverlay(popup,()=>{if(typeof popup.hidePopover==='function' && popup.matches(':popover-open'))popup.hidePopover();done();});}
 onBeforeUnmount(()=>cancelOverlay(element.value));

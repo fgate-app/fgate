@@ -2669,5 +2669,20 @@
   "No eligible gateway is available. Only an explicitly configured reserve can be used.": "No eligible gateway is available. Only an explicitly configured reserve can be used.",
   "Invalid gateway group selection settings.": "Invalid gateway group selection settings.",
   "Selected gateway is not a group member.": "Selected gateway is not a group member.",
-  "Multiple gateways": "Multiple gateways"
+  "Multiple gateways": "Multiple gateways",
+  "Health check URL": "Health check URL",
+  "Check interval, seconds": "Check interval, seconds",
+  "Request timeout, ms": "Request timeout, ms",
+  "Switching tolerance, ms": "Switching tolerance, ms",
+  "Only this control URL is tested. A failed check does not prove that the gateway cannot reach other websites.": "Only this control URL is tested. A failed check does not prove that the gateway cannot reach other websites.",
+  "Keep the current gateway while its response time is within this difference from the fastest gateway.": "Keep the current gateway while its response time is within this difference from the fastest gateway.",
+  "Shorter intervals send more test requests. Identical checks reuse results; different URLs or timeouts require separate checks.": "Shorter intervals send more test requests. Identical checks reuse results; different URLs or timeouts require separate checks.",
+  "Restore default checks": "Restore default checks",
+  "The control URL did not respond. Other websites may still be reachable.": "The control URL did not respond. Other websites may still be reachable.",
+  "The gateway path was unavailable before the control check.": "The gateway path was unavailable before the control check.",
+  "Invalid gateway group health settings.": "Invalid gateway group health settings.",
+  "Specify an HTTP or HTTPS health check URL without credentials or a fragment.": "Specify an HTTP or HTTPS health check URL without credentials or a fragment.",
+  "Check interval must be 10–3600 seconds, timeout 500–30000 ms and no longer than the interval, and tolerance 0–5000 ms.": "Check interval must be 10–3600 seconds, timeout 500–30000 ms and no longer than the interval, and tolerance 0–5000 ms.",
+  "If custom and shared checks disagree, one confirmed gateway may be used temporarily.": "If custom and shared checks disagree, one confirmed gateway may be used temporarily.",
+  "Help for {label}": "Help for {label}"
 }

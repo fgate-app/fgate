@@ -650,8 +650,8 @@ export function createServer(store, { supervisor = null, filter = null, interfac
               return req.method==='DELETE'?{ok:true}:value;
             } catch(error){
               store.db.exec('DELETE FROM connection_groups');
-              const insert=store.db.prepare('INSERT INTO connection_groups (id,name,members,created_at,builtin,enabled,auto_settings,kind,region_settings,selection_settings) VALUES (?,?,?,?,?,?,?,?,?,?)');
-              for(const row of previous)insert.run(row.id,row.name,row.members,row.created_at,row.builtin,row.enabled,row.auto_settings,row.kind,row.region_settings,row.selection_settings);
+              const insert=store.db.prepare('INSERT INTO connection_groups (id,name,members,created_at,builtin,enabled,auto_settings,kind,region_settings,selection_settings,health_settings) VALUES (?,?,?,?,?,?,?,?,?,?,?)');
+              for(const row of previous)insert.run(row.id,row.name,row.members,row.created_at,row.builtin,row.enabled,row.auto_settings,row.kind,row.region_settings,row.selection_settings,row.health_settings);
               await applyRoutesIfReady(store,supervisor).catch(()=>{});
               throw error;
             }

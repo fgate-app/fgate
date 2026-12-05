@@ -34,8 +34,8 @@ function save(){run(async()=>{const value=normalizeAdGuardSettings({...settings.
    </div>
    <label>{{t('Размер DNS-кэша, МБ')}}<AppInput v-model="cacheMb" type="number" min="0" max="256" :disabled="pending || readonly" /></label>
    <label>{{t('TTL заблокированного ответа, с')}}<AppInput v-model="settings.blockedTtl" type="number" min="0" max="86400" :disabled="pending || readonly" /></label>
-   <AppSwitch v-model="settings.logEnabled" :label="t('Журнал DNS-запросов')" :disabled="pending || readonly" />
-   <small v-if="!settings.logEnabled" class="muted">{{t('Без журнала DNS новые блокировки AdGuard не появятся в журнале соединений.')}}</small>
+   <AppSwitch v-model="settings.logEnabled" :label="t('Журнал DNS-запросов')" :help="t('Без журнала DNS новые блокировки AdGuard не появятся в журнале соединений.')" :disabled="pending || readonly" />
+
    <label>{{t('Срок хранения DNS-журнала')}}<AppSelect v-model="settings.logInterval" :label="t('Срок хранения DNS-журнала')" :options="intervals" :disabled="pending || readonly || !settings.logEnabled" /></label>
   </div>
   <div v-else class="form-section">{{t('Загрузка…')}}</div>

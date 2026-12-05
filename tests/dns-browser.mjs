@@ -188,6 +188,13 @@ try {
   await advancedToggle.click();
   assert.equal(await advancedToggle.getAttribute('aria-expanded'), 'true');
   await zapretDialog.getByLabel('TCP ports').waitFor();
+  const udpSwitch=zapretDialog.getByTestId('zapret-udp').getByRole('switch'),udpBefore=await udpSwitch.isChecked();
+  await zapretDialog.getByTestId('zapret-udp').locator('.field-help-trigger').click();
+  await page.getByRole('tooltip').waitFor();
+  assert.equal(await udpSwitch.isChecked(),udpBefore,'help does not toggle the setting');
+  await page.keyboard.press('Escape');
+  assert.equal(await zapretDialog.isVisible(),true,'Escape closes help before the dialog');
+
 
   await modeSelect.click();
   await page.getByRole('option', { name: 'Transparent proxy', exact: true }).click();

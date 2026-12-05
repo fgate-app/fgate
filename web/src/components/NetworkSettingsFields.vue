@@ -1,4 +1,5 @@
 <script setup>
+import AppFieldLabel from './AppFieldLabel.vue';
 import {computed} from 'vue';
 import AppSwitch from './AppSwitch.vue';
 import AppSelect from './AppSelect.vue';
@@ -31,9 +32,9 @@ function update(section, field, value) {
   <div class="network-fields">
     <h4>{{t('Вход (uplink)')}}</h4>
     <div class="form-section network-field-row">
-      <label>{{t('Вход (uplink)')}}<AppSelect :model-value="modelValue.uplink.interface" :label="t('Вход (uplink)')" :options="interfaceOptions" :disabled="disabled" @update:model-value="update('uplink','interface',$event)" /></label>
+      <label><AppFieldLabel :text="t('Вход (uplink)')" :help="t('Для uplink можно выбрать готовый VLAN-интерфейс. Его адрес и маршрут сохраняются.')" /><AppSelect :model-value="modelValue.uplink.interface" :label="t('Вход (uplink)')" :options="interfaceOptions" :disabled="disabled" @update:model-value="update('uplink','interface',$event)" /></label>
     </div>
-    <p class="network-hint">{{t('Для uplink можно выбрать готовый VLAN-интерфейс. Его адрес и маршрут сохраняются.')}}</p>
+
     <h4>{{t('Клиентская сеть')}}</h4>
     <div class="form-section network-field-row">
       <label>{{t('Выход (клиенты)')}}<AppSelect :model-value="modelValue.client.interface" :label="t('Выход (клиенты)')" :options="interfaceOptions" :disabled="disabled" @update:model-value="update('client','interface',$event)" /></label>
@@ -58,7 +59,7 @@ function update(section, field, value) {
         <AppSwitch :label="t('Включить проводную сеть')" :model-value="modelValue.wired.enabled" :disabled="disabled" @update:model-value="update('wired','enabled',$event)" />
         <template v-if="modelValue.wired.enabled">
           <div class="network-field-row">
-            <label>{{t('Проводной порт')}}<AppSelect :label="t('Проводной порт')" :model-value="modelValue.wired.interface" :options="wiredOptions" :disabled="disabled" @update:model-value="update('wired','interface',$event)" /></label>
+            <label><AppFieldLabel :text="t('Проводной порт')" :help="t('На общем порту с uplink укажите VLAN. Подсети Wi-Fi, проводной сети и uplink не должны пересекаться.')" /><AppSelect :label="t('Проводной порт')" :model-value="modelValue.wired.interface" :options="wiredOptions" :disabled="disabled" @update:model-value="update('wired','interface',$event)" /></label>
             <label>{{t('VLAN ID (необязательно)')}}<AppInput :model-value="modelValue.wired.vlanId" type="number" min="1" max="4094" :disabled="disabled" @update:model-value="update('wired','vlanId',$event)" /></label>
           </div>
           <div class="network-field-row">
@@ -66,15 +67,15 @@ function update(section, field, value) {
             <label>{{t('Проводной DHCP от')}}<AppInput :model-value="modelValue.wired.dhcp.start" :disabled="disabled" @update:model-value="updateWiredDhcp('start',$event)" /></label>
             <label>{{t('Проводной DHCP до')}}<AppInput :model-value="modelValue.wired.dhcp.end" :disabled="disabled" @update:model-value="updateWiredDhcp('end',$event)" /></label>
           </div>
-          <p class="network-hint">{{t('На общем порту с uplink укажите VLAN. Подсети Wi-Fi, проводной сети и uplink не должны пересекаться.')}}</p>
+
         </template>
       </div>
     </template>
   </div>
 </template>
 <style scoped>
-.network-fields h4,.network-hint{margin:0}
-.network-hint{font-size:var(--font-size-body);color:var(--color-text-secondary)}
+.network-fields h4{margin:0}
+
 .network-fields{display:grid;gap:var(--space-6);min-width:0}
 .network-field-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:var(--space-6);margin:0}
 .network-field-row label{min-width:0}
