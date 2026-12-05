@@ -129,3 +129,27 @@ test('confirmed ISO country survives portable restore and language changes in pr
  try{assert.equal(restored.repository.get(source.id).secrets.records[0].location.countryCode,'US');await restored.refresh(source.id);assert.equal(target.profileSnapshot(id).profile.name,'United States · New');assert.ok(target.profileSnapshot(id).config.config.includes('us.example.com'));}finally{await restored.close();}
  }finally{target.close();rmSync(dir,{recursive:true,force:true});}
 }));
+
+test('gateway deletion rolls back its config and exact encrypted subscription on apply failure',()=>fixture(async({store,service})=>{
+ const p=await preview(service),source=await service.save(null,{token:p.token,selected:p.selected}),id=service.repository.get(source.id).members[0].profileId;
+ store.updateProfile(id,{enabled:true});const before=store.profileSnapshot(id),envelope=store.db.prepare('SELECT value FROM gateway_subscriptions WHERE id=?').get(source.id).value;
+ let calls=0;service.apply=async()=>{if(++calls===1)throw Error('Fixture apply failed.');};
+ await assert.rejects(service.removeGateway(id),/Fixture apply failed/);
+ assert.equal(calls,2);assert.deepEqual(store.profileSnapshot(id),before);assert.equal(store.db.prepare('SELECT value FROM gateway_subscriptions WHERE id=?').get(source.id).value,envelope);
+ await service.removeGateway(id);assert.equal(store.profileSnapshot(id),null);assert.ok(!service.repository.get(source.id).members.some(m=>m.profileId===id));
+ assert.equal(await service.removeGateway(id),false);assert.equal(calls,3);
+}));
+test('gateway deletion serializes with edits and protects references and subscription locks',()=>fixture(async({store,service})=>{
+ const {InlineChanges}=await import('../server/inline-changes.js'),queue=new InlineChanges(async()=>{});
+ const node=store.importProfile({name:'Standalone',value:socks});let release;const barrier=queue.enqueue(()=>new Promise(resolve=>{release=resolve;}));await Promise.resolve();
+ service.serialize=fn=>queue.enqueue(fn);let applied=0;service.apply=async()=>{applied++;throw Error('Fixture failure.');};
+ const edited=queue.enqueue(()=>store.updateProfile(node.id,{name:'Edited before deletion'})),deleting=service.removeGateway(node.id);release();await barrier;await edited;await assert.rejects(deleting,/Could not restore routing/);assert.equal(store.profileSnapshot(node.id).profile.name,'Edited before deletion');assert.equal(applied,2);
+ const rule=store.addRouteGroup({name:'Protected',entries:['example.org'],routeId:node.id});await assert.rejects(service.removeGateway(node.id),/used by routes/);assert.equal(applied,2);store.removeRouteGroup(rule.id);
+ const p=await preview(service);service.apply=async()=>{};const source=await service.save(null,{token:p.token,selected:p.selected}),id=service.repository.get(source.id).members[0].profileId;
+ service.busy.add(source.id);await assert.rejects(service.removeGateway(id),/already updating/);assert.ok(store.profileSnapshot(id));service.busy.delete(source.id);queue.close();
+}));
+test('subscription cannot disappear during a pending gateway deletion and locks are released',()=>fixture(async({store,service})=>{
+ const p=await preview(service),source=await service.save(null,{token:p.token,selected:p.selected}),id=service.repository.get(source.id).members[0].profileId;
+ let release,started;const ready=new Promise(resolve=>{started=resolve;});service.apply=()=>new Promise(resolve=>{release=resolve;started();});
+ const removal=service.removeGateway(id);await ready;assert.throws(()=>service.remove(source.id),/already updating/);release();assert.equal(await removal,true);assert.equal(service.busy.has(source.id),false);service.remove(source.id);assert.equal(service.list().length,0);
+}));

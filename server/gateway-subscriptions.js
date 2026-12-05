@@ -170,6 +170,19 @@ export class GatewaySubscriptions{
   const keys=Object.keys(profile);this.store.db.prepare('INSERT INTO profiles ('+keys.join(',')+') VALUES ('+keys.map(()=>'?').join(',')+') ON CONFLICT(id) DO UPDATE SET '+keys.filter(k=>k!=='id').map(k=>k+'=excluded.'+k).join(',')).run(...keys.map(k=>profile[k]));
   this.store.db.prepare('DELETE FROM profile_configs WHERE profile_id=?').run(profile.id);if(config)this.store.db.prepare('INSERT INTO profile_configs VALUES (?,?,?)').run(profile.id,config.engine,config.config);
  }
+ removeGateway(id){return this.run(()=>this.serialize(async()=>{
+  if(this.isBusy(id))fail('This subscription is already updating.',409);
+  const snapshot=this.store.profileSnapshot(id);if(!snapshot)return false;
+  const sources=this.repository.all().filter(row=>row.members.some(member=>member.profileId===id)).map(row=>this.store.db.prepare('SELECT * FROM gateway_subscriptions WHERE id=?').get(row.id));
+  // Store validates references before any deletion. Do not retry apply for a
+  // rejected deletion, and do not hold a SQLite transaction across awaits.
+  const removed=this.store.removeProfile(id);for(const row of sources)this.busy.add(row.id);
+  try{this.forgetProfile(id);await this.apply();return removed;}
+  catch(error){
+   transaction(this.store.db,()=>{this.writeSnapshot(snapshot);for(const row of sources)this.store.db.prepare('UPDATE gateway_subscriptions SET value=? WHERE id=?').run(row.value,row.id);});
+   try{await this.apply();}catch{fail('Could not restore routing after a failed gateway deletion. Check the routing engine and retry.',502);}throw error;
+  }finally{for(const row of sources)this.busy.delete(row.id);}
+ }));}
  forgetProfile(profileId){for(const row of this.repository.all())if(row.members.some(m=>m.profileId===profileId)){row.members=row.members.filter(m=>m.profileId!==profileId);this.repository.save(row);}}
  remove(id){if(this.busy.has(id))fail('This subscription is already updating.',409);this.repository.get(id);this.repository.remove(id);return {ok:true};}
  async tick(){if(this.closed)return;for(const row of this.repository.all())if(row.enabled!==false && !this.busy.has(row.id) && Date.parse(row.nextAt || 0)<=Date.now())await this.refresh(row.id).catch(()=>{});}

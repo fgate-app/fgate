@@ -690,18 +690,21 @@ export function createServer(store, { supervisor = null, filter = null, interfac
           catch(error){return send(400,{error:error.message});}
         }
         try {if(!(body.enabled===false && body.value===undefined && body.editor===undefined))await assertNoResolvedAccessPointGateway(store.previewGatewayChange(body,id),()=>accessPoints.repository.all());}catch(error){return send(400,{error:error.message});}
-        try {const updated=store.updateProfile(id,body);await applyRoutesIfReady(store,supervisor);return send(200,updated);}
-        catch(error){store.restoreProfile(previous);await applyRoutesIfReady(store,supervisor).catch(()=>{});return send(400,{error:error.message});}
+        try{return send(200,await inlineChanges.enqueue(async()=>{
+          const snapshot=store.profileSnapshot(id);if(!snapshot)throw new HttpError(404,'Gateway not found.');
+          try{const updated=store.updateProfile(id,body);await applyRoutesIfReady(store,supervisor);return updated;}
+          catch(error){store.restoreProfile(snapshot);await applyRoutesIfReady(store,supervisor).catch(()=>{});throw error;}
+        }));}catch(error){return send(error.status || 400,{error:error.message});}
       }
       if(key==='POST /api/profiles') return send(201,store.addProfile(body));
-      if(key==='POST /api/profiles/import') {
+      if(key==='POST /api/profiles/import') return inlineChanges.enqueue(async()=>{
         let profile;
         try {await assertNoResolvedAccessPointGateway(store.previewGatewayChange(body),()=>accessPoints.repository.all());profile=store.importProfiles(body);await applyRoutesIfReady(store,supervisor);return send(201,profile.length===1?profile[0]:{profiles:profile});}
         catch(error){
           if(profile){for(const row of profile)store.removeProfile(row.id);await applyRoutesIfReady(store,supervisor).catch(()=>{});}
           return send(400,{error:error.message});
         }
-      }
+      });
       if(req.method==='PUT' && /^\/api\/routes\/(groups|devices|locals)\/[\w-]+\/enabled$/.test(url.pathname)) {
         const [, , ,kind,id]=url.pathname.split('/');
         const rows=kind==='groups'?store.routeGroups():kind==='devices'?store.deviceRoutes():store.localRoutes();
@@ -800,7 +803,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
         const settings=store.dnsSettings();
         return send(200,{statuses:await statusesFor(statusTargets(settings),{refresh:url.searchParams.get('refresh')==='1' && session.role==='admin'})});
       }
-      if(req.method==='DELETE' && /^\/api\/profiles\/[\w-]+$/.test(url.pathname)) { if(gatewaySubscriptions.isBusy(url.pathname.split('/').pop()))return send(409,{error:'This subscription is already updating.'});try { const removed=store.removeProfile(url.pathname.split('/').pop());if(removed)gatewaySubscriptions.forgetProfile(url.pathname.split('/').pop()); await applyRoutesIfReady(store,supervisor); return send(removed?200:404,{ok:true}); } catch(error) { return send(400,{error:error.message}); } }
+      if(req.method==='DELETE' && /^\/api\/profiles\/[\w-]+$/.test(url.pathname)) {try{const removed=await gatewaySubscriptions.removeGateway(url.pathname.split('/').pop());return send(removed?200:404,{ok:true});}catch(error){return send(error.status || 400,{error:error.message});}}
       if(url.pathname.startsWith('/api/')) return send(404,{error:"API method not found."});
       await serveInterface(req,res,url,root);
     } catch(error) {

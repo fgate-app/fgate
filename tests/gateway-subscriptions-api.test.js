@@ -24,3 +24,22 @@ test('subscription settings API requires confirmation for disabling used gateway
  const p=await(await request('gateway-subscriptions/preview','POST',{name:'Source',url:'https://example.com/sub'})).json(),source=await(await request('gateway-subscriptions','POST',{token:p.token,selected:p.selected})).json();let details=await(await request('gateway-subscriptions/'+source.id)).json();const member=details.records[0];assert.equal(details.recordsComplete,true);store.updateProfile(member.profileId,{enabled:true});store.addRouteGroup({name:'Used rule',entries:['example.org'],routeId:member.profileId});const body={name:details.name,url:details.url,intervalHours:6,enabled:true,states:[{key:member.key,enabled:false}]};const response=await request('gateway-subscriptions/'+source.id+'/settings','PUT',body);assert.equal(response.status,409);const error=await response.json();assert.equal(error.code,'gateway-disable-confirmation-required');assert.ok(error.inUse[0].usage.routes.includes('Used rule'));assert.equal(store.profileSnapshot(member.profileId).profile.enabled,1);assert.equal((await request('gateway-subscriptions/'+source.id+'/settings','PUT',{...body,confirmDisable:[member.profileId]})).status,200);assert.equal(store.profileSnapshot(member.profileId).profile.enabled,0);
  }finally{await new Promise(r=>server.close(r));await server.cleanup;store.close();if(old===undefined)delete process.env.FREEDOMGATE_STATE_DIR;else process.env.FREEDOMGATE_STATE_DIR=old;rmSync(dir,{recursive:true,force:true});}
 });
+test('gateway DELETE API preserves configuration after failed apply and supports retry',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'fg-delete-api-')),old=process.env.FREEDOMGATE_STATE_DIR;process.env.FREEDOMGATE_STATE_DIR=dir;
+ const store=new Store(':memory:'),node=store.importProfile({value:'socks5://192.0.2.1:1080#Delete'});let failed=false;
+ const supervisor={status:()=>({state:'running'}),setRoutes(){},reapply:async()=>({ok:!failed,error:'Fixture apply failure.'})};
+ const server=createServer(store,{supervisor});await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ try{
+  const base='http://127.0.0.1:'+server.address().port,setup=await fetch(base+'/api/auth/setup',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:'admin',password:'Fixture password 12345'})}),cookie=setup.headers.get('set-cookie').split(';')[0],auth=await setup.json(),headers={cookie,'x-csrf-token':auth.csrf};
+  const before=store.profileSnapshot(node.id);failed=true;const bad=await fetch(base+'/api/profiles/'+node.id,{method:'DELETE',headers});assert.equal(bad.status,502);assert.match((await bad.json()).error,/Could not restore routing/);assert.deepEqual(store.profileSnapshot(node.id),before);
+  failed=false;assert.equal((await fetch(base+'/api/profiles/'+node.id,{method:'DELETE',headers})).status,200);assert.equal(store.profileSnapshot(node.id),null);assert.equal((await fetch(base+'/api/profiles/'+node.id,{method:'DELETE',headers})).status,404);
+  const edited=store.importProfile({value:'socks5://192.0.2.2:1080#Original'});let release,entered,secondEntered;
+  const firstStarted=new Promise(resolve=>{entered=resolve;}),secondStarted=new Promise(resolve=>{secondEntered=resolve;});let applies=0;
+  supervisor.reapply=async()=>{if(++applies===1)await new Promise(resolve=>{release=resolve;entered();});return {ok:applies!==2,error:'Fixture second edit failure.'};};
+  const preview=store.previewGatewayChange.bind(store);store.previewGatewayChange=(body,...args)=>{if(body.name==='Second')secondEntered();return preview(body,...args);};
+  const put=name=>fetch(base+'/api/profiles/'+edited.id,{method:'PUT',headers:{...headers,'content-type':'application/json'},body:JSON.stringify({name})});
+  const first=put('First');await firstStarted;const second=put('Second');await secondStarted;await new Promise(resolve=>setImmediate(resolve));release();
+  assert.equal((await first).status,200);assert.equal((await second).status,400);assert.equal(store.profileSnapshot(edited.id).profile.name,'First','failed queued edit keeps the most recent committed edit');
+
+ }finally{server.closeAllConnections();await new Promise(r=>server.close(r));store.close();if(old===undefined)delete process.env.FREEDOMGATE_STATE_DIR;else process.env.FREEDOMGATE_STATE_DIR=old;rmSync(dir,{recursive:true,force:true});}
+});

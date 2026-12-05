@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const dir=await mkdtemp(join(tmpdir(),'freedomgate-auth-'));
-const child=spawn(process.execPath,['server/index.js'],{env:{...process.env,PORT:'18787',FREEDOMGATE_DB:join(dir,'test.sqlite')},stdio:['ignore','pipe','pipe']});
+const child=spawn(process.execPath,['--input-type=module','-e',`import {Store} from './server/store.js';import {createServer} from './server/index.js';const store=new Store(process.env.FREEDOMGATE_DB);const server=createServer(store,{resourceFetch:async()=>{throw Error('Fixture offline.');}});server.listen(Number(process.env.PORT),'127.0.0.1',()=>console.log('Fixture ready'));`],{env:{...process.env,PORT:'18787',FREEDOMGATE_DB:join(dir,'test.sqlite')},stdio:['ignore','pipe','pipe']});
 let browser;
 async function openMobileMenu(page){
  if(!await page.getByTestId('mobile-navigation-toggle').isVisible())return;
@@ -31,7 +31,7 @@ async function selectValue(page,testId,value){
 try{
  await new Promise((resolve,reject)=>{child.stdout.once('data',resolve);child.once('error',reject);child.once('exit',code=>reject(Error('Test server exited '+code)));});
  browser=await chromium.launch({channel:'chrome',headless:true});const externalRequests=[];
- const page=await browser.newPage();
+ const page=await browser.newPage();page.setDefaultTimeout(10000);page.setDefaultNavigationTimeout(15000);
  page.context().on('request',request=>{if(new URL(request.url()).origin!=='http://127.0.0.1:18787')externalRequests.push(request.url());});await page.addInitScript(()=>localStorage.setItem('fg.locale','ru'));const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://127.0.0.1:18787');
  await page.getByRole('heading',{name:'Первый запуск'}).waitFor();
@@ -57,7 +57,9 @@ try{
  const moduleRows=page.locator('[data-testid="module-row"]');
  await moduleRows.filter({hasText:'zapret'}).getByText('Работает',{exact:true}).waitFor();
  await moduleRows.filter({hasText:'Пресеты доменов'}).getByText('Работает',{exact:true}).waitFor();
- if(await moduleRows.count()!==11)throw Error('Module rows count');
+ const moduleNames=(await moduleRows.locator('td:first-child').allTextContents()).map(name=>name.trim());
+ if(new Set(moduleNames).size!==moduleNames.length)throw Error('Duplicate module rows');
+ for(const name of ['mihomo','xray','Shadowsocks Outline SDK','zapret2','adguard','Geph','Lantern','Tor / Snowflake','frp'])if(!moduleNames.includes(name))throw Error('Missing module: '+name);
  if(!(await page.getByTestId('check-updates').isVisible()))throw Error('Check updates button missing');
  if(await moduleRows.first().locator('.row-menu-trigger').count()!==0)throw Error('Bundled system module must not expose independent updates');
  await page.getByTestId('user-menu').click();await page.getByRole('button',{name:'Выйти',exact:true}).click();await page.locator('.auth-form').waitFor();
@@ -92,7 +94,7 @@ try{
    await page.locator('.settings-tabs button').filter({hasText:/^(Интерфейс|Appearance)$/}).click();
    await selectValue(page,'language',locale);await selectValue(page,'theme',theme);
    const expectedTabBg=await page.evaluate(()=>{const node=document.createElement('span');node.style.backgroundColor=document.documentElement.dataset.theme==='light'?'var(--color-white)':'var(--color-page)';document.body.append(node);const color=getComputedStyle(node).backgroundColor;node.remove();return color;});
-   await page.waitForFunction(expected=>{const node=document.querySelector('.settings-tabs .app-button.active');return node&&getComputedStyle(node).backgroundColor===expected;},expectedTabBg);
+   await page.waitForFunction(expected=>{const node=document.querySelector('.settings-tabs .app-button.active');return node&&getComputedStyle(node).backgroundColor===expected;},expectedTabBg,{timeout:10000});
    for(const width of [320,390,768,1440]){
      await page.setViewportSize({width,height:950});
      for(let i=0;i<await page.locator('aside nav button').count();i++){
