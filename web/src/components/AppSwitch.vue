@@ -8,5 +8,6 @@ function change(event){const input=event.target;emit('update:modelValue',input.c
 <template><label class="app-switch" :class="'control-'+size"><input type="checkbox" role="switch" :aria-label="label || undefined" :checked="modelValue" :disabled="disabled" @change="change"/><span class="switch-track" aria-hidden="true"><span/></span><AppFieldLabel v-if="!hideLabel && (label || $slots.default)" :text="label" :help="help"><slot/></AppFieldLabel></label></template>
 
 <style scoped>
+.app-switch>.field-label{align-self:center}
 .app-switch input:not(:checked)+.switch-track>span{background:var(--color-surface)}
 </style>
