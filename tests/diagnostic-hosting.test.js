@@ -23,3 +23,7 @@ test('every hosting message is translated and has an expanded story example',()=
   for(const key of keys){assert.ok(dictionary[key],`${locale}: ${key}`);assert.ok(values.has(key),`missing story: ${key}`);}
  }
 });
+
+test('no Cloudflare mention without a confirmed match, including incomplete and unavailable data',()=>{
+ for(const row of [{},{metadata,addresses:[]},{metadata:{loaded:false},addresses:[{address:'192.0.2.1',state:'unavailable'}]},{metadata,addresses:[{address:'192.0.2.1',state:'not-in-source'},{address:'198.18.0.1',state:'unavailable',reason:'synthetic-dns-address'}]}])assert.doesNotMatch(JSON.stringify(diagnosticHosting(row)),/cloudflare/i);
+});
