@@ -1,0 +1,4 @@
+.diagnostic-text-catalog{display:grid;gap:var(--space-8);max-width:1120px;margin:0 auto;color:var(--color-text-primary);font-size:var(--font-size-body)}
+.diagnostic-text-example{display:grid;gap:var(--space-3)}
+.diagnostic-text-catalog h2,.diagnostic-text-catalog h3{margin:0}
+.diagnostic-text-catalog h3{font-size:var(--font-size-body);color:var(--color-text-secondary);font-weight:400}

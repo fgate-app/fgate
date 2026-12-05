@@ -1,6 +1,9 @@
 <script setup>
 import {ref,watch,onBeforeUnmount,computed} from 'vue';
 import AppDialog from './AppDialog.vue';
+import AppDefinitionList from './AppDefinitionList.vue';
+import GatewayDiagnosticFinding from './GatewayDiagnosticFinding.vue';
+import GatewayDiagnosticFindings from './GatewayDiagnosticFindings.vue';
 import AppButton from './AppButton.vue';
 import AppProgress from './AppProgress.vue';
 import AppIcon from './AppIcon.vue';
@@ -13,9 +16,10 @@ import {diagnosticGroups,diagnosticOverview} from '../../../shared/diagnostic-su
 import {isLocalDiagnostic} from '../../../shared/diagnostic-context.js';
 import {exportDiagnosticReport} from '../../../shared/diagnostic-report.js';
 import {usePreferences} from '../preferences.js';
+import {diagnosticHosting} from '../lib/diagnostic-hosting.js';
 const props=defineProps({open:Boolean,profile:Object,profiles:Array,api:Function});
 const emit=defineEmits(['close']);
-const {t,locale}=usePreferences();
+const {t}=usePreferences();
 const phase=ref('settings'),progress=ref(null),elapsed=ref(0);let clock;
 const report=ref(null),loading=ref(false),error=ref(''),uplink=ref(true),endpointCheck=ref(true);
 const dnsFamily=ref('4'),tlsVersionsCheck=ref(false),http3Check=ref(false),mtuCheck=ref(false);
@@ -33,10 +37,29 @@ let controller,revision=0;
 async function loadDnsCatalog(){try{const value=await props.api('diagnostics/dns/providers');dnsProviders.value=value.providers;[,dnsSecond.value]=value.defaults;if(!endpointDnsProvider.value)endpointDnsProvider.value=value.defaults[0];}catch{dnsProviders.value=[];}}
 const tcpOnlyPath=computed(()=>gatewayUsesTcpOnly(props.profiles || [props.profile].filter(Boolean),props.profile?.id));
 const localDiagnostic=computed(()=>isLocalDiagnostic(props.profile));
+const identityItems=computed(()=>[
+ ...(!localDiagnostic.value?[
+  {label:t('Gateway type'),value:`${t('Proxy')} · ${({xray:'Xray',outline:'Outline SDK',mihomo:'mihomo'})[props.profile?.engine] || props.profile?.engine || t('Unavailable')}`},
+  {label:t('Protocol'),value:props.profile?.protocol==='ss'?'Outline/Shadowsocks':props.profile?.protocol?.toUpperCase() || t('Unavailable')},
+ ]:[]),
+ {label:t('IP address'),value:report.value?.egressIdentity?.ip || t('Unavailable')},
+ {label:t('Country'),value:report.value?.egressIdentity?.country || report.value?.egressIdentity?.countryCode || t('Unavailable')},
+ {label:t('City'),value:report.value?.egressIdentity?.city || t('Unavailable')},
+ {label:t('Provider / ASN'),value:[report.value?.egressIdentity?.provider,report.value?.egressIdentity?.asn].filter(Boolean).join(' · ') || t('Unavailable')},
+]);
 const hasEndpoint=computed(()=>props.profile && !['direct','zapret','block','tor','lantern','geph'].includes(props.profile.engine));
 watch(endpointDnsProvider,value=>{if(dnsSecond.value===value)dnsSecond.value=dnsProviders.value.find(row=>row.id!==value)?.id || '';});
-const groups=computed(()=>diagnosticGroups(report.value,{providers:dnsProviders.value}));
+const groups=computed(()=>diagnosticGroups(report.value,{providers:dnsProviders.value}).map(group=>{
+ if(!group.cdn)return group;
+ const cards=[...group.cards],index=cards.findIndex(card=>card.id.split(':')[0]==='websites');
+ cards.splice(index<0?cards.length:index+1,0,{...diagnosticHosting(group.cdn),id:'website-hosting:'+group.id});
+ return {...group,cards};
+}));
 const overview=computed(()=>diagnosticOverview(report.value));
+const targetStatusItems=computed(()=>[
+ ...(overview.value.uncheckedTargets?.length?[{id:'unchecked',label:t('Not fully checked'),value:overview.value.uncheckedTargets.join(', ')}]:[]),
+ ...(overview.value.failedTargets?.length?[{id:'failed',label:t('Did not open'),value:overview.value.failedTargets.join(', ')}]:[]),
+]);
 const stepLabels={'tls-records':'TLS record splitting comparison','tls-record':'TLS record splitting comparison','tls-fingerprints':'TLS fingerprint comparison','tls-fingerprint':'TLS fingerprint comparison',geph:'Connecting to the Geph network',lantern:'Connecting to the Lantern proxy network',tor:'Connecting to the Tor network',mtu:'Route MTU to the proxy server',http3:'HTTP/3 and QUIC','tls-versions':'TLS 1.2 and TLS 1.3','paired-transfer':'Same download through both paths',blocklist:'Domain blocklist lookup','path-comparison':'Comparing connection paths','server-route':'Route to the proxy server',strategies:'Testing DPI bypass strategies',strategy:'Testing DPI bypass strategies',preparing:'Preparing checks',websites:'Opening websites',server:'Reaching the proxy server',internet:'Internet access without the gateway','dns-direct':'Website address lookup without the gateway','dns-gateway':'Website address lookup through this connection','sni-direct':'Website name check without the gateway','sni-gateway':'Website name check through this connection',downloads:'Downloading files',speedtest:'Gateway speedtest',protocols:'TCP and UDP through the gateway'};
 const completed=computed(()=>progress.value?.steps?.filter(row=>['finished','skipped'].includes(row.state)).length || 0);
 const currentStep=computed(()=>progress.value?.steps?.find(row=>['tls-record','tls-fingerprint','strategy','control-selection','path-comparison-attempt'].includes(row.kind) && row.state==='running') || progress.value?.steps?.find(row=>row.state==='running'));
@@ -119,20 +142,14 @@ function returnToSettings(){stop();report.value=null;progress.value=null;error.v
    </div>
     <section v-if="phase!=='settings'" class="diagnostic-section" data-testid="diagnostic-identity">
      <h4>{{t('Exit connection')}}</h4>
-     <dl class="diagnostic-identity">
-      <template v-if="!localDiagnostic"><div><dt>{{t('Gateway type')}}</dt><dd>{{t('Proxy')}} · {{({xray:'Xray',outline:'Outline SDK',mihomo:'mihomo'})[profile?.engine] || profile?.engine || t('Unavailable')}}</dd></div><div><dt>{{t('Protocol')}}</dt><dd>{{profile?.protocol==='ss'?'Outline/Shadowsocks':profile?.protocol?.toUpperCase() || t('Unavailable')}}</dd></div></template>
-      <div><dt>{{t('IP address')}}</dt><dd>{{report?.egressIdentity?.ip || t('Unavailable')}}</dd></div>
-      <div><dt>{{t('Country')}}</dt><dd>{{report?.egressIdentity?.country || report?.egressIdentity?.countryCode || t('Unavailable')}}</dd></div>
-      <div><dt>{{t('City')}}</dt><dd>{{report?.egressIdentity?.city || t('Unavailable')}}</dd></div>
-      <div><dt>{{t('Provider / ASN')}}</dt><dd>{{[report?.egressIdentity?.provider,report?.egressIdentity?.asn].filter(Boolean).join(' · ') || t('Unavailable')}}</dd></div>
-     </dl>
+     <div class="diagnostic-properties"><AppDefinitionList :items="identityItems" /></div>
     </section>
    <section v-if="phase==='running' && progress" class="diagnostic-progress" data-testid="diagnostic-progress" aria-labelledby="diagnostic-progress-title">
     <div class="diagnostic-line"><h4 id="diagnostic-progress-title" role="status">{{t(loading?(currentStep?.label || stepLabels[currentStep?.kind || currentStep?.id] || 'Preparing checks'):progress.state==='completed'?'Diagnostics completed':progress.state==='cancelled'?'Diagnostics cancelled':progress.state==='budget-exhausted'?'Diagnostic time limit reached':'Diagnostics interrupted')}}<template v-if="loading && currentStep?.domain"> · {{currentStep.domain}}</template></h4><span class="diagnostic-muted">{{clockText}}</span></div>
     <AppProgress :value="completed" :max="progress.steps.length" :label="t('Diagnostic progress')" />
     <p class="diagnostic-muted">{{t('Completed {completed} of {total} steps',{completed,total:progress.steps.length})}}</p>
     <ol class="diagnostic-steps">
-     <li v-for="step in progress.steps" :key="step.id" :data-state="step.state" :data-kind="step.kind" :data-outcome="step.outcome"><AppIcon class="diagnostic-stage-icon" :name="['failed','partial'].includes(step.outcome)?'close':'check'" /><span>{{t(step.label || stepLabels[step.kind || step.id])}}<template v-if="step.percent!==undefined"> · {{step.percent}}%</template><template v-if="step.address"> · {{step.address}}</template><template v-if="step.domain"> · {{step.domain}}</template></span><span class="diagnostic-muted">{{t(step.state==='finished'?(findingStates[step.outcome] || 'Could not check'):step.state==='running'?(loading?'In progress':'Not completed'):'Not run')}}</span></li>
+     <li v-for="step in progress.steps" :key="step.id" :data-state="step.state" :data-kind="step.kind" :data-outcome="step.outcome"><AppIcon class="diagnostic-stage-icon" :name="step.outcome==='partial'?'warning':step.outcome==='failed'?'close':'check'" /><span>{{t(step.label || stepLabels[step.kind || step.id])}}<template v-if="step.percent!==undefined"> · {{step.percent}}%</template><template v-if="step.address"> · {{step.address}}</template><template v-if="step.domain"> · {{step.domain}}</template></span><span class="diagnostic-muted">{{t(step.state==='finished'?(findingStates[step.outcome] || 'Could not check'):step.state==='running'?(loading?'In progress':'Not completed'):'Not run')}}</span></li>
     </ol>
    </section>
    <p v-else-if="loading" role="status">{{t('Preparing checks')}}</p>
@@ -142,46 +159,20 @@ function returnToSettings(){stop();report.value=null;progress.value=null;error.v
      <h4>{{t(overview.title)}}</h4>
      <p v-if="report.domains" class="diagnostic-muted">{{report.domains.join(' · ')}}</p>
      <p role="status" data-testid="diagnostic-outcome">{{t(overview.message)}}</p>
-     <p v-if="overview.uncheckedTargets?.length">{{t('Not fully checked: {domains}',{domains:overview.uncheckedTargets.join(', ')})}}</p>
-     <p v-if="overview.failedTargets?.length">{{t('Did not open: {domains}',{domains:overview.failedTargets.join(', ')})}}</p>
+     <div v-if="targetStatusItems.length" class="diagnostic-properties" data-testid="diagnostic-target-status"><AppDefinitionList :items="targetStatusItems" /></div>
      <div v-if="overview.next" class="diagnostic-next"><h4>{{t('What to do next')}}</h4><p>{{t(overview.next)}}</p></div>
     </section>
     <section class="diagnostic-section">
      <section v-for="group in groups" :key="group.id" class="diagnostic-section diagnostic-domain-group" :data-testid="'diagnostic-group-'+group.id">
      <h4>{{group.domain?group.title:t(group.title)}}</h4>
-     <div v-if="group.cdn" class="diagnostic-muted" data-testid="diagnostic-cdn">
-      <p>{{t('Cloudflare reference only; this does not establish a blocking cause.')}} <a :href="group.cdn.metadata.reference" target="_blank" rel="noopener noreferrer">{{t('Official Cloudflare IP list')}}</a></p>
-      <p v-if="!group.cdn.addresses.length">{{t('The website IP was not observed; infrastructure could not be compared.')}}</p>
-      <p v-for="row in group.cdn.addresses" :key="row.address">{{row.address}} · {{t(row.observations?.some(value=>value.endsWith('-target'))?'Observed destination address':'Address from DNS')}} · {{t(row.reason==='synthetic-dns-address'?'Synthetic DNS address; infrastructure cannot be determined.':row.state==='in-source'?'Matches a published Cloudflare range.':row.state==='not-in-source'?'Not in this Cloudflare source; other infrastructure is possible.':'Cloudflare reference data is unavailable.')}}</p>
-      <p v-if="group.cdn.metadata.loaded">{{t('Reference date: {date}; version: {version}',{date:new Date(group.cdn.metadata.fetchedAt).toLocaleString(locale),version:group.cdn.metadata.sha256.slice(0,7)})}}<template v-if="group.cdn.metadata.stale"> · {{t('Reference data is outdated.')}}</template></p>
-     </div>
-     <div class="diagnostic-findings">
-      <details v-for="card in group.cards" :key="card.id" class="diagnostic-finding" :data-state="card.state" :data-testid="'diagnostic-finding-'+card.id">
-       <summary><AppIcon class="diagnostic-finding-icon" :name="['failed','partial'].includes(card.state)?'close':'check'" /><span>{{t(card.title)}}</span><span class="diagnostic-muted diagnostic-result-state">{{t(card.statusMessage || findingStates[card.state] || findingStates.unavailable)}}<AppIcon name="chevron" /></span></summary>
-       <div class="diagnostic-detail">
-        <p v-if="card.description">{{t(card.description)}}</p><p>{{t(card.message,card.params)}}</p><p v-if="card.next && card.id.startsWith('xray-connection')">{{t(card.next)}}</p>
-        <div v-if="card.id==='tls-fingerprints' && report?.tlsFingerprints?.actionId" class="form-section" data-testid="fingerprint-actions">
-         <AppButton v-if="fingerprintApplied" :disabled="fingerprintSaving" variant="secondary" data-testid="fingerprint-restore" @click="applyTlsVariant('fingerprints','restore')">{{t('Restore original TLS fingerprint')}}</AppButton>
-         <template v-else><AppButton v-for="value in report.tlsFingerprints.recommendations" :key="value" :disabled="fingerprintSaving" variant="secondary" :data-testid="'fingerprint-apply-'+value" @click="applyTlsVariant('fingerprints',value)">{{t('Apply {fingerprint} to this gateway',{fingerprint:value==='chrome'?'Chrome':'Firefox'})}}</AppButton></template>
-         <p v-if="profile?.subscriptionId">{{t('Subscription updates may replace this TLS fingerprint setting.')}}</p>
-         <p v-if="fingerprintApplied" role="status">{{t('TLS fingerprint applied to this gateway.')}}</p>
-        </div>
-        <div v-if="card.id==='tls-records' && report?.tlsRecords?.actionId" class="form-section" data-testid="record-actions">
-         <AppButton v-if="recordApplied" :disabled="fingerprintSaving" variant="secondary" data-testid="record-restore" @click="applyTlsVariant('records','restore')">{{t('Restore original TLS records')}}</AppButton>
-         <AppButton v-else :disabled="fingerprintSaving" variant="secondary" data-testid="record-apply" @click="applyTlsVariant('records','two-records')">{{t('Apply TLS record splitting to this gateway')}}</AppButton>
-         <p v-if="profile?.subscriptionId">{{t('Subscription updates may replace this connection setting.')}}</p>
-         <p v-if="recordApplied" role="status">{{t('TLS record splitting applied to this gateway.')}}</p>
-        </div>
-        <dl v-if="card.rows?.length" class="diagnostic-list"><div v-for="(row,index) in card.rows" :key="index" class="diagnostic-check"><dt>{{row.label?t(row.label):row.target}}<template v-if="row.operation"> · {{t(row.operation)}}</template></dt><dd>{{t(row.message,row.params)}}<p v-for="(detail,detailIndex) in row.details" :key="detailIndex">{{t(detail.message,detail.params)}}</p><p v-if="row.redirects" class="diagnostic-muted">{{t('Redirects: {chain}',{chain:row.redirects})}}</p></dd></div></dl>
-       </div>
-      </details>
-     </div>
+     <GatewayDiagnosticFindings>
+      <GatewayDiagnosticFinding v-for="card in group.cards" :key="card.id" :card="card" :report="report" :profile="profile" :fingerprint-applied="fingerprintApplied" :record-applied="recordApplied" :fingerprint-saving="fingerprintSaving" @apply="applyTlsVariant" />
+     </GatewayDiagnosticFindings>
      </section>
     </section>
    </template>
   </div>
   <template #footer>
-   <AppButton v-if="!loading" variant="secondary" data-testid="diagnostic-close" @click="close">{{t('Закрыть')}}</AppButton>
    <AppButton v-if="loading" variant="secondary" data-testid="diagnostic-cancel" @click="cancel">{{t('Cancel checks')}}</AppButton>
    <AppButton v-if="phase==='result' && report" variant="secondary" data-testid="diagnostic-export" @click="exportReport">{{t('Экспорт JSON')}}</AppButton>
    <AppButton v-if="!loading" :disabled="phase==='settings' && !!domainError" data-testid="diagnostic-retry" @click="phase==='result'?returnToSettings():load()">{{t(phase==='result'?'Повторить':'Run diagnostics')}}</AppButton>
@@ -190,34 +181,17 @@ function returnToSettings(){stop();report.value=null;progress.value=null;error.v
 </template>
 <style scoped>
 [data-testid="gateway-diagnostics"]{font-size:var(--font-size-body);color:var(--color-text-primary)}
-.form-section h4,.diagnostic-section h4,.diagnostic-progress h4{font-size:var(--font-size-body);font-weight:600;line-height:1.5;margin:0;color:var(--color-text-primary)}
-.form-section>p,.diagnostic-section p,.diagnostic-progress p,.diagnostic-list,.diagnostic-list dd{margin:0;font-size:var(--font-size-body);line-height:1.5;overflow-wrap:anywhere}
-.diagnostic-section,.diagnostic-progress,.diagnostic-detail,.diagnostic-next{display:grid;gap:var(--space-3);margin:0}
-.diagnostic-muted,.diagnostic-list dt,.diagnostic-identity dt{color:var(--color-text-secondary);font-size:var(--font-size-body);font-weight:400}
+.form-section h4,.diagnostic-section h4,.diagnostic-progress h4{font-size:var(--font-size-heading-section);font-weight:600;line-height:1.5;margin:0;padding-block-start:var(--space-3);color:var(--color-text-primary)}
+.form-section>p,.diagnostic-section p,.diagnostic-progress p{margin:0;font-size:var(--font-size-body);line-height:1.5;overflow-wrap:anywhere}
+.diagnostic-section,.diagnostic-progress,.diagnostic-next{display:grid;gap:var(--space-3);margin:0}
+.diagnostic-muted{color:var(--color-text-secondary);font-size:var(--font-size-body);font-weight:400}
+.diagnostic-properties{width:calc(75% - var(--space-3) / 2);min-width:0}
 .diagnostic-line{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-3)}
 .diagnostic-stage-icon{width:var(--space-4);height:var(--space-4);color:color-mix(in srgb,var(--color-text-secondary) 45%,transparent);align-self:center;justify-self:center}
 [data-outcome="ok"]>.diagnostic-stage-icon{color:var(--color-success)}
-[data-outcome="failed"]>.diagnostic-stage-icon,[data-outcome="partial"]>.diagnostic-stage-icon{color:var(--color-danger)}
+[data-outcome="failed"]>.diagnostic-stage-icon{color:var(--color-danger)}
+[data-outcome="partial"]>.diagnostic-stage-icon{color:var(--color-warning-indicator)}
 .diagnostic-steps{list-style:none;padding:0;margin:0;display:grid;gap:var(--space-2)}
-.diagnostic-steps li,.diagnostic-finding summary{display:grid;grid-template-columns:var(--space-2) minmax(0,1fr) auto;align-items:baseline;gap:var(--space-3);font-size:var(--font-size-body);line-height:1.5}
-.diagnostic-steps li{grid-template-columns:var(--space-4) minmax(0,1fr) auto}
-.diagnostic-finding-icon{width:var(--space-4);height:var(--space-4);align-self:center;justify-self:center;color:color-mix(in srgb,var(--color-text-secondary) 45%,transparent)}
-[data-state="ok"]>summary>.diagnostic-finding-icon{color:var(--color-success)}
-[data-state="failed"]>summary>.diagnostic-finding-icon,[data-state="partial"]>summary>.diagnostic-finding-icon{color:var(--color-danger)}
-.diagnostic-finding summary{grid-template-columns:var(--space-4) minmax(0,1fr) auto}
-.diagnostic-findings{border-top:1px solid var(--color-border)}
-.diagnostic-finding{border-bottom:1px solid var(--color-border);padding:var(--space-3) 0}
-.diagnostic-finding summary{cursor:pointer;list-style:none}
-.diagnostic-finding summary::-webkit-details-marker{display:none}
-.diagnostic-finding summary>span:last-child{text-align:end}
-.diagnostic-result-state{display:flex;align-items:center;justify-content:end;gap:var(--space-2)}
-.diagnostic-result-state .app-icon{width:var(--space-4);height:var(--space-4)}
-.diagnostic-finding[open] .diagnostic-result-state .app-icon{transform:rotate(180deg)}
-.diagnostic-detail{padding:var(--space-3) 0 0 var(--space-5);color:var(--color-text-secondary)}
-.diagnostic-list{display:grid;gap:var(--space-3)}
-.diagnostic-check{display:grid;gap:var(--space-1)}
-.diagnostic-identity{display:grid;gap:var(--space-2);margin:0}
-.diagnostic-identity>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:var(--space-3)}
-.diagnostic-identity dd{margin:0;overflow-wrap:anywhere}
-@media(max-width:600px){.diagnostic-stage-icon,.diagnostic-finding-icon{grid-row:1 / span 2}.diagnostic-steps li,.diagnostic-finding summary{grid-template-columns:var(--space-4) minmax(0,1fr)}.diagnostic-steps li>span:last-child,.diagnostic-finding summary>span:last-child{grid-column:2;text-align:start;justify-content:start}}
+.diagnostic-steps li{display:grid;grid-template-columns:var(--space-4) minmax(0,1fr) auto;align-items:baseline;gap:var(--space-3);font-size:var(--font-size-body);line-height:1.5}
+@media(max-width:600px){.diagnostic-properties{width:100%}.diagnostic-stage-icon{grid-row:1 / span 2}.diagnostic-steps li{grid-template-columns:var(--space-4) minmax(0,1fr)}.diagnostic-steps li>span:last-child{grid-column:2;text-align:start;justify-content:start}}
 </style>
