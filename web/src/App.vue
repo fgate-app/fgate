@@ -128,7 +128,7 @@ watch(()=>[auth.value?.user?.role,connectionSection.value],([role,section])=>{if
 const {graph:architectureGraph,refresh:refreshArchitecture}=useNetworkArchitecture((...args)=>api(...args),()=>page.value==='Обзор'?auth.value?.user?.id:null);
 const {metrics,samples:metricSamples}=useDashboardMetrics((...args)=>api(...args),()=>auth.value?.user?.id);
 
-const pages = ['Обзор', 'Точки доступа', 'Подключения', 'Клиенты', 'Маршруты', 'Журнал', 'Настройки'];
+const pages = ['Обзор', 'Точки доступа', 'Подключения', 'Маршруты', 'Клиенты', 'Журнал', 'Настройки'];
 const journalFilter=ref({client:'',query:'',status:'',network:'',route:''});
 function showGatewayJournal(profile){journalFilter.value={client:'',query:'',status:'',network:'',route:profile.engine==='direct'?'DIRECT':`p-${profile.id.slice(0,8)}-grp`};page.value='Журнал';}
 const clientFilter=ref({query:'',status:'',address:'',accessPoint:''});

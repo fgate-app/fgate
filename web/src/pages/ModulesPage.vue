@@ -1,5 +1,5 @@
 <script setup>
-import {ref} from 'vue';
+import {computed,ref} from 'vue';
 import AppIcon from '../components/AppIcon.vue';
 import AppDataCard from '../components/AppDataCard.vue';
 import AppSelect from '../components/AppSelect.vue';
@@ -11,6 +11,11 @@ import AppRowMenu from '../components/AppRowMenu.vue';
 import {usePreferences} from '../preferences.js';
 const props=defineProps({management:{type:Object,required:true},can:Function,busy:Boolean,loading:Boolean});
 const {t}=usePreferences();
+const libraryIds=new Set(['domain-lists','cdn-ranges','diagnostic-blocklist']);
+const sections=computed(()=>[
+ {id:'modules',title:t('Модули и интеграции'),rows:props.management.moduleRows.filter(row=>!libraryIds.has(row.id))},
+ {id:'libraries',title:t('Libraries'),rows:props.management.moduleRows.filter(row=>libraryIds.has(row.id))}
+]);
 const sourceOpen=ref(false),source=ref('release'),sourceSaving=ref(false);
 async function openSource(){
  await props.management.loadModuleStatus();
@@ -25,12 +30,13 @@ async function saveSource(){
 <template>
 
           <p v-if="management.moduleServiceError" class="alert" role="status">{{t(management.moduleServiceError)}}</p>
-          <AppDataCard :title="t('Модули и интеграции')" :count="management.moduleRows.length">
-            <template #actions>
+          <div class="card-stack">
+          <AppDataCard v-for="section in sections" :key="section.id" :title="section.title" :count="section.rows.length" :data-testid="section.id+'-card'">
+            <template v-if="section.id==='modules'" #actions>
               <AppButton variant="secondary" size="s" data-testid="check-updates" :disabled="busy || management.moduleWorking || !can('users:write')" @click="management.checkUpdates">{{t('Проверить обновления')}}</AppButton>
             </template>
             <div class="table-wrap">
-              <AppTable class="data-table modules-table" data-testid="module-list" :loading="loading">
+              <AppTable class="data-table modules-table" :data-testid="section.id==='modules'?'module-list':'library-list'" :loading="loading">
                 <colgroup><col class="module-name-column"/><col class="module-version-column"/><col/><col class="module-actions-column"/></colgroup>
                 <thead>
                   <tr>
@@ -41,7 +47,7 @@ async function saveSource(){
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="m in management.moduleRows" :key="m.id" data-testid="module-row" @click="management.onModuleRow(m,$event)">
+                  <tr v-for="m in section.rows" :key="m.id" data-testid="module-row" @click="management.onModuleRow(m,$event)">
                     <td>
                       <strong>{{m.name}}</strong>
 
@@ -56,6 +62,7 @@ async function saveSource(){
               </AppTable>
             </div>
           </AppDataCard>
+          </div>
         <AppDialog :open="sourceOpen" :title="t('Update source')" @close="!sourceSaving && (sourceOpen=false)">
           <div class="form-section"><label>{{t('Update source')}}<AppSelect v-model="source" data-testid="system-update-channel" :label="t('Update source')" :options="[{value:'release',label:t('Releases')},{value:'alpha',label:t('Nightly builds')}]" :disabled="sourceSaving" /></label></div>
           <template #footer><AppButton variant="secondary" :disabled="sourceSaving" @click="sourceOpen=false">{{t('Отмена')}}</AppButton><AppButton data-testid="save-update-source" :disabled="sourceSaving || management.moduleWorking" @click="saveSource">{{t('Сохранить')}}</AppButton></template>

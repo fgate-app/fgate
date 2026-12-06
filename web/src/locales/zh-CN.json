@@ -2827,5 +2827,8 @@
   "Hosting service not identified": "未识别托管服务",
   "This check identifies the services used by the website’s servers. The result does not explain problems accessing the website.": "此检查用于识别网站服务器使用的服务，不能据此判断访问问题的原因。",
   "The hosting service for this server address was not identified.": "未能识别此服务器地址使用的托管服务。",
-  "Website IP addresses": "网站 IP 地址"
+  "Website IP addresses": "网站 IP 地址",
+  "Preview countries and regions": "预览国家和地区",
+  "Edit location tags": "编辑国家和地区标签",
+  "Libraries": "资料库"
 }

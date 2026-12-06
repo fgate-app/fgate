@@ -2710,5 +2710,8 @@
   "Hosting service not identified": "Hosting service not identified",
   "This check identifies the services used by the website’s servers. The result does not explain problems accessing the website.": "This check identifies the services used by the website’s servers. The result does not explain problems accessing the website.",
   "The hosting service for this server address was not identified.": "The hosting service for this server address was not identified.",
-  "Website IP addresses": "Website IP addresses"
+  "Website IP addresses": "Website IP addresses",
+  "Preview countries and regions": "Preview countries and regions",
+  "Edit location tags": "Edit location tags",
+  "Libraries": "Libraries"
 }

@@ -2710,5 +2710,8 @@
   "Hosting service not identified": "Сервис размещения не определён",
   "This check identifies the services used by the website’s servers. The result does not explain problems accessing the website.": "Здесь определяется, какие сервисы используют серверы сайта. Эта информация сама по себе не объясняет проблемы с доступом.",
   "The hosting service for this server address was not identified.": "Для этого адреса сервис размещения не определён.",
-  "Website IP addresses": "IP-адреса сайта"
+  "Website IP addresses": "IP-адреса сайта",
+  "Preview countries and regions": "Просмотреть страны и регионы",
+  "Edit location tags": "Редактировать теги стран и регионов",
+  "Libraries": "Библиотеки"
 }
