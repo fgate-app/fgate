@@ -9,7 +9,7 @@ import AppInput from './AppInput.vue';
 import AppSelect from './AppSelect.vue';
 import AppSwitch from './AppSwitch.vue';
 import AppButton from './AppButton.vue';
-const props=defineProps({open:Boolean,api:Function,readonly:Boolean});const emit=defineEmits(['close']);
+const props=defineProps({open:Boolean,api:Function,readonly:Boolean});const emit=defineEmits(['close','saved']);
 const {t}=usePreferences(),{pending,run}=useFormAction();
 const initialProtection=ref(true);
 const settings=ref(null),cacheMb=ref(4),removeSource=ref(null);
@@ -17,7 +17,7 @@ function addSubscription(){settings.value.subscriptions.push({url:'',name:'',ena
 function deleteSubscription(){settings.value.subscriptions.splice(settings.value.subscriptions.indexOf(removeSource.value),1);removeSource.value=null;}
 watch(()=>props.open,open=>{if(!open){settings.value=null;return;}run(async()=>{settings.value=await props.api('dns/adguard');initialProtection.value=settings.value.protectionEnabled;cacheMb.value=settings.value.cacheSize/1048576;});},{immediate:true});
 const intervals=computed(()=>[{value:21600000,label:t('6 часов')},{value:86400000,label:t('1 день')},{value:604800000,label:t('7 дней')},{value:2592000000,label:t('30 дней')},{value:7776000000,label:t('90 дней')}]);
-function save(){run(async()=>{const value=normalizeAdGuardSettings({...settings.value,cacheSize:Number(cacheMb.value)*1048576});if(settings.value.protectionEnabled===initialProtection.value)delete value.protectionEnabled;await props.api('dns/adguard',{method:'PUT',body:JSON.stringify(value)});emit('close');});}
+function save(){run(async()=>{const value=normalizeAdGuardSettings({...settings.value,cacheSize:Number(cacheMb.value)*1048576});if(settings.value.protectionEnabled===initialProtection.value)delete value.protectionEnabled;await props.api('dns/adguard',{method:'PUT',body:JSON.stringify(value)});emit('saved');emit('close');});}
 </script>
 <template>
  <AppDialog :form-state="settings?[settings,cacheMb]:undefined" :open="open" title="AdGuard Home" @close="!pending && emit('close')">

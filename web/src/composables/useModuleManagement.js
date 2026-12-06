@@ -1,3 +1,4 @@
+import {adguardState} from '../lib/adguard-state.js';
 import {shouldReloadUpdatedInterface} from '../lib/system-update-interface.js';
 import {downloadFraction,downloadActive,downloadLabel} from '../lib/download-progress.js';
 import {isReleaseManagedModule} from '../../../shared/module-policy.js';
@@ -87,7 +88,7 @@ const moduleRows = computed(() => {
     id: 'adguard',
     name: 'adguard',
     version: versions.adguard || '—',
-    status: label(dnsFilter.value?.state)
+    status: adguardState(dnsFilter.value)==='disabled'?t('Отключено'):label(adguardState(dnsFilter.value))
   }, {
     id:'geph',name:'Geph',version:versions.geph || '—',status:label(dnsEngine.value?.gephInstalled===false?'unavailable':Object.values(dnsEngine.value?.geph || {}).map(row=>row.state).find(state=>['error','connecting','running'].includes(state)) || 'stopped')
   }, {
@@ -125,10 +126,10 @@ function moduleActions(module) {
   const update=updateFor(module.id);
   return [{value:'check',label:t('Проверить обновление'),disabled:moduleWorking.value || !can('users:write')},...(update?.state==='available' && update.supported?[{value:'update',label:t('Обновить'),disabled:moduleWorking.value || !can('users:write')}]:[])];
 }
-async function checkUpdates(id) {
+async function checkUpdates(id,scope) {
   if(typeof id==='string')delete moduleActionErrors.value[id];
   try{
-    await api('modules',{method:'POST',body:JSON.stringify({op:'check',...(typeof id==='string'?{id}:{})})});
+    await api('modules',{method:'POST',body:JSON.stringify({op:'check',...(typeof id==='string'?{id}:{}),...(scope?{scope}:{})})});
     await loadModuleStatus();return true;
   }catch(error){if(typeof id==='string')moduleActionErrors.value[id]=error.message;else moduleServiceError.value=error.message;return false;}
 }

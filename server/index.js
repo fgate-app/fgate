@@ -163,9 +163,9 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   const cdnRanges=diagnosticCdn || new CdnRanges({directory:resolve(backups.stateDir,'cdn-ranges'),fetchImpl:resourceDownload});
   const cdnUpdates=new DomainListUpdates({id:'cdn-ranges',needsRefresh:()=>{const value=cdnRanges.snapshot().metadata;return value.stale || value.cacheState!=='current';},current:()=>cdnRanges.snapshot().metadata.sha256,details:()=>cdnRanges.snapshot().metadata,check:async()=>(await cdnRanges.inspect()).sha256,update:(version,progress)=>cdnRanges.update({expected:version,...progress})});
   const updateChecksAvailable=()=>!maintenanceBusy && !diagnosticRunning && !domainUpdates.task && !diagnosticListUpdates.task && !cdnUpdates.task && !domainRefresh;
-  const checkUpdates=async()=>{
-    const result=await modulesHelper('check',undefined,undefined,downloadGateways(store,supervisor));
-    if(!result.ok)return result;
+  const checkUpdates=async(scope)=>{
+    const result=scope==='libraries'?{ok:true,accepted:true}:await modulesHelper('check',undefined,undefined,downloadGateways(store,supervisor));
+    if(!result.ok || scope==='modules')return result;
     if(!domainUpdates.task)domainUpdates.start('check');
     if(!diagnosticListUpdates.task)diagnosticListUpdates.start('check');
     if(!cdnUpdates.task)cdnUpdates.start('check');
@@ -345,12 +345,13 @@ export function createServer(store, { supervisor = null, filter = null, interfac
       if(url.pathname==='/api/modules' && ['GET','POST'].includes(req.method)){
         if(req.method==='POST' && session.role!=='admin')return send(403,{error:"Insufficient permissions."});
         if(req.method==='POST' && !['check','update'].includes(body.op))return send(400,{error:"Unknown update operation."});
+        if(req.method==='POST' && body.scope!==undefined && (body.op!=='check' || body.id!==undefined || !['modules','libraries'].includes(body.scope)))return send(400,{error:'Invalid update check scope.'});
         if(req.method==='POST')eventMetadata=moduleAuditDetail(body);
         if(req.method==='POST' && body.id!=='system' && isReleaseManagedModule(body.id))return send(400,{error:'This module is updated with the application.'});
         if(req.method==='POST' && body.id==='cdn-ranges'){try{const result=cdnUpdates.start(body.op,body.version);if(body.op==='update')telegram.beginUpdate(body.id);return send(202,result);}catch(error){return send(error.status || 400,{error:error.message});}}
         if(req.method==='POST' && body.id==='diagnostic-blocklist'){try{const result=diagnosticListUpdates.start(body.op,body.version);if(body.op==='update')telegram.beginUpdate(body.id);return send(202,result);}catch(error){return send(error.status || 400,{error:error.message});}}
         if(req.method==='POST' && body.id==='domain-lists'){try{const result=domainUpdates.start(body.op,body.version);if(body.op==='update')telegram.beginUpdate(body.id);return send(202,result);}catch(error){return send(error.status || 400,{error:error.message});}}
-        const result=req.method==='POST' && body.op==='check' && !body.id?await checkUpdates():await modulesHelper(req.method==='GET'?'status':body.op,body.id,body.version,req.method==='POST'?downloadGateways(store,supervisor):[],body.channel);
+        const result=req.method==='POST' && body.op==='check' && !body.id?await checkUpdates(body.scope):await modulesHelper(req.method==='GET'?'status':body.op,body.id,body.version,req.method==='POST'?downloadGateways(store,supervisor):[],body.channel);
         if(!result.ok)return send(result.status || 502,{error:result.error});
         if(req.method==='POST' && body.op==='update')telegram.beginUpdate(body.id);
         if(req.method==='GET'){

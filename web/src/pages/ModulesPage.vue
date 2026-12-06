@@ -32,8 +32,8 @@ async function saveSource(){
           <p v-if="management.moduleServiceError" class="alert" role="status">{{t(management.moduleServiceError)}}</p>
           <div class="card-stack">
           <AppDataCard v-for="section in sections" :key="section.id" :title="section.title" :count="section.rows.length" :data-testid="section.id+'-card'">
-            <template v-if="section.id==='modules'" #actions>
-              <AppButton variant="secondary" size="s" data-testid="check-updates" :disabled="busy || management.moduleWorking || !can('users:write')" @click="management.checkUpdates">{{t('Проверить обновления')}}</AppButton>
+            <template #actions>
+              <AppButton variant="secondary" size="s" :data-testid="section.id==='modules'?'check-updates':'check-library-updates'" :disabled="busy || management.moduleWorking || !can('users:write')" @click="management.checkUpdates(undefined,section.id)">{{t('Проверить обновления')}}</AppButton>
             </template>
             <div class="table-wrap">
               <AppTable class="data-table modules-table" :data-testid="section.id==='modules'?'module-list':'library-list'" :loading="loading">

@@ -1,4 +1,5 @@
 <script setup>
+import {adguardState} from './lib/adguard-state.js';
 import SectionHelp from './components/SectionHelp.vue';
 import TrafficChart from './components/TrafficChart.vue';
 import {gatewayActions as sharedGatewayActions,routeActions as sharedRouteActions,clientActions as sharedClientActions,connectionGroupActions,moduleArchitectureActions,moduleConfigTypes,architectureCreateActions,architectureToggleActions} from './lib/entity-actions.js';
@@ -1065,11 +1066,11 @@ onMounted(() => run(loadAuth));
                 </div>
               </section>
               <AppDataCard title="AdGuard Home">
-                <div class="table-wrap"><AppTable class="data-table"><thead><tr><th>{{t('Модуль')}}</th><th>{{t('Статус')}}</th><th class="actions-col"></th></tr></thead><tbody><tr @click="!isInteractive($event) && (adGuardDialog=true)"><td><strong>AdGuard Home</strong></td><td>{{t(dnsFilter?.state==='running'?'Работает':'Недоступен')}}</td><td class="actions-cell"><AppRowMenu :actions="[{value:'settings',label:t('Настройки')}]" :label="t('Действия')" @select="adGuardDialog=true" /></td></tr></tbody></AppTable></div>
+                <div class="table-wrap"><AppTable class="data-table"><thead><tr><th>{{t('Модуль')}}</th><th>{{t('Статус')}}</th><th class="actions-col"></th></tr></thead><tbody><tr @click="!isInteractive($event) && (adGuardDialog=true)"><td><strong>AdGuard Home</strong></td><td data-testid="adguard-status">{{t(adguardState(dnsFilter)==='disabled'?'Отключено':adguardState(dnsFilter)==='running'?'Работает':'Недоступен')}}</td><td class="actions-cell"><AppRowMenu :actions="[{value:'settings',label:t('Настройки')}]" :label="t('Действия')" @select="adGuardDialog=true" /></td></tr></tbody></AppTable></div>
               </AppDataCard>
             </div>
           </template>
-          <AdGuardSettings :open="adGuardDialog" :api="api" :readonly="!can('settings:write')" @close="adGuardDialog=false" />
+          <AdGuardSettings :open="adGuardDialog" :api="api" :readonly="!can('settings:write')" @close="adGuardDialog=false" @saved="loadEngine" />
           <BootstrapDialog :open="bootstrapDialog" :catalog="bootstrapCatalog" :existing="dns?dns.defaultNameservers:[]" :disabled="busy" @close="bootstrapDialog=false" @add="addBootstrapIp" />
           <ResolverDialog :open="resolverDialog.open" :title="resolverDialog.title" :resolvers="dnsLibrary" :existing="(dns?.[resolverDialog.list] || []).map(entry=>entry.url)" :disabled="busy" @close="closeResolverDialog" @add="dialogAdd" />
         </template>

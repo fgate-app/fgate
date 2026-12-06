@@ -33,3 +33,18 @@ test('module API requires admin and CSRF, forwards only fixed operations and rep
   assert.equal((await fetch(base+'modules',{method:'POST',headers:operatorHeaders,body:'{"op":"check"}'})).status,403);
  }finally{await new Promise(r=>server.close(r));store.close();if(previousState===undefined)delete process.env.FREEDOMGATE_STATE_DIR;else process.env.FREEDOMGATE_STATE_DIR=previousState;await rm(stateDir,{recursive:true,force:true});}
 });
+
+test('table-scoped checks isolate executable modules from all three libraries and reject ambiguous scopes',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'fg-scoped-updates-')),previous=process.env.FREEDOMGATE_STATE_DIR;process.env.FREEDOMGATE_STATE_DIR=dir;
+ const store=new Store(':memory:'),calls=[],sources=[];
+ const server=createServer(store,{modulesHelper:async(...args)=>{calls.push(args);return {ok:true,accepted:true};},resourceFetch:async url=>{sources.push(String(url));return {ok:true,json:async()=>({sha:'a'.repeat(40)})};}});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port+'/api/';
+ try{
+  const setup=await fetch(base+'auth/setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'admin',password:'Fixture password 12345'})}),auth=await setup.json(),headers={'Content-Type':'application/json',Cookie:setup.headers.get('set-cookie').split(';')[0],'X-CSRF-Token':auth.csrf};
+  const check=body=>fetch(base+'modules',{method:'POST',headers,body:JSON.stringify(body)});
+  assert.equal((await check({op:'check',scope:'modules'})).status,202);await new Promise(r=>setImmediate(r));assert.equal(calls.length,1);assert.equal(calls[0][0],'check');assert.equal(sources.length,0);
+  assert.equal((await check({op:'check',scope:'libraries'})).status,202);await new Promise(r=>setImmediate(r));assert.equal(calls.length,1);assert.equal(sources.length,3);assert.ok(sources.includes('https://api.cloudflare.com/client/v4/ips'));assert.ok(sources.some(url=>url.includes('MetaCubeX')));
+  for(const body of [{op:'check',scope:'unknown'},{op:'check',scope:'libraries',id:'mihomo'},{op:'update',scope:'libraries'}])assert.equal((await check(body)).status,400);
+  assert.equal(calls.length,1);
+ }finally{server.closeAllConnections();await new Promise(r=>server.close(r));await server.cleanup;store.close();if(previous===undefined)delete process.env.FREEDOMGATE_STATE_DIR;else process.env.FREEDOMGATE_STATE_DIR=previous;await rm(dir,{recursive:true,force:true});}
+});
