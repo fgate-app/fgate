@@ -15,7 +15,8 @@ def listeners(text):
         except ValueError:raise ValueError('Invalid socket address') from None
         if not 1<=port<=65535:raise ValueError('Invalid socket port')
         host=host.replace('[','').replace(']','')
-        if host!='*':ipaddress.ip_address(host.split('%')[0])
+        if host.split('%')[0]=='*':host='*'
+        else:ipaddress.ip_address(host.split('%')[0])
         result.append({'protocol':fields[0],'host':host,'port':port,'pids':[int(x) for x in re.findall(r'pid=(\d+)',line)],'processes':sorted(set(re.findall(r'\("([^"\n]+)"',line)))})
     return result
 

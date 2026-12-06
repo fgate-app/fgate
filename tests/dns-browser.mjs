@@ -407,6 +407,14 @@ try {
     await healthy.getByRole('heading', { name: /Resolver pool/ }).waitFor();
     assert.equal(await healthy.locator('.engine-banner').count(), 0);
 
+    filterState.filtering=false;filterState.protectionEnabled=false;
+    await healthy.reload({waitUntil:'networkidle'});assert.equal(await healthy.locator('.engine-banner').count(),0,'disabled protection is intentional');
+    filterState.protectionEnabled=true;
+    await healthy.reload({waitUntil:'networkidle'});await healthy.locator('.engine-banner').waitFor();
+    assert.match(await healthy.locator('.engine-banner').textContent(),/AdGuard is not working/);
+    filterState.protectionEnabled=false;filterState.filtering=true;
+    await healthy.reload({waitUntil:'networkidle'});assert.equal(await healthy.locator('.engine-banner').count(),0);
+    filterState.protectionEnabled=true;
     // A failing filtering stage must be reported globally as well.
     filterState.state = 'error';
     filterState.error = 'filter down';

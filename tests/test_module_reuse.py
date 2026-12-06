@@ -72,4 +72,35 @@ class IntermediateModuleTests(unittest.TestCase):
   spec=importlib.util.spec_from_file_location('core_modules',ROOT/'scripts/stage-core-modules.py');module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
   with self.assertRaises(ValueError):module.stage(self.source,self.target,'linux-arm64')
 
+ def test_legacy_core_uses_only_complete_verified_target(self):
+  from release_artifacts import write_metadata,verify
+  shutil.rmtree(self.target);shutil.copytree(self.source,self.target)
+  write_metadata(self.target,{'commit':'b'*40,'localChanges':False,'source':'archive'})
+  (self.source/'server/outline/bin/linux-arm64/outline-bridge').write_bytes(b'unknown old binary')
+  spec=importlib.util.spec_from_file_location('core_modules',ROOT/'scripts/stage-core-modules.py');module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+  module.stage(self.source,self.target,'linux-arm64')
+  self.assertEqual(verify(self.target)['updatePhase'],'modules-pending');self.assertTrue(reuse.bundles.verify(self.target,'linux-arm64'));self.assertFalse((self.source/'release-manifest.json').exists())
+ def test_legacy_without_target_bundles_fails_closed(self):
+  from release_artifacts import write_metadata
+  write_metadata(self.target,{'commit':'b'*40,'localChanges':False,'source':'archive'})
+  spec=importlib.util.spec_from_file_location('core_modules',ROOT/'scripts/stage-core-modules.py');module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+  with self.assertRaises((ValueError,FileNotFoundError)):module.stage(self.source,self.target,'linux-arm64')
+ def test_legacy_with_damaged_target_fails_closed(self):
+  from release_artifacts import write_metadata
+  shutil.rmtree(self.target);shutil.copytree(self.source,self.target);write_metadata(self.target,{'commit':'b'*40,'localChanges':False,'source':'archive'})
+  (self.target/'server/outline/bin/linux-arm64/outline-bridge').write_bytes(b'corrupt')
+  spec=importlib.util.spec_from_file_location('core_modules',ROOT/'scripts/stage-core-modules.py');module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+  with self.assertRaises(ValueError):module.stage(self.source,self.target,'linux-arm64')
+
+ def test_dangling_old_manifest_is_not_legacy(self):
+  from release_artifacts import write_metadata
+  shutil.rmtree(self.target);shutil.copytree(self.source,self.target);write_metadata(self.target,{'commit':'b'*40,'localChanges':False,'source':'archive'})
+  (self.source/'release-manifest.json').symlink_to('missing-manifest')
+  spec=importlib.util.spec_from_file_location('core_modules',ROOT/'scripts/stage-core-modules.py');module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+  with self.assertRaisesRegex(ValueError,'symlink'):module.stage(self.source,self.target,'linux-arm64')
+ def test_intermediate_paths_must_not_overlap(self):
+  spec=importlib.util.spec_from_file_location('core_modules',ROOT/'scripts/stage-core-modules.py');module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+  for installed,target in [(self.source,self.source/'child'),(self.source/'child',self.source)]:
+   with self.assertRaisesRegex(ValueError,'separate'):module.stage(installed,target,'linux-arm64')
+
 if __name__=='__main__':unittest.main()

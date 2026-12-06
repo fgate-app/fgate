@@ -2,6 +2,11 @@ import importlib.util,json,os,pathlib,subprocess,tempfile,unittest
 from unittest.mock import patch
 spec=importlib.util.spec_from_file_location('preflight',pathlib.Path(__file__).resolve().parents[1]/'scripts/install-preflight.py');module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
 class PreflightTests(unittest.TestCase):
+ def test_scoped_wildcard_from_mihomo_is_valid_and_still_conflicts(self):
+  parsed=module.listeners('udp UNCONN 0 0 *%eno1:60170 *:* users:(("mihomo",pid=123,fd=1))')
+  self.assertEqual(parsed[0]['host'],'*')
+  obj,_=self.fixture(sockets='tcp LISTEN 0 128 *%eno1:80 *:* users:(("nginx",pid=9,fd=1))')
+  report=obj.check();self.assertFalse(report['ok']);self.assertTrue(any(row['code']=='port-conflict' for row in report['checks']))
  def fixture(self,sockets='',firewall=None,legacy='',env='',units='',properties='',missing=()):
   calls=[]
   def run(args):

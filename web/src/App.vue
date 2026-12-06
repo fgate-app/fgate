@@ -641,7 +641,7 @@ const filterDisplayState = computed(() => {
     return null;
 
   if (filter.state === 'running')
-    return filter.filtering ? null : 'warning';
+    return filter.protectionEnabled===false || filter.filtering ? null : 'warning';
 
   return filter.state === 'error' ? 'error' : null;
 });
