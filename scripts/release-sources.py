@@ -3,6 +3,21 @@
 import argparse,json,os,pathlib,subprocess,tarfile,tempfile,urllib.request
 from install_support import digest
 ROOT=pathlib.Path(__file__).resolve().parents[1]
+def excluded_source(name):
+ return any(part in {'.git','__pycache__','target','.DS_Store'} for part in pathlib.PurePosixPath(name).parts)
+def copy_dependency_sources(archive,previous):
+ for member in previous:
+  name=pathlib.PurePosixPath(member.name)
+  if name.is_absolute() or '..' in name.parts:raise ValueError('Unsafe dependency source path')
+  if not member.name.startswith(('go-modules/','cargo-sources/')) or excluded_source(name):continue
+  if not (member.isdir() or member.isfile()):raise ValueError('Dependency source links are not supported')
+  archive.addfile(member,previous.extractfile(member) if member.isfile() else None)
+def add_dependency_tree(archive,path,name,emitted):
+ for item in [path,*sorted(path.rglob('*'))]:
+  relative=item.relative_to(path);entry=name+('/'+relative.as_posix() if relative.parts else '')
+  if entry in emitted or excluded_source(relative):continue
+  archive.add(item,arcname=entry,recursive=False);emitted.add(entry)
+
 def main():
  p=argparse.ArgumentParser();p.add_argument('--platform',required=True);p.add_argument('--output',required=True,type=pathlib.Path);p.add_argument('--dependency-sources',type=pathlib.Path);a=p.parse_args()
  version=json.loads((ROOT/'package.json').read_text())['version'];lock=json.loads((ROOT/'packaging/modules.lock.json').read_text())
@@ -17,7 +32,7 @@ def main():
   verified_download(f"https://codeload.github.com/{zapret['repository']}/tar.gz/{zapret['commit']}",work/'zapret2-source.tar.gz',zapret['sourceSha256'])
   asset=a.output/f'freedomgate-{version}-sources-{a.platform}.tar.gz';a.output.mkdir(parents=True,exist_ok=True)
   with tarfile.open(asset,'w:gz',dereference=True,compresslevel=3) as archive:
-   def selected(info):return None if any(part in ['.git','__pycache__','target','bin'] for part in pathlib.PurePosixPath(info.name).parts) else info
+   def selected(info):return None if excluded_source(info.name) or 'bin' in pathlib.PurePosixPath(info.name).parts else info
    for name in ['LICENSE','package.json','packaging','scripts','server/outline','server/lantern/source','server/lantern/upstream.go','server/geph/source','server/geph/egress.rs']:
     archive.add(ROOT/name,arcname='freedomgate/'+name,filter=selected)
    for path in work.iterdir():archive.add(path,arcname='upstream/'+path.name)
@@ -26,18 +41,9 @@ def main():
     archive.add(ROOT/'server'/id/'bin'/a.platform/lockfile['version']/'corresponding-source.tar.gz',arcname=id+'/corresponding-source.tar.gz')
    if a.dependency_sources:
     with tarfile.open(a.dependency_sources,'r:gz') as previous:
-     for member in previous:
-      name=pathlib.PurePosixPath(member.name)
-      if name.is_absolute() or '..' in name.parts:raise ValueError('Unsafe dependency source path')
-      if not member.name.startswith(('go-modules/','cargo-sources/')):continue
-      if not (member.isdir() or member.isfile()):raise ValueError('Dependency source links are not supported')
-      archive.addfile(member,previous.extractfile(member) if member.isfile() else None)
+     copy_dependency_sources(archive,previous)
    emitted={member.name for member in archive.members}
-   def dependency_tree(path,name):
-    for item in [path,*sorted(path.rglob('*'))]:
-     relative=item.relative_to(path);entry=name+('/'+relative.as_posix() if relative.parts else '')
-     if entry in emitted or any(part in ['.git','__pycache__','target'] for part in relative.parts):continue
-     archive.add(item,arcname=entry,recursive=False);emitted.add(entry)
+   def dependency_tree(path,name):add_dependency_tree(archive,path,name,emitted)
    gomod=pathlib.Path(subprocess.check_output(['go','env','GOMODCACHE'],text=True).strip())
    if gomod.exists():
     for path in gomod.iterdir():
