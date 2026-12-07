@@ -1,12 +1,15 @@
-FreedomGate 0.2.2 — Alpha
+FreedomGate 0.2.3 — Alpha
 
 Alpha software: FreedomGate is under active development. Some features may not work as expected, connections may be unstable, and behavior can change. Back up your configuration and retain a way to restore your previous connection.
 
-Changes in 0.2.2:
-- Reorder domain/IP rules by dragging rows; arrow controls remain available. Fixed-priority blocking rules stay pinned.
-- Git commit updates are now labelled Nightly builds. The product remains Alpha, including prepared releases.
-- Preserve the selected update source in encrypted backups and support migration from earlier source updaters.
-- Keep recent interface, rule logo, DNS configuration and device naming fixes.
+Changes in 0.2.3:
+- Configure gateway group selection: fastest, first available, manual or connection balancing, with optional group-specific health checks.
+- Improve gateway diagnostics, including isolated TLS fingerprint and TLS record-splitting experiments, clearer reports and confirmed Cloudflare hosting matches.
+- Fix concurrent gateway changes and restore gateways when deleting or applying their configuration fails.
+- Improve regional group editing with a text preview of selected countries and regions.
+- Separate executable modules and data libraries; each table checks only its own updates.
+- Show disabled AdGuard protection correctly and refresh its status immediately after saving.
+- Harden updates from legacy installations and improve form help, switch labels and navigation.
 
 Prepared Linux ARM64 and x86-64 installation kits include the web interface, Node.js and pinned bundled modules. Releases verify an Ed25519-signed inventory. Nightly builds use a pinned main commit and compile changed modules when needed. Existing saved source preferences remain compatible.
 
