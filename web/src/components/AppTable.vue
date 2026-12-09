@@ -10,14 +10,15 @@ const columns=ref(1);
 const table=ref();
 // Derive card labels from the same localized headers used on desktop.
 // Attribute-only updates preserve existing Vue cells, controls and row handlers.
+function setRole(element,role){if(element.getAttribute('role')!==role)element.setAttribute('role',role);}
 function syncLabels(){
  const element=table.value;if(!element)return;
  const headers=[...(element.tHead?.rows[0]?.cells || [])].map(cell=>cell.textContent.trim());
  columns.value=Math.max(1,headers.length);
- if(element.tHead){element.tHead.setAttribute('role','rowgroup');for(const row of element.tHead.rows){row.setAttribute('role','row');for(const cell of row.cells)cell.setAttribute('role','columnheader');}}
- for(const body of element.tBodies){body.setAttribute('role','rowgroup');for(const row of body.rows){
-  row.setAttribute('role','row');
-  [...row.cells].forEach((cell,index)=>{cell.setAttribute('role','cell');const label=cell.colSpan===1?headers[index] || '':'';if(cell.dataset.label!==label)cell.dataset.label=label;});
+ if(element.tHead){setRole(element.tHead,'rowgroup');for(const row of element.tHead.rows){setRole(row,'row');for(const cell of row.cells)setRole(cell,'columnheader');}}
+ for(const body of element.tBodies){setRole(body,'rowgroup');for(const row of body.rows){
+  setRole(row,'row');
+  [...row.cells].forEach((cell,index)=>{setRole(cell,'cell');const label=cell.colSpan===1?headers[index] || '':'';if(cell.dataset.label!==label)cell.dataset.label=label;});
  }}
 }
 function syncDrag(){if(props.reorderable && !rowDrag)rowDrag=createTableRowDrag(table.value,{enabled:()=>props.reorderable && !props.loading,onReorder:value=>emit('reorder',value)});rowDrag?.refresh();}

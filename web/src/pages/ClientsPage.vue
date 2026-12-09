@@ -150,10 +150,10 @@ defineExpose({performEntityAction});
                 <span class="client-name"><span class="client-presence"><span class="client-status" :class="{'is-online':client.online===true}" role="img" :aria-label="t(client.online===true?'В сети':client.online===false?'Не в сети':'Статус неизвестен')" :title="t(client.online===true?'В сети':client.online===false?'Не в сети':'Статус неизвестен')" :data-testid="client.online===true?'client-online':'client-offline'"></span></span><strong>{{client.hostname || t('Без имени')}}</strong></span>
               </td>
               <td><AppTableValue :value="client.ip || '—'" /></td>
-              <td><AppTableValue :value="client.mac || '—'" /></td><td>{{t(client.remote?client.accessPointName:'Локальная сеть')}}</td>
+              <td><AppTableValue :value="client.mac || '—'" /></td><td>{{t(client.remote?client.accessPointName:client.transit?'Transit network':'Локальная сеть')}}</td>
               <td data-testid="client-traffic"><span class="table-traffic-value" :title="clientTraffic(client)"><AppTableValue :value="clientTraffic(client)" /></span></td>
               <td><AppTableValue :value="client.staticIp || '—'" /></td>
-              <td><AppTableValue :value="client.remote ? '—' : client.staticIp ? t('Постоянно') : new Date(client.expiresAt).toLocaleString(locale)" /></td>
+              <td><AppTableValue :value="client.remote || client.transit ? '—' : client.staticIp ? t('Постоянно') : new Date(client.expiresAt).toLocaleString(locale)" /></td>
               <td class="actions-cell">
                 <AppRowMenu :actions="clientActions(client)" :label="t('Действия')" :disabled="busy" @select="onClientAction(client,$event)" />
               </td>

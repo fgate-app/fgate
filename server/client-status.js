@@ -16,7 +16,7 @@ async function networkPresence(setup,{run=execute}={}){
  }catch{return null;}
 }
 export async function clientPresence(setup,options={}) {
- if(!setup?.wired?.enabled) return networkPresence(setup,options);
+ if(!setup?.wired?.enabled && setup?.client?.enabled!==false) return networkPresence(setup,options);
  const results=await Promise.all(clientNetworks(setup).map(client=>networkPresence({client},options)));
  const valid=results.filter(Boolean);
  return valid.length?{kind:'mixed',online:new Set(valid.flatMap(result=>[...result.online]))}:null;

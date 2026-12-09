@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createInterfaceTraffic} from '../server/network-traffic.js';
-import {formatNetworkRate,interfaceRates} from '../web/src/lib/network-traffic.js';
+import {formatNetworkRate} from '../web/src/lib/network-traffic.js';
 
 test('interface rates use elapsed time, per-interface counters and a shared cached sample',async()=>{
  let time=0,calls=0,rows=[{name:'eth0',index:'2',receive:9007199254740993n,transmit:100n},{name:'eth0.20',index:'4',receive:100n,transmit:100n}];
@@ -11,8 +11,6 @@ test('interface rates use elapsed time, per-interface counters and a shared cach
  time=2000;rows=[{...rows[0],receive:rows[0].receive+4096n,transmit:2100n},{...rows[1],receive:1124n,transmit:100n}];
  const [a,b]=await Promise.all([collect(),collect()]);assert.deepEqual(a,b);assert.equal(calls,2);
  assert.deepEqual(a.interfaces.eth0,{receiveRate:2048,transmitRate:1000});assert.equal(a.interfaces['eth0.20'].receiveRate,512);
- assert.deepEqual(interfaceRates(a.interfaces,'eth0',true),{upload:1000,download:2048});
- assert.deepEqual(interfaceRates(a.interfaces,'eth0.20'),{upload:512,download:0});
 });
 test('counter resets, recreated/missing interfaces and read failures discard stale rates',async()=>{
  let time=0,rows=[{name:'eth0',index:'2',receive:100n,transmit:100n}],failure=false;

@@ -1,3 +1,4 @@
+import {normalizeTransit,TRANSIT_EXCLUDED_SOURCES} from '../shared/network-transit.js';
 import {readGroupHealth} from '../shared/group-health.js';
 import {refreshBalancedGroup} from './group-telemetry.js';
 import {readGroupSelection} from '../shared/group-selection.js';
@@ -252,6 +253,17 @@ export function buildMihomoConfig(settings, { mixedPort = 7890, dnsPort = 15353,
     }
   }
   appendGroups(routes.groups.filter(group=>!isGlobalBlock(group)));
+  if(routes.transit?.enabled){
+    const target=destination(routes.transit.routeId) || 'REJECT';
+    const transit=normalizeTransit(routes.transit);
+    const exclusions=(routes.transit.excludedSources || TRANSIT_EXCLUDED_SOURCES).map(subnet=>`(SRC-IP-CIDR,${subnet})`).join(',');
+    const outsideOwnedSources=`NOT,((OR,(${exclusions})))`;
+    const matches=transit.mode==='auto'?[`AND,((IN-TYPE,TUN),(SRC-IP-CIDR,0.0.0.0/0),(${outsideOwnedSources}))`]:transit.subnets.map(subnet=>`SRC-IP-CIDR,${subnet}`);
+    for(const match of matches){
+      rules.push(`  - ${match},${target}`);ruleOwners.push(null);
+      if(target!=='DIRECT' && target!=='REJECT'){rules.push(`  - AND,((NETWORK,udp),(${match})),REJECT`);ruleOwners.push(null);}
+    }
+  }
   onRuleOwners?.([...ruleOwners,null]);
 
   const proxySection = proxies.length ? `proxies:\n${proxies.join('\n')}\n` : '';
@@ -277,6 +289,7 @@ tun:
   mtu: 1500
   dns-hijack:
     - any:53
+  device: Meta
   route-exclude-address:
     - 192.168.0.0/16
     - 172.16.0.0/12
@@ -405,8 +418,8 @@ export class MihomoSupervisor {
   }
 
   // Store routes so they are included in every config generation.
-  setRoutes(devices = [], groups = [], profiles = [], configs = [], connectionGroups = []) {
-    this._routes = { devices, groups, profiles, configs, connectionGroups };
+  setRoutes(devices = [], groups = [], profiles = [], configs = [], connectionGroups = [], transit = null) {
+    this._routes = { devices, groups, profiles, configs, connectionGroups, transit };
   }
 
   // Reapply with current DNS settings + routes.

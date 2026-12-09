@@ -148,18 +148,23 @@ function onModuleRow(module,event){if(isInteractive(event))return;const action=m
 let moduleStatusRequest=0,loadedSystemVersion=null;
 async function loadModuleStatus(signal) {
   const request=++moduleStatusRequest,identity=userId();
-  const results=await Promise.allSettled([api('zapret/status',{signal}),api('domain-lists',{signal}),api('modules',{signal})]);
-  if(request!==moduleStatusRequest || identity!==userId())return;
-  tableLoading.value.modules=false;
-  zapretRuntime.value=results[0].status==='fulfilled'?results[0].value:null;
-  domainCatalog.value=results[1].status==='fulfilled'?results[1].value:null;
-  if(results[2].status==='fulfilled'){
-    const next=Array.isArray(results[2].value.modules)?results[2].value.modules:[];
-    const system=next.find(row=>row.id==='system');
-    if(shouldReloadUpdatedInterface(loadedSystemVersion,system) && active()){location.reload();return;}
-    if(!loadedSystemVersion && system?.current && system.current!=='—')loadedSystemVersion=system.current;
-    moduleUpdates.value=next.filter(row=>!releaseManaged(row.id));moduleServiceError.value='';
-  }else moduleServiceError.value=results[2].reason.message;
+  const current=()=>request===moduleStatusRequest && identity===userId();
+  const settle=async(path,onData,onError)=>{
+    try{const data=await api(path,{signal});if(current())onData(data);}
+    catch(error){if(current())onError(error);}
+  };
+  await Promise.all([
+    settle('zapret/status',data=>{zapretRuntime.value=data;},()=>{zapretRuntime.value=null;}),
+    settle('domain-lists',data=>{domainCatalog.value=data;},()=>{domainCatalog.value=null;}),
+    settle('modules',data=>{
+      tableLoading.value.modules=false;
+      const next=Array.isArray(data.modules)?data.modules:[];
+      const system=next.find(row=>row.id==='system');
+      if(shouldReloadUpdatedInterface(loadedSystemVersion,system) && active()){location.reload();return;}
+      if(!loadedSystemVersion && system?.current && system.current!=='—')loadedSystemVersion=system.current;
+      moduleUpdates.value=next.filter(row=>!releaseManaged(row.id));moduleServiceError.value='';
+    },error=>{tableLoading.value.modules=false;moduleServiceError.value=error.message;})
+  ]);
 }
 
 usePolling(()=>userId() && (moduleWorking.value || active())?userId():null,{

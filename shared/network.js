@@ -1,3 +1,4 @@
+import {normalizeTransit} from './network-transit.js';
 // Shared by the editor, API and privileged helper. Existing AP records retain
 // their original interface and addressing; the second LAN is opt-in.
 export function logicalInterface(parent, vlanId) {
@@ -13,11 +14,16 @@ export function normalizeNetworkSetup(input) {
   const value=input && typeof input==='object' && !Array.isArray(input)?input:{};
   return {...value,
     uplink:{...value.uplink,interface:value.uplink?.interface??''},
-    client:{...value.client,interface:value.client?.interface??'',type:value.client?.type==='ethernet'?'ethernet':'ap',ssid:value.client?.ssid??'',password:value.client?.password??'',subnet:value.client?.subnet??'10.10.0.1/24',vlanId:value.client?.vlanId??''},
+    transit:normalizeTransit(value.transit,value.uplink?.interface ?? ''),
+    client:{...value.client,enabled:value.client?.type==='ethernet' || value.client?.enabled!==false,interface:value.client?.interface??'',type:value.client?.type==='ethernet'?'ethernet':'ap',ssid:value.client?.ssid??'',password:value.client?.password??'',subnet:value.client?.subnet??'10.10.0.1/24',vlanId:value.client?.vlanId??''},
     dhcp:{start:'10.10.0.100',end:'10.10.0.200',...value.dhcp},
     wired:{interface:'',vlanId:'',subnet:'10.30.0.1/24',...value.wired,enabled:value.wired?.enabled===true,dhcp:{start:'10.30.0.100',end:'10.30.0.200',...value.wired?.dhcp}}
   };
 }
 export function clientNetworks(setup) {
-  return [{...setup.client,dhcp:setup.dhcp},...(setup.wired?.enabled?[setup.wired]:[])];
+  return [...(setup.client?.type==='ethernet' || setup.client?.enabled!==false?[{...setup.client,dhcp:setup.dhcp}]:[]),...(setup.wired?.enabled?[{...setup.wired,type:'ethernet'}]:[])];
+}
+
+export function requiredNetworkInterfaces(setup){
+ return [...new Set([setup?.uplink?.interface,setup?.client?.enabled!==false || setup?.client?.type==='ethernet'?setup?.client?.interface:null,setup?.wired?.enabled?setup.wired.interface:null,setup?.transit?.enabled?setup.transit.interface:null].filter(Boolean))];
 }

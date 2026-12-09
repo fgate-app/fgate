@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import {TransitNetwork} from '../server/transit-network.js';
+import {validateTransit,transitConfig} from '../shared/network-transit.js';
 import {UPDATE_SOURCE_FILE} from '../shared/update-source.js';
 import {createResourceFetch,validDownloadGateways} from '../server/resource-fetch.js';
 import {probePathMtu} from '../server/path-mtu.js';
@@ -34,7 +36,7 @@ import { promisify } from 'node:util';
 import { join } from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {validateNetworkSetup, listInterfaces} from '../server/network.js';
-import {runtimeNetworks, multiDnsmasqConfig, multiNftConfig} from '../server/network-runtime.js';
+import {runtimeNetworks, primaryNetworkSetup, multiDnsmasqConfig, multiNftConfig} from '../server/network-runtime.js';
 import { canReuseNetwork } from '../server/network-reuse.js';
 import { strategyProfiles, portList, udpQueuePorts, zapretBlobArgs } from '../server/zapret.js';
 
@@ -139,6 +141,10 @@ async function run(command, args, options = {}) {
     throw fail(`${command} ${args.join(' ')}: ${stderr || stdout || error.message}`);
   }
 }
+
+const transit=new TransitNetwork({run,runDir:RUN_DIR,stateDir:process.env.FREEDOMGATE_NETWORK_STATE_DIR||'/var/lib/freedomgate-network'});
+let networkQueue=Promise.resolve();
+function serializeNetwork(work){const result=networkQueue.then(work);networkQueue=result.catch(()=>{});return result;}
 
 async function zapretPaths() {
   const managed='/opt/freedomgate/modules/zapret/current';
@@ -345,8 +351,8 @@ async function applyNetwork(config) {
   const validated = validateNetworkSetup(config, listInterfaces());
   const networks = runtimeNetworks(validated);
   const primary = networks[0];
-  const parsed = {...validateConfig({...validated,client:{...validated.client,interface:primary.interface}}),
-    ...(networks.length>1 || primary.vlanId ? {networks} : {})};
+  const parsed = primary?{...validateConfig(primaryNetworkSetup(validated,networks)),
+    ...(networks.length>1 || primary.vlanId ? {networks} : {})}:{uplink:validated.uplink.interface,client:null,clientType:null,networks:[]};
   const staticLeases = normalizeStaticLeases(config.staticLeases);
   const names = await interfaceNames();
   requireInterface(parsed.uplink, 'ingress', names);
@@ -360,7 +366,7 @@ async function applyNetwork(config) {
         throw fail("The VLAN name is already used by another interface.");
     }
   }
-  const apConfig=parsed.clientType==='ap'?hostapdConfig(config.client.ssid,config.client.password,parsed.client):null;
+  const apConfig=parsed.clientType==='ap'?hostapdConfig(validated.client.ssid,validated.client.password,parsed.client):null;
   if(await canReuseNetwork({current,parsed,apConfig,
     savedApConfig:await readFile(HOSTAPD_CONF,'utf8').catch(()=>null),daemonRunning,run})) {
     // Refresh only the owned firewall transaction when generator rules change.
@@ -378,6 +384,8 @@ async function applyNetwork(config) {
     const expectedDns=parsed.networks?multiDnsmasqConfig(networks,staticLeases):dnsmasqConfig(parsed.client,parsed.address,parsed.dhcpStart,parsed.dhcpEnd,staticLeases);
     const savedDns=await readFile(DNSMASQ_CONF,'utf8').catch(()=>null);
     const result=expectedDns===savedDns?{ok:true,applied:[],unchanged:true}:await applyLeases(staticLeases);
+    await transit.apply({...transitConfig(validated,listInterfaces()),suspended:config.suspendTransit===true});
+    current.transit=transit.config;await saveCurrent();
     return {...result,unchanged:result.unchanged && !firewallChanged,applied:[...(result.applied || []),...(firewallChanged?['nftables']:[])],wifiRestarted:false,warnings:[]};
   }
 
@@ -391,7 +399,7 @@ async function applyNetwork(config) {
   const stagedDns=join(RUN_DIR,'dnsmasq.next.conf'),stagedNft=join(RUN_DIR,'network.next.nft');
   await writeFile(stagedDns,dnsConfig);
   await writeFile(stagedNft,nftRules);
-  await run('dnsmasq',['--test','-C',stagedDns]);
+  if(networks.length)await run('dnsmasq',['--test','-C',stagedDns]);
   // A replacement table cannot be checked while the live table already exists.
   // Check the complete transaction without committing it.
   const liveTable=await run('nft',['list','table','inet',NAT_TABLE]).then(()=>true).catch(()=>false);
@@ -425,16 +433,17 @@ async function applyNetwork(config) {
   }
 
   await writeFile(DNSMASQ_CONF, dnsConfig);
-  await run('dnsmasq', ['-C', DNSMASQ_CONF]);
+  if(networks.length)await run('dnsmasq', ['-C', DNSMASQ_CONF]);
 
   await writeFile(NFT_CONF, nftRules);
   await run('nft', ['-f', NFT_CONF]);
   await run('sysctl', ['-w', 'net.ipv4.ip_forward=1']);
 
-  current = { ...parsed, client: parsed.client, address: parsed.address, prefix: parsed.prefix, uplinkSubnet, staticLeases, ownedVlans:[...new Set([...ownedVlans,...createdVlans])].filter(iface=>networks.some(n=>n.interface===iface)) };
+  await transit.apply({...transitConfig(validated,listInterfaces()),suspended:config.suspendTransit===true});
+  current = { transit:transit.config, ...parsed, client: parsed.client, address: parsed.address, prefix: parsed.prefix, uplinkSubnet, staticLeases, ownedVlans:[...new Set([...ownedVlans,...createdVlans])].filter(iface=>networks.some(n=>n.interface===iface)) };
   await saveCurrent();
   for(const iface of ownedVlans.filter(iface=>!current.ownedVlans.includes(iface))) await exec('ip',['link','del',iface]).catch(()=>{});
-  return { ok: true, applied: ['interface', 'hostapd', 'dnsmasq', 'nftables', 'ip_forward'], warnings: [] };
+  return { ok: true, applied: ['interface', ...(parsed.clientType==='ap'?['hostapd']:[]), ...(networks.length?['dnsmasq']:[]), 'nftables', 'ip_forward'], warnings: [] };
   } catch(error) {
     await stopOwnedDaemon(join(RUN_DIR,'hostapd.pid'),'hostapd');
     await stopOwnedDaemon(join(RUN_DIR,'dnsmasq.pid'),'dnsmasq');
@@ -450,7 +459,7 @@ async function applyNetwork(config) {
         }
         for(const [index,path] of [HOSTAPD_CONF,DNSMASQ_CONF,NFT_CONF].entries()) if(snapshots[index]!==null) await writeFile(path,snapshots[index]);
         if(previous.clientType==='ap') await run('hostapd',['-B','-P',join(RUN_DIR,'hostapd.pid'),HOSTAPD_CONF]);
-        await run('dnsmasq',['-C',DNSMASQ_CONF]);
+        if(previous.networks?.length!==0)await run('dnsmasq',['-C',DNSMASQ_CONF]);
         await run('nft',['-f',NFT_CONF]);
         await saveCurrent();
       }
@@ -460,7 +469,7 @@ async function applyNetwork(config) {
 }
 
 async function applyLeases(leases) {
-  if (!current) return { ok: true, applied: [], skipped: true };
+  if (!current || current.networks?.length===0) return { ok: true, applied: [], skipped: true };
   const staticLeases = normalizeStaticLeases(leases);
   const expected=current.networks?multiDnsmasqConfig(current.networks,staticLeases):dnsmasqConfig(current.client,current.address,current.dhcpStart,current.dhcpEnd,staticLeases);
   if(expected===await readFile(DNSMASQ_CONF,'utf8').catch(()=>null) && await daemonRunning('dnsmasq'))return {ok:true,applied:[],unchanged:true,leases:staticLeases.length};
@@ -492,9 +501,10 @@ async function statusNetwork() {
   };
   return {
     ok: true,
-    hostapd: await probe('pgrep', ['-f', 'hostapd.*freedomgate']),
-    dnsmasq: await probe('pgrep', ['-f', 'dnsmasq.*freedomgate']),
+    hostapd: await daemonRunning('hostapd'),
+    dnsmasq: await daemonRunning('dnsmasq'),
     nftables: await probe('nft', ['list', 'table', 'inet', NAT_TABLE]),
+    transit:{enabled:transit.config.enabled,suspended:transit.config.suspended===true},
     applied: current,
   };
 }
@@ -555,10 +565,11 @@ async function handle(request, {signal} = {}) {
   }
   if(action==='diagnostic-uplink')return diagnosticUplink(signal);
   if (action === 'outline-dpi') return ensureOutlineDpi();
-  if (action === 'apply') return applyNetwork(request.config);
-  if (action === 'leases') return applyLeases(request.leases);
+  if(action==='transit-suspend')return serializeNetwork(async()=>{await transit.suspend({persistent:true});if(current){current.transit=transit.config;await saveCurrent();}return {ok:true};});
+  if (action === 'apply') return serializeNetwork(()=>applyNetwork(request.config));
+  if (action === 'leases') return serializeNetwork(()=>applyLeases(request.leases));
   if (action === 'stop') {
-    await stopNetwork();
+    await serializeNetwork(async()=>{await transit.suspend();await stopNetwork();});
     return { ok: true, applied: [] };
   }
   if (action === 'status') return statusNetwork();
@@ -599,6 +610,9 @@ async function main() {
   await mkdir(RUN_DIR, { recursive: true });
   await strategyDiagnostics.recover();
   await loadCurrent();
+  await transit.recover(config=>{const available=listInterfaces();return transitConfig({transit:validateTransit(config,{interfaces:available})},available);});
+  const transitTimer=setInterval(()=>serializeNetwork(()=>transit.reconcile()).catch(error=>console.error('FreedomGate transit:',error.message)),3000);
+  transitTimer.unref();
   try {
     await unlink(SOCKET);
   } catch {
@@ -621,7 +635,8 @@ async function main() {
     console.log('FreedomGate network helper: shutting down...');
     await strategyDiagnostics.stop().catch(()=>{});
     await stopOutlineDpi().catch(()=>{});
-    await stopNetwork().catch(() => {});
+    clearInterval(transitTimer);
+    await serializeNetwork(async()=>{await transit.suspend();await stopNetwork();}).catch(() => {});
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 2000).unref();
   };

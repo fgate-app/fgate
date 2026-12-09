@@ -64,6 +64,8 @@ export function applyLeases(leases) {
   return sendCommand({ action: 'leases', leases:safeDhcpLeases(leases) });
 }
 
+export function suspendTransit(){return sendCommand({action:'transit-suspend'});}
+
 export function stopNetwork() {
   return sendCommand({ action: 'stop' });
 }

@@ -11,7 +11,7 @@ export function routeActions(route,{t,can}){
  return [{value:'edit',label:t('Редактировать'),disabled:!can('settings:write')},{value:'delete',label:t('Удалить'),danger:true,disabled:!can('settings:write')}];
 }
 export function clientActions(client,{t,can}){
- return [{value:'journal',label:t('Показать соединения')},...(!client.remote&&can('settings:write')?(client.staticIp?[{value:'edit',label:t('Изменить адрес')},{value:'unpin',label:t('Открепить адрес')}]:[{value:'pin',label:t('Закрепить адрес')}]):[])];
+ return [{value:'journal',label:t('Показать соединения')},...(!client.remote&&!client.transit&&can('settings:write')?(client.staticIp?[{value:'edit',label:t('Изменить адрес')},{value:'unpin',label:t('Открепить адрес')}]:[{value:'pin',label:t('Закрепить адрес')}]):[])];
 }
 export function connectionGroupActions({t,can}){
  return [...(can('profiles:write')?[{value:'edit',label:t('Редактировать')}]:[]),{value:'routes',label:t('Перейти к маршрутам')},...(can('profiles:write')?[{value:'delete',label:t('Удалить'),danger:true}]:[])];

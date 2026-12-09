@@ -1,3 +1,5 @@
+import {transitConfig} from '../shared/network-transit.js';
+import {listInterfaces} from './network.js';
 import {isRegionalGroup,regionalPolicy} from '../shared/geography.js';
 import {resolveGatewayGroups} from './gateway-groups.js';
 import {readLeases} from './clients.js';
@@ -23,8 +25,9 @@ export async function applyRoutesIfReady(store, supervisor) {
       if(before && regionalPolicy(before)!==regionalPolicy(group))await supervisor.controller('/proxies/'+encodeURIComponent('cg-'+group.id),{method:'PUT',body:{name:'REJECT'}});
     }
   }
+  const network=supervisor.networkSetup ??= store.networkSettings?.();
   const previousRoutes=supervisor._routes;
-  supervisor.setRoutes(resolvedDevices, groups, profiles, configs, connections);
+  supervisor.setRoutes(resolvedDevices, groups, profiles, configs, connections, transitConfig(network,network?.transit?.enabled?listInterfaces():[]));
   const desiredRoutes=supervisor._routes;
   if (supervisor.status().state === 'running') {
     try{

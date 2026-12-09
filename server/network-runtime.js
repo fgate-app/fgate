@@ -3,6 +3,11 @@ import {clientNetworks,logicalInterface} from '../shared/network.js';
 export function runtimeNetworks(setup) {
   return clientNetworks(setup).map(({ssid,password,...network})=>({...network,parent:network.interface,interface:logicalInterface(network.interface,network.vlanId),address:network.subnet.split('/')[0],prefix:Number(network.subnet.split('/')[1])}));
 }
+// Credentials belong only to the AP launch configuration, never the runtime inventory.
+export function primaryNetworkSetup(setup,networks=runtimeNetworks(setup)) {
+  const primary=networks[0];
+  return primary?{uplink:setup.uplink,client:{...primary,...(primary.type==='ap'?{ssid:setup.client.ssid,password:setup.client.password}:{})},dhcp:primary.dhcp}:null;
+}
 export function multiDnsmasqConfig(networks,leases=[]) {
   return [...networks.flatMap((network,index)=>[
     `interface=${network.interface}`,`listen-address=${network.address}`,

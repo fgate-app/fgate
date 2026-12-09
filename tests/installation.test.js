@@ -36,7 +36,9 @@ test('only the unprivileged web unit manages ownership of shared SQLite state',(
  assert.match(web,/^User=freedomgate$/m);
  assert.match(web,/^StateDirectory=freedomgate$/m);
  assert.match(web,/^StateDirectoryMode=0700$/m);
- assert.doesNotMatch(helper,/^StateDirectory=/m);
+ assert.doesNotMatch(helper,/^StateDirectory=freedomgate$/m);
+ assert.match(helper,/^StateDirectory=freedomgate-network$/m);
+ assert.match(helper,/^StateDirectoryMode=0700$/m);
  assert.match(helper,/^ReadWritePaths=.*\/var\/lib\/freedomgate/m);
 });
 

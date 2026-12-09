@@ -113,3 +113,7 @@ test('wired-only defaults use detected interface names and do not invent a Wi-Fi
  const setup=defaultNetworkSetup(wired);assert.equal(setup.uplink.interface,'enp1s0');assert.equal(setup.client.interface,'enp2s0');assert.equal(setup.client.type,'ethernet');assert.equal(validateNetworkSetup(setup,wired).client.type,'ethernet');
  assert.equal(defaultNetworkSetup(interfaces).client.type,'ap');assert.equal(defaultNetworkSetup(wired.slice(0,1)).client.interface,'');
 });
+
+test('required network interfaces include active transit and deduplicate VLAN parent ports',async()=>{
+ const {requiredNetworkInterfaces}=await import('../shared/network.js');const setup={uplink:{interface:'eth0'},client:{interface:'wlan0'},wired:{enabled:true,interface:'eth0',vlanId:20},transit:{enabled:true,interface:'eth3'}};assert.deepEqual(requiredNetworkInterfaces(setup),['eth0','wlan0','eth3']);setup.transit.enabled=false;assert.deepEqual(requiredNetworkInterfaces(setup),['eth0','wlan0']);
+});

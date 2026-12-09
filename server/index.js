@@ -1,3 +1,7 @@
+import {applyNetworkSettings} from './network-apply.js';
+import {suspendTransit} from './network-helper.js';
+import {requiredNetworkInterfaces} from '../shared/network.js';
+import {createTransitClients} from './transit-clients.js';
 import {CdnRanges} from './cdn-ranges.js';
 import {compareTlsRecords,RecordActions,recordConfig,recordsEnabled} from './tls-records.js';
 import {compareTlsFingerprints,FingerprintActions,fingerprintConfig,tlsFingerprintKey} from './tls-fingerprints.js';
@@ -83,8 +87,9 @@ moduleVersions.frp=JSON.parse(readFileSync(new URL('./access-points/assets.json'
 moduleVersions.outline = modulesLock.bundledModules?.find(module=>module.id==='outline')?.version || '—';
 moduleVersions.zapret = modulesLock.sourceModules?.find(module => module.id === 'zapret2')?.commit?.slice(0, 7) || '—';
 moduleVersions['domain-lists'] = modulesLock.sourceModules?.find(module => module.id === 'metacube-rules')?.commit?.slice(0, 7) || '—';
-export function createServer(store, { supervisor = null, filter = null, interfaces = listInterfaces, zapretProbe = null, zapretApply = applyZapret, networkApply = applyNetwork, domainListUpdate = updateDomainLists, accessPoints = null, gatewayDeployments = null, inlineDelay = 5000, modulesHelper = moduleCommand, networkTraffic = null, diagnosticUplink = probeUplink, diagnosticEndpoint = probeGatewayEndpoint, diagnosticEndpointDns = probeEndpointDns, diagnosticDns = probeDnsMatrix, diagnosticSni = probeSni, diagnosticStrategies = diagnoseProxyStrategies, diagnosticFingerprints = compareTlsFingerprints, diagnosticRecords = compareTlsRecords, diagnosticRoute = probeEndpointRoute, diagnosticMtu = probeMtu, diagnosticComparison = compareProxyPaths, diagnosticBlocklist = null, diagnosticListFetch = null,resourceFetch = null, diagnosticCdn = null, maintenanceRuntime = null, cloudRestoreCheck = null, telegramOptions = {}, iconOptions = {} } = {}) {
+export function createServer(store, { supervisor = null, filter = null, interfaces = listInterfaces, zapretProbe = null, zapretApply = applyZapret, networkApply = applyNetwork, networkSuspend = suspendTransit, networkStop = stopNetwork, domainListUpdate = updateDomainLists, accessPoints = null, gatewayDeployments = null, inlineDelay = 5000, modulesHelper = moduleCommand, networkTraffic = null, diagnosticUplink = probeUplink, diagnosticEndpoint = probeGatewayEndpoint, diagnosticEndpointDns = probeEndpointDns, diagnosticDns = probeDnsMatrix, diagnosticSni = probeSni, diagnosticStrategies = diagnoseProxyStrategies, diagnosticFingerprints = compareTlsFingerprints, diagnosticRecords = compareTlsRecords, diagnosticRoute = probeEndpointRoute, diagnosticMtu = probeMtu, diagnosticComparison = compareProxyPaths, diagnosticBlocklist = null, diagnosticListFetch = null,resourceFetch = null, diagnosticCdn = null, maintenanceRuntime = null, cloudRestoreCheck = null, telegramOptions = {}, iconOptions = {} } = {}) {
   let maintenanceBusy=false,activeWrites=0;
+  if(supervisor){supervisor.networkSetup ??= store.networkSettings();store.activeNetworkSettings=()=>supervisor.networkSetup;}
   const backups=new ConfigurationBackups(store);
   recoverConfigurationFiles(store.db,backups.stateDir);
   const root = resolve('web/dist');
@@ -117,9 +122,10 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   const regionTimer=setInterval(()=>regionalGateways.tick(),5000);regionTimer.unref();
   const autoTimer=setInterval(()=>automaticGateways.tick(),5000);autoTimer.unref();
   const subscriptionTimer=setInterval(()=>{if(!maintenanceBusy)gatewaySubscriptions.tick().catch(()=>{});},60000);subscriptionTimer.unref();
+  const transitClients=createTransitClients();
   async function localClients({includeTraffic=true}={}){
-    const presence=await clientPresence(store.networkSettings());
-    return clientActivity(clientsView(store),presence,includeTraffic?supervisor?.routeTraffic?.():null);
+    const setup=supervisor?.networkSetup || store.networkSettings(),presence=await clientPresence(setup);
+    return transitClients({...setup,...(supervisor?._routes?.transit?{transit:supervisor._routes.transit}:{})},clientActivity(clientsView(store),presence,includeTraffic?supervisor?.routeTraffic?.():null),supervisor?.architecturePaths?.());
   }
   supervisor?.setClientResolver?.(()=>clientsView(store));
   const collectMetrics=createMetricsCollector();
@@ -240,7 +246,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
             const snapshot=body.backupId?await backups.read(body.backupId):backups.validate(await decryptConfiguration(body.file,body.secret));
             const network=snapshot.tables.network_settings[0]?JSON.parse(snapshot.tables.network_settings[0].value):null;
             const available=new Set(interfaces().map(row=>row.name));
-            const required=[network?.uplink?.interface,network?.client?.interface,network?.wired?.enabled?network.wired.interface:null].filter(Boolean);
+            const required=requiredNetworkInterfaces(network);
             const cloudAccess=await inspectRestoreCloud(snapshot,{accessPoints,gateways:downloadGateways(store,supervisor),...(cloudRestoreCheck?{check:cloudRestoreCheck}:{})});
             return send(200,{cloudAccess,createdAt:snapshot.createdAt,gateways:snapshot.tables.profiles.length,rules:snapshot.tables.route_groups.length,users:snapshot.tables.users.length,network:!!network,missingInterfaces:required.filter(name=>!available.has(name))});
           }
@@ -753,25 +759,19 @@ export function createServer(store, { supervisor = null, filter = null, interfac
           return send(200,{interfaces:available,setup:stored,plan:[],warnings:[error.message]});
         }
       }
-      if(key==='PUT /api/network') { const available=interfaces(); const setup=store.updateNetworkSettings(body,available); return send(200,{setup,plan:buildNetworkPlan(setup),interfaces:available}); }
+      if(key==='PUT /api/network')return await inlineChanges.enqueue(()=>{const available=interfaces(),setup=store.updateNetworkSettings(body,available);return send(200,{setup,plan:buildNetworkPlan(setup),interfaces:available});});
       if(key==='POST /api/network/plan') { const setup=validateNetworkSetup(body,interfaces()); return send(200,{setup,plan:buildNetworkPlan(setup)}); }
       if(key==='GET /api/network/status') { try { return send(200,await networkStatus()); } catch(error) { return send(200,{ok:false,error:error.message,unavailable:true}); } }
       if(key==='POST /api/network/apply') {
-        const available=interfaces();
-        const setup=validateNetworkSetup(body,available);
-        const result=await networkApply({...setup, staticLeases: store.staticLeases()});
-        if(!result.ok) return send(502,{error:result.error,setup,plan:buildNetworkPlan(setup)});
-        // Persist only a successfully applied configuration for the next startup.
-        store.updateNetworkSettings(setup,available);
-        if(supervisor) {
-          supervisor.lanSubnets=[setup.client.subnet,...(setup.wired?.enabled?[setup.wired.subnet]:[])];
-          await applyRoutesIfReady(store,supervisor);
-        }
-        try { await zapretApply({settings:store.zapretSettings(),strategy:store.zapretSettings().strategy||null}); }
-        catch(error) { console.error('FreedomGate: zapret apply after network failed:', error.message); }
-        return send(200,{setup,plan:buildNetworkPlan(setup),result});
+        return await inlineChanges.enqueue(async()=>{
+          const available=interfaces(),setup=validateNetworkSetup(body,available);
+          if(setup.transit?.enabled && !store.hasRoute(setup.transit.routeId))throw new NetworkError('Select an existing transit gateway or group.');
+          const {result,backupId}=await applyNetworkSettings(store,setup,{interfaces:available,supervisor,networkApply,pauseTransit:networkSuspend,backup:()=>backups.create()});
+          try{await zapretApply({settings:store.zapretSettings(),strategy:store.zapretSettings().strategy||null});}catch(error){console.error('FreedomGate: zapret apply after network failed:',error.message);}
+          return send(200,{setup,plan:buildNetworkPlan(setup),result,backupId});
+        });
       }
-      if(key==='POST /api/network/stop') { const result=await stopNetwork(); return send(200,{ok:true,result}); }
+      if(key==='POST /api/network/stop')return await inlineChanges.enqueue(async()=>{const result=await networkStop();return send(200,{ok:true,result});});
       if(key==='POST /api/system/action') {
         const action=String(body?.action||'');
         eventDetail=action;

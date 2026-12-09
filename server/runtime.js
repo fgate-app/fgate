@@ -1,3 +1,4 @@
+import {clientNetworks} from '../shared/network.js';
 import {DailyUpdateChecks} from './daily-update-checks.js';
 import {dirname,join} from 'node:path';
 import {restoreStartup,runtimeStartupStages} from './startup.js';
@@ -13,7 +14,7 @@ import {startSystemJournal} from './system-journal.js';
 export function startRuntime(createServer) {
   const store=new Store(process.env.FREEDOMGATE_DB || '.data/freedomgate.sqlite');
 
-  const supervisor=new MihomoSupervisor({lanSubnets:[store.networkSettings().client?.subnet,store.networkSettings().wired?.enabled?store.networkSettings().wired.subnet:null].filter(Boolean)});
+  const supervisor=new MihomoSupervisor({lanSubnets:clientNetworks(store.networkSettings()).map(network=>network.subnet).filter(Boolean)});
   const filter=new AdGuardSupervisor();
   const zapretProbe=async (strategy,target,candidate)=>{
     let applied=false;

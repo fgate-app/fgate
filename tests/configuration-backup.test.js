@@ -207,3 +207,11 @@ test('an interrupted journal from before update-source support remains recoverab
  const journal=join(dir,'configuration-restore/journal.json'),value=JSON.parse(readFileSync(journal,'utf8'));value.files.pop();writeFileSync(journal,JSON.stringify(value));
  recoverConfigurationFiles(store.db,dir);assert.equal(readFileSync(join(dir,'adguard/AdGuardHome.yaml'),'utf8'),'original');
 }));
+
+test('restore preview includes a missing active transit interface and deduplicates shared ports',()=>fixture(async({dir,store,backups})=>{
+ const old=process.env.FREEDOMGATE_STATE_DIR;process.env.FREEDOMGATE_STATE_DIR=dir;
+ const interfaces=[{name:'eth0',type:'ethernet',addresses:['192.168.1.86/24']},{name:'wlan0',type:'wifi',addresses:[]},{name:'eth3',type:'ethernet',addresses:['192.168.33.86/24']}];
+ store.updateNetworkSettings({uplink:{interface:'eth0'},client:{interface:'wlan0',type:'ap',ssid:'Fixture',password:'fixturepass123',subnet:'10.20.0.1/24'},dhcp:{start:'10.20.0.100',end:'10.20.0.200'},transit:{enabled:true,mode:'auto',interface:'eth3',subnets:[],returnGateway:'192.168.33.1',routeId:'builtin-auto'}},interfaces);
+ const server=createServer(store,{interfaces:()=>interfaces.filter(row=>row.name!=='eth3')});await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port+'/api/';
+ try{const response=await fetch(base+'auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'admin',password:'Backup fixture password'})}),session=await response.json(),headers={'Content-Type':'application/json',Cookie:response.headers.get('set-cookie').split(';')[0],'X-CSRF-Token':session.csrf};const saved=await backups.create(),preview=await fetch(base+'configuration/preview',{method:'POST',headers,body:JSON.stringify({backupId:saved.id})});assert.equal(preview.status,200);assert.deepEqual((await preview.json()).missingInterfaces,['eth3']);}finally{await new Promise(r=>server.close(r));await server.cleanup;if(old===undefined)delete process.env.FREEDOMGATE_STATE_DIR;else process.env.FREEDOMGATE_STATE_DIR=old;}
+}));

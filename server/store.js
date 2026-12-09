@@ -280,6 +280,7 @@ export class Store {
     return this.profiles().find(row=>row.id===id);
   }
   removeProfile(id) {
+    this.assertTransitRouteUnused(id);
     const row = this.db.prepare('SELECT builtin FROM profiles WHERE id=?').get(id);
     if (!row) return false;
     if (row.builtin) throw new Error("Built-in gateways cannot be deleted.");
@@ -335,7 +336,9 @@ export class Store {
     this.db.prepare('INSERT INTO connection_groups (id,name,members,created_at,enabled,kind,region_settings,selection_settings,health_settings) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,members=excluded.members,enabled=excluded.enabled,region_settings=excluded.region_settings,selection_settings=excluded.selection_settings,health_settings=excluded.health_settings').run(group.id,name,JSON.stringify(members),group.createdAt,Number(group.enabled),kind,JSON.stringify(regionSettings || {}),JSON.stringify(selection),JSON.stringify(health));
     return group;
   }
+  assertTransitRouteUnused(id){const candidates=[this.networkSettings(),this.activeNetworkSettings?.()];if(candidates.some(setup=>setup?.transit?.enabled && setup.transit.routeId===id))throw Error('This gateway is used by the transit network. Select another transit route first.');}
   removeConnectionGroup(id) {
+    this.assertTransitRouteUnused(id);
     if(id===AUTO_GROUP_ID)throw Error('The automatic gateway group cannot be deleted.');
     if(this.connectionGroups().some(group=>group.id!==id && connectionGroupLinks(group).includes(id)))throw new Error('This group is used by another group. Update the parent group first.');
     if (this.db.prepare('SELECT 1 FROM route_groups WHERE route_id=? UNION ALL SELECT 1 FROM device_routes WHERE route_id=? LIMIT 1').get(id,id)) throw new Error("This group is used by routes. Update those routes first.");
@@ -551,6 +554,8 @@ export class Store {
     this.db.prepare('INSERT INTO dns_settings VALUES (1,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value').run(JSON.stringify(value));
     return value;
   }
+  networkSettingsRecord(){return this.db.prepare('SELECT value FROM network_settings WHERE id=1').get()?.value ?? null;}
+  restoreNetworkSettingsRecord(value){if(value===null)this.db.prepare('DELETE FROM network_settings WHERE id=1').run();else this.db.prepare('INSERT INTO network_settings VALUES(1,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value').run(value);}
   hasNetworkSettings() {return !!this.db.prepare('SELECT 1 FROM network_settings WHERE id=1').get();}
   networkSettings(interfaces) {
     const row = this.db.prepare('SELECT value FROM network_settings WHERE id=1').get();
@@ -558,6 +563,7 @@ export class Store {
   }
   updateNetworkSettings(input, interfaces = listInterfaces()) {
     const value = validateNetworkSetup(input, interfaces);
+    if(value.transit?.enabled && !this.hasRoute(value.transit.routeId))throw Error('Select an existing transit gateway or group.');
     this.db.prepare('INSERT INTO network_settings VALUES (1,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value').run(JSON.stringify(value));
     return value;
   }

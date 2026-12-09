@@ -287,7 +287,9 @@ async function run(action) {
 
 async function refresh() {
   await Promise.all([
-    (async()=>{try{[status.value,profiles.value,settings.value]=await Promise.all(['status','profiles','settings'].map(p=>api(p)));}finally{tableLoading.value.profiles=false;}})(),
+    (async()=>{status.value=await api('status');})(),
+    (async()=>{try{profiles.value=await api('profiles');}finally{tableLoading.value.profiles=false;}})(),
+    (async()=>{settings.value=await api('settings');})(),
     loadZapret(),loadConnectionGroups(),loadRouteUsage(),loadUsers()
   ]);
 }
@@ -956,7 +958,7 @@ onMounted(() => run(loadAuth));
         <ExitDialog :initial-type="mapExitInitialType" :profiles="profiles" :load-config="id=>api('profiles/'+id+'/config')" :open="exitDialog" :profile="editingExit" :disabled="busy" @close="exitDialog=false" @add="addExit" />
         <ZapretSettings :open="zapretDialog" :profile="editingExit" @saved="profiles=$event" :disabled="busy" :csrf="auth?.csrf" @close="closeZapret" />
       </template>
-      <NetworkPage v-if="page==='Настройки' && settingsSection==='Сеть'" :api="api" :run="run" :can="can" :busy="busy" @notice="notice=$event" />
+      <NetworkPage :profiles="profiles" :groups="connectionGroups" v-if="page==='Настройки' && settingsSection==='Сеть'" :api="api" :run="run" :can="can" :busy="busy" @notice="notice=$event" />
       <ConnectionJournalPage v-if="page==='Журнал'" v-model="journalFilter" :api="api" :can="can" :ask-confirm="askConfirm" />
       <ClientsSection ref="mapClientsPage" v-model="clientFilter" @journal="showClientJournal" v-if="page==='Клиенты'" :api="api" :run="run" :can="can" :busy="busy" />
       <IncomingConnectionsPage @journal="showAccessJournal" @clients="showAccessClients" v-if="page==='Точки доступа'" :api="api" :can="can" :ask-confirm="askConfirm" />

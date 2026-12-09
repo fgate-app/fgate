@@ -1,3 +1,4 @@
+import {validateTransit} from '../shared/network-transit.js';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import {logicalInterface, normalizeNetworkSetup, clientNetworks} from '../shared/network.js';
@@ -105,8 +106,21 @@ function requireInterface(name, label, interfaces) {
   return found;
 }
 
+function disabledWirelessSetup(input,interfaces) {
+  const saved=normalizeNetworkSetup(input),uplink=requireInterface(saved.uplink.interface,'ingress',interfaces);
+  const result={uplink:{interface:uplink.name},client:{interface:String(saved.client.interface),type:'ap',enabled:false,subnet:String(saved.client.subnet),ssid:String(saved.client.ssid),password:String(saved.client.password),vlanId:saved.client.vlanId},dhcp:{start:String(saved.dhcp.start),end:String(saved.dhcp.end)},warnings:uplink.carrier?[]:[`Ingress ${uplink.name} has no link. Internet access requires an active connection.`]};
+  if(saved.wired.enabled){
+    const wired=validateNetworkSetup({uplink:result.uplink,client:{...saved.wired,type:'ethernet'},dhcp:saved.wired.dhcp},interfaces);
+    result.wired={...wired.client,enabled:true,dhcp:wired.dhcp};
+  }else if(input.wired)result.wired=saved.wired;
+  if(input.transit!==undefined){try{result.transit=validateTransit(input.transit,{uplink:uplink.name,interfaces,ownNetworks:clientNetworks(result).map(row=>({...row,interface:logicalInterface(row.interface,row.vlanId)}))});}catch(error){throw new NetworkError(error.message);}}
+  return result;
+}
+
 export function validateNetworkSetup(input, interfaces = listInterfaces()) {
   if (!input || typeof input !== 'object') throw new NetworkError("Specify network settings as an object.");
+  if(input.client?.enabled!==undefined && typeof input.client.enabled!=='boolean')throw new NetworkError('Wireless enablement must be a boolean.');
+  if(input.client?.type!=='ethernet' && input.client?.enabled===false)return disabledWirelessSetup(input,interfaces);
   const uplinkName = String(input.uplink?.interface || '').trim();
   const clientName = String(input.client?.interface || '').trim();
   const uplink = requireInterface(uplinkName, 'ingress', interfaces);
@@ -170,6 +184,7 @@ export function validateNetworkSetup(input, interfaces = listInterfaces()) {
     if (effectiveClient === logicalInterface(wired.client.interface, wired.client.vlanId)) throw new NetworkError("Client networks must use different interfaces.");
     result.wired = {...wired.client, enabled:true, dhcp:wired.dhcp};
   }
+  if(input.wired && !input.wired.enabled)result.wired=normalizeNetworkSetup(input).wired;
   for (const network of clientNetworks(result)) {
     const lan = parseCidr(network.subnet);
     for (const address of uplink.addresses || []) {
@@ -177,10 +192,15 @@ export function validateNetworkSetup(input, interfaces = listInterfaces()) {
       if (wan && lan.network <= ((wan.network | (~wan.mask >>> 0)) >>> 0) && wan.network <= ((lan.network | (~lan.mask >>> 0)) >>> 0)) throw new NetworkError("The client subnet overlaps with the uplink subnet.");
     }
   }
+  if(input.transit!==undefined){try{result.transit=validateTransit(input.transit,{uplink:uplinkName,interfaces,ownNetworks:clientNetworks(result).map(row=>({...row,interface:logicalInterface(row.interface,row.vlanId)}))});}catch(error){throw new NetworkError(error.message);}}
   return result;
 }
 
 export function buildNetworkPlan(setup) {
+  if(setup.client?.type!=='ethernet' && setup.client?.enabled===false){
+    const active=clientNetworks(setup);
+    return active.length?['Wireless client network is disabled.',...buildNetworkPlan({uplink:setup.uplink,client:active[0],dhcp:active[0].dhcp,transit:setup.transit})]:[`Uplink: ${setup.uplink.interface}. The current uplink configuration is preserved.`,'Wireless client network is disabled.',...transitPlan(setup)];
+  }
   const subnet = parseCidr(setup.client.subnet);
   const steps = [
     `Uplink: ${setup.uplink.interface}. The current uplink configuration is preserved.`,
@@ -194,5 +214,6 @@ export function buildNetworkPlan(setup) {
     'Isolation: clients cannot access gateway administration or loopback.',
   ];
   if (setup.wired?.enabled) steps.push(`Wired network: ${logicalInterface(setup.wired.interface, setup.wired.vlanId)}, gateway ${setup.wired.subnet}, DHCP ${setup.wired.dhcp.start}–${setup.wired.dhcp.end}. Client networks are isolated from each other.`);
-  return steps;
+  return [...steps,...transitPlan(setup)];
 }
+function transitPlan(setup){return setup.transit?.enabled?[`Transit: ${setup.transit.interface}, ${setup.transit.mode==='auto'?'automatic clients':'sources '+setup.transit.subnets.join(', ')}, return gateway ${setup.transit.returnGateway}.`,`No DHCP is started on the transit interface.`]:[];}

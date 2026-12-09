@@ -1,3 +1,4 @@
+import {validateTransit} from '../shared/network-transit.js';
 import {normalizeGroupHealth} from '../shared/group-health.js';
 import {validateGroupSelection,normalizeGroupSelection} from '../shared/group-selection.js';
 import {UPDATE_SOURCE_FILE,parseUpdateSource} from '../shared/update-source.js';
@@ -101,6 +102,7 @@ export class ConfigurationBackups{
    this.writeTables(temp.db,snapshot.tables);
    if(!factory&&!temp.db.prepare("SELECT 1 FROM users WHERE role='admin' AND disabled=0").get())throw fail('The configuration must contain an active administrator.');
    const ids=new Set(snapshot.tables.profiles.map(r=>r.id)),groups=new Set(snapshot.tables.connection_groups.map(r=>r.id));
+   for(const row of snapshot.tables.network_settings){const transit=validateTransit(JSON.parse(row.value).transit,{checkInterfaces:false});if(transit.enabled && !ids.has(transit.routeId) && !groups.has(transit.routeId))throw fail('Invalid transit gateway reference.');}
    if([...groups].some(id=>ids.has(id)))throw fail('Invalid gateway references in configuration.');
    const gephProfiles=snapshot.tables.profiles.filter(row=>row.engine==='geph');
    if(gephProfiles.length>1 || gephProfiles.some(row=>row.builtin!==1 || row.protocol!=='geph' || row.name!=='Geph' || !/^[A-Za-z0-9_-]{1,80}$/.test(row.id)))throw fail('Invalid Geph gateway in configuration.');

@@ -18,6 +18,9 @@ RuntimeDirectoryMode=0755
 # The web unit owns this directory. A root StateDirectory would recursively
 # change its owner and make SQLite inaccessible to the unprivileged web process.
 ReadWritePaths=/var/lib/freedomgate
+# Private root-owned routing recovery state; separate from writable web data.
+StateDirectory=freedomgate-network
+StateDirectoryMode=0700
 Restart=on-failure
 RestartSec=3
 # The helper is the only root network owner; it must not gain extra privileges.
