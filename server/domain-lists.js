@@ -1,6 +1,8 @@
 import {validDomainCatalog} from './domain-catalog-validation.js';
 import {METACUBE_REPOSITORY,METACUBE_BRANCH,PRESET_LIMIT,presetId,buildMetaCatalog} from './metacube-catalog.js';
-import {createPresetSearch} from './domain-preset-search.js';
+import {openCatalogDatabase} from './domain-catalog-db.js';
+import {spawn,spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {normalizeRouteEntry} from '../shared/route-preset-entries.js';
 import {PublicError} from './public-error.js';
 import {createGunzip} from 'node:zlib';
@@ -42,7 +44,17 @@ function records(text){
 }
 export function parseDomainList(text){return [...new Set(records(text).filter(row=>row.entry).map(row=>row.entry))].sort();}
 function dataDir(){return join(process.env.FREEDOMGATE_STATE_DIR || '/var/lib/freedomgate','domain-lists');}
-const cache=new Map();
+let catalogCache=null,catalogBuild=null;
+function invalidateCatalog(){catalogCache?.value.close();catalogCache=null;}
+function catalogSignature(path){const info=statSync(path);return [info.ino,info.mtimeMs,info.size].join(':');}
+function buildCatalogIndex(source,destination,key){
+ return new Promise((resolve,reject)=>{
+  const child=spawn(process.execPath,[fileURLToPath(new URL('./domain-catalog-import.js',import.meta.url)),source,destination,key],{stdio:'ignore',timeout:300000});
+  const stop=()=>child.kill();process.once('exit',stop);
+  child.once('error',error=>{process.removeListener('exit',stop);reject(error);});
+  child.once('close',code=>{process.removeListener('exit',stop);code===0?resolve():reject(new Error('Failed to build the domain catalog index.'));});
+ });
+}
 function splitServicePresets(snapshot){
  const lists={...snapshot.lists},presets=snapshot.presets.map(preset=>({...preset}));
  for(const preset of presets.filter(row=>(row.kind || 'service')==='service')){
@@ -62,41 +74,70 @@ export function normalizeDomainCatalog(value){
  if(!validDomainCatalog(value))return null;
  return value.version===3?splitServicePresets(value):value;
 }
-function storedCatalog(){
- const path=join(dataDir(),'catalog.json');
+// The large JSON parse and index construction stay outside the web process.
+export async function prepareDomainCatalog(){
+ const path=join(dataDir(),'catalog.json'),database=join(dataDir(),'catalog-search.sqlite');
+ let key;try{key=catalogSignature(path);}catch(error){if(error.code==='ENOENT')return;throw error;}
+ if(catalogCache?.path===path && catalogCache.key===key)return;
+ if(catalogBuild){await catalogBuild.task;return prepareDomainCatalog();}
  try{
-  const info=statSync(path),key=info.mtimeMs+':'+info.size;
-  if(cache.get(path)?.key===key)return cache.get(path).value;
-  const stored=JSON.parse(readFileSync(path,'utf8'));
-  const value=normalizeDomainCatalog(stored);if(!value)return null;
-  cache.set(path,{key,value});return value;
- }catch{return null;}
+  const value=openCatalogDatabase(database);
+  if(value.metadata.signature===key){invalidateCatalog();catalogCache={path,key,value};return;}
+  value.close();
+ }catch{}
+ const temporary=database+'.'+randomUUID()+'.tmp';
+ const task=(async()=>{
+  try{
+   await buildCatalogIndex(path,temporary,key);
+   if(catalogSignature(path)!==key)throw new Error('The domain catalog changed while indexing.');
+   invalidateCatalog();renameSync(temporary,database);
+   catalogCache={path,key,value:openCatalogDatabase(database)};
+  }finally{rmSync(temporary,{force:true});}
+ })();
+ catalogBuild={path,task};
+ try{await task;}finally{catalogBuild=null;}
+}
+function storedCatalog(){
+ const path=join(dataDir(),'catalog.json'),database=join(dataDir(),'catalog-search.sqlite');
+ if(catalogBuild?.path===path)return catalogCache?.path===path?catalogCache.value:null;
+ try{
+  const key=catalogSignature(path);
+  if(catalogCache?.path===path && catalogCache.key===key)return catalogCache.value;
+  invalidateCatalog();
+  let value;
+  try{value=openCatalogDatabase(database);if(value.metadata.signature!==key){value.close();value=null;}}catch{}
+  if(!value){
+   const temporary=database+'.'+randomUUID()+'.tmp';
+   try{
+    const result=spawnSync(process.execPath,[fileURLToPath(new URL('./domain-catalog-import.js',import.meta.url)),path,temporary,key],{encoding:'utf8',timeout:300000,maxBuffer:65536});
+    if(result.error || result.status!==0)throw new Error('Failed to build the domain catalog index.');
+    renameSync(temporary,database);value=openCatalogDatabase(database);
+   }finally{rmSync(temporary,{force:true});}
+  }
+  catalogCache={path,key,value};return value;
+ }catch{invalidateCatalog();return null;}
 }
 export function domainListSnapshot(){try{return readFileSync(join(dataDir(),'catalog.json'));}catch(error){if(error.code==='ENOENT')return null;throw error;}}
 export function restoreDomainListSnapshot(snapshot){
  const folder=dataDir(),path=join(folder,'catalog.json');
- if(snapshot===null)rmSync(path,{force:true});
+ invalidateCatalog();
+ if(snapshot===null){rmSync(path,{force:true});rmSync(join(folder,'catalog-search.sqlite'),{force:true});}
  else{mkdirSync(folder,{recursive:true,mode:0o700});const temporary=join(folder,'restore-'+randomUUID()+'.tmp');try{writeFileSync(temporary,snapshot,{mode:0o600});renameSync(temporary,path);}finally{rmSync(temporary,{force:true});}}
- cache.delete(path);
 }
 export function domainListsStatus(){
- const stored=storedCatalog();
+ const catalog=storedCatalog(),stored=catalog?{...catalog.metadata,presets:catalog.presets}:null;
  const available=stored?.version>=3?stored.presets:DOMAIN_PRESETS;
+ const counts=new Map(available.map(preset=>[preset.id,stored?preset.count || 0:0]));
  const presets=[...available,...TRACKING_PRESETS.filter(preset=>!available.some(item=>item.id===preset.id))];
  return {loaded:!!stored,partial:!!stored?.partial,repository:stored?.repository || REPOSITORY,branch:METACUBE_BRANCH,ref:stored?.ref || domainListRef(),updatedAt:stored?.updatedAt || null,
-  presets:presets.map(preset=>({id:preset.id,label:preset.label || DOMAIN_PRESETS.find(item=>item.id===preset.id)?.label || preset.id,kind:preset.kind || 'service',hidden:!!preset.hidden,combined:!!preset.combined,attribute:preset.attribute || null,categories:[preset.id],count:stored?.lists[preset.id]?.length || 0,available:!!stored?.lists[preset.id]?.length}))};
+  presets:presets.map(preset=>({id:preset.id,label:preset.label || DOMAIN_PRESETS.find(item=>item.id===preset.id)?.label || preset.id,kind:preset.kind || 'service',hidden:!!preset.hidden,combined:!!preset.combined,attribute:preset.attribute || null,categories:[preset.id],count:counts.get(preset.id) || 0,available:!!counts.get(preset.id)}))};
 }
-const searches=new WeakMap();
-export function searchDomainPresets(query){
- const snapshot=storedCatalog();if(!snapshot)return [];
- if(!searches.has(snapshot))searches.set(snapshot,createPresetSearch(snapshot.presets,snapshot.lists));
- return searches.get(snapshot)(query);
-}
-export function domainListExclusions(id){return storedCatalog()?.presets.find(preset=>preset.id===id)?.exclusions || [];}
+export function searchDomainPresets(query){return storedCatalog()?.search(query) || [];}
+export function domainListExclusions(id){return ID.test(id)?storedCatalog()?.entries('exclude:'+id) || []:[];}
 export function domainListDomains(id){
  if(!ID.test(id))return null;
  const stored=storedCatalog();
- if(stored?.lists[id])return stored.lists[id];
+ if(stored?.presets.some(preset=>preset.id===id))return stored.entries(id);
  return [...DOMAIN_PRESETS,...TRACKING_PRESETS].some(preset=>preset.id===id)?[]:null;
 }
 
@@ -192,11 +233,21 @@ async function performUpdate(folder,fetchImpl,ref,sources,onProgress,onStage){
  if(snapshot.presets.length>10000)throw new PublicError("The preset contains too many addresses.");
  return saveCatalog(folder,snapshot);
 }
-function saveCatalog(folder,snapshot){
+async function saveCatalog(folder,snapshot){
  mkdirSync(folder,{recursive:true,mode:0o700});
- const candidate=join(folder,'catalog-'+randomUUID()+'.tmp');
- try{writeFileSync(candidate,JSON.stringify(snapshot),{mode:0o600});renameSync(candidate,join(folder,'catalog.json'));}
- finally{rmSync(candidate,{force:true});}
- cache.delete(join(folder,'catalog.json'));
+ const path=join(folder,'catalog.json'),database=join(folder,'catalog-search.sqlite');
+ const candidate=join(folder,'catalog-'+randomUUID()+'.tmp'),index=candidate+'.sqlite';
+ let previous=null;try{previous=catalogSignature(path);}catch(error){if(error.code!=='ENOENT')throw error;}
+ try{
+  writeFileSync(candidate,JSON.stringify(snapshot),{mode:0o600});
+  const key=catalogSignature(candidate);
+  await buildCatalogIndex(candidate,index,key);
+  let current=null;try{current=catalogSignature(path);}catch(error){if(error.code!=='ENOENT')throw error;}
+  if(current!==previous)throw new Error('The domain catalog changed while indexing.');
+  // Publish only a complete pair. A crash between renames leaves an index which
+  // does not match the old JSON; the next read safely rebuilds it from that JSON.
+  invalidateCatalog();renameSync(index,database);renameSync(candidate,path);
+  catalogCache={path,key,value:openCatalogDatabase(database)};
+ }finally{rmSync(candidate,{force:true});rmSync(index,{force:true});}
  return {repository:snapshot.repository,ref:snapshot.ref,updatedAt:snapshot.updatedAt,presets:snapshot.presets};
 }

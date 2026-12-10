@@ -1,5 +1,10 @@
-import test from 'node:test';import assert from 'node:assert/strict';
-import {createPresetSearch} from '../server/domain-preset-search.js';
+import test,{after} from 'node:test';import assert from 'node:assert/strict';
+import {writeCatalogDatabase,openCatalogDatabase} from '../server/domain-catalog-db.js';
+function createPresetSearch(presets,lists){
+ const dir=mkdtempSync(join(tmpdir(),'fg-search-fixture-')),path=join(dir,'index.sqlite');
+ writeCatalogDatabase(path,{presets,lists},'fixture');const catalog=openCatalogDatabase(path);
+ after(()=>{catalog.close();rmSync(dir,{recursive:true,force:true});});return catalog.search;
+}
 import {parseRouteFile} from '../shared/route-file.js';
 import {normalizeRouteEntries} from '../server/route-entries.js';
 import {mkdtempSync,rmSync} from 'node:fs';import {join} from 'node:path';import {tmpdir} from 'node:os';

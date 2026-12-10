@@ -74,7 +74,7 @@ import { statusesFor } from './dns-probe.js';
 import { FilterPolicy } from './filter-policy.js';
 import { buildNetworkPlan, listInterfaces, NetworkError, validateNetworkSetup } from './network.js';
 import { moduleCommand, applyLeases, applyNetwork, applyZapret, NetworkHelperError, networkStatus, stopNetwork, systemAction, zapretStatus } from './network-helper.js';
-import { searchDomainPresets,domainListSnapshot,restoreDomainListSnapshot,domainListsStatus, domainListDomains, updateDomainLists } from './domain-lists.js';
+import { prepareDomainCatalog,searchDomainPresets,domainListSnapshot,restoreDomainListSnapshot,domainListsStatus, domainListDomains, updateDomainLists } from './domain-lists.js';
 export const modules = [
   ['mihomo','TUN и маршрутизация'], ['xray','VLESS / REALITY'], ['outline','Shadowsocks с prefix'], ['zapret','Обход DPI'], ['adguard','Фильтрация DNS'], ['domain-lists','Пресеты доменов'], ['diagnostic-blocklist','Diagnostic domain list'], ['frp','Обратный туннель VPS'],['lantern','Lantern proxy network'],['geph','Geph proxy network']
 ].map(([id,description]) => ({id, description, status:'unknown'}));
@@ -835,5 +835,6 @@ export function createServer(store, { supervisor = null, filter = null, interfac
 }
 if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
   const {startRuntime}=await import('./runtime.js');
+  await prepareDomainCatalog().catch(()=>console.error('FreedomGate: domain catalog preparation failed.'));
   startRuntime(createServer);
 }
