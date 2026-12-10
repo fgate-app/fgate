@@ -2,11 +2,18 @@ import {chmodSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {normalizeRouteEntry} from '../shared/route-preset-entries.js';
 
+// SQLite iterators need an explicit reset even if next() throws (for example,
+// SQLITE_BUSY); Array.from/for..of alone do not close a failing iterator.
+function visitRows(statement,args,visit){
+ const iterator=statement.iterate(...args);
+ try{for(const row of iterator)visit(row);}finally{iterator.return();}
+}
+
 // This database is a disposable index. Portable backups continue to use catalog.json.
 export function writeCatalogDatabase(path,snapshot,signature){
  const db=new DatabaseSync(path);
- chmodSync(path,0o600);
  try{
+  chmodSync(path,0o600);
   db.exec(`PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA cache_size=-4096;
    CREATE TABLE metadata(value TEXT); CREATE TABLE presets(id TEXT PRIMARY KEY,value TEXT);
    CREATE TABLE members(preset TEXT,ordinal INTEGER,entry TEXT,PRIMARY KEY(preset,ordinal)) WITHOUT ROWID;
@@ -39,22 +46,29 @@ export function openCatalogDatabase(path){
   db.exec('PRAGMA cache_size=-2048; PRAGMA mmap_size=0;');
   const metadata=JSON.parse(db.prepare('SELECT value FROM metadata').get().value);
   if(metadata.indexVersion!==2)throw new Error('Unsupported domain catalog index.');
-  const presets=db.prepare('SELECT value FROM presets ORDER BY rowid').all().map(row=>JSON.parse(row.value));
-  const entries=id=>db.prepare('SELECT entry FROM members WHERE preset=? ORDER BY ordinal').all(id).map(row=>row.entry);
+  // Prepare the complete read schema once: a truncated/stale derived schema
+  // must fail at open, not later while applying routes or rendering a response.
+  const presetRows=db.prepare('SELECT value FROM presets ORDER BY rowid');
+  const memberRows=db.prepare('SELECT entry FROM members WHERE preset=? ORDER BY ordinal');
+  const shortRows=db.prepare('SELECT preset,original FROM short_search WHERE character=? AND cidr<=? ORDER BY cidr');
+  const indexedRows=db.prepare("SELECT preset,min(rowid) AS first FROM search WHERE entry LIKE ? AND cidr<=? GROUP BY preset");
+  const literalRows=db.prepare("SELECT preset,min(rowid) AS first FROM search WHERE entry LIKE ? ESCAPE '\\' AND cidr<=? GROUP BY preset");
+  const matched=db.prepare('SELECT original FROM search WHERE rowid=?');
+  const presets=[];visitRows(presetRows,[],row=>presets.push(JSON.parse(row.value)));
+  // Iterate so a large selected list does not allocate a second array of row objects.
+  const entries=id=>{const values=[];visitRows(memberRows,[id],row=>values.push(row.entry));return values;};
   return {metadata,presets,entries,close:()=>db.close(),search:query=>{
    const raw=String(query || '').trim().toLowerCase();if(!raw || raw.length>1024)return [];
    const q=normalizeRouteEntry(raw).toLowerCase(),hits=new Map();
    const numeric=/^[0-9a-f:./]+$/i.test(q) && /[0-9:./]/.test(q);
    if(q.length===1){
-    for(const row of db.prepare('SELECT preset,original FROM short_search WHERE character=? AND cidr<=? ORDER BY cidr').all(q,numeric?1:0))if(!hits.has(row.preset))hits.set(row.preset,row.original);
+    visitRows(shortRows,[q,numeric?1:0],row=>{if(!hits.has(row.preset))hits.set(row.preset,row.original);});
    }else{
     // LIKE uses FTS5's disk trigram index for >=3 characters. ESCAPE keeps literal wildcards literal.
     const escaped=q.replace(/[\\%_]/g,'\\$&');
-    const rows=q.length>=3&&!/[\\%_]/.test(q)
-     ?db.prepare("SELECT preset,min(rowid) AS first FROM search WHERE entry LIKE ? AND cidr<=? GROUP BY preset").all('%'+q+'%',numeric?1:0)
-     :db.prepare("SELECT preset,min(rowid) AS first FROM search WHERE entry LIKE ? ESCAPE '\\' AND cidr<=? GROUP BY preset").all('%'+escaped+'%',numeric?1:0);
-    const matched=db.prepare('SELECT original FROM search WHERE rowid=?');
-    for(const row of rows)hits.set(row.preset,matched.get(row.first).original);
+    const statement=q.length>=3&&!/[\\%_]/.test(q)?indexedRows:literalRows;
+    const pattern=statement===indexedRows?q:escaped;
+    visitRows(statement,['%'+pattern+'%',numeric?1:0],row=>hits.set(row.preset,matched.get(row.first).original));
    }
    return presets.filter(p=>!p.hidden&&p.count).map(p=>{
     const names=[p.id,String(p.label || '').toLowerCase()],rank=names.some(n=>n===raw)?0:names.some(n=>n.startsWith(raw))?1:names.some(n=>n.includes(raw))?2:hits.has(p.id)?3:4;
@@ -62,4 +76,10 @@ export function openCatalogDatabase(path){
    }).filter(p=>p.rank<4).sort((a,b)=>a.rank-b.rank || a.id.localeCompare(b.id)).map(({rank,...p})=>p);
   }};
  }catch(error){db.close();throw error;}
+}
+
+// Corruption/schema failures are recoverable because this index is derived.
+// A busy database or an I/O/permission failure must not cause us to delete it.
+export function isCatalogDatabaseError(error){
+ return Number.isInteger(error?.errcode) && [1,11,17,26].includes(error.errcode & 255);
 }

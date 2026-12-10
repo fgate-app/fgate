@@ -1,6 +1,6 @@
 import {validDomainCatalog} from './domain-catalog-validation.js';
 import {METACUBE_REPOSITORY,METACUBE_BRANCH,PRESET_LIMIT,presetId,buildMetaCatalog} from './metacube-catalog.js';
-import {openCatalogDatabase} from './domain-catalog-db.js';
+import {openCatalogDatabase,isCatalogDatabaseError} from './domain-catalog-db.js';
 import {spawn,spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {normalizeRouteEntry} from '../shared/route-preset-entries.js';
@@ -46,10 +46,16 @@ export function parseDomainList(text){return [...new Set(records(text).filter(ro
 function dataDir(){return join(process.env.FREEDOMGATE_STATE_DIR || '/var/lib/freedomgate','domain-lists');}
 let catalogCache=null,catalogBuild=null;
 function invalidateCatalog(){catalogCache?.value.close();catalogCache=null;}
+function catalogPaths(folder=dataDir()){return {path:join(folder,'catalog.json'),database:join(folder,'catalog-search.sqlite')};}
 function catalogSignature(path){const info=statSync(path);return [info.ino,info.mtimeMs,info.size].join(':');}
+function indexArguments(source,destination,key){return [fileURLToPath(new URL('./domain-catalog-import.js',import.meta.url)),source,destination,key];}
+function openMatchingCatalog(database,key){
+ try{const value=openCatalogDatabase(database);if(value.metadata.signature===key)return value;value.close();}catch{}
+ return null;
+}
 function buildCatalogIndex(source,destination,key){
  return new Promise((resolve,reject)=>{
-  const child=spawn(process.execPath,[fileURLToPath(new URL('./domain-catalog-import.js',import.meta.url)),source,destination,key],{stdio:'ignore',timeout:300000});
+  const child=spawn(process.execPath,indexArguments(source,destination,key),{stdio:'ignore',timeout:300000});
   const stop=()=>child.kill();process.once('exit',stop);
   child.once('error',error=>{process.removeListener('exit',stop);reject(error);});
   child.once('close',code=>{process.removeListener('exit',stop);code===0?resolve():reject(new Error('Failed to build the domain catalog index.'));});
@@ -76,15 +82,21 @@ export function normalizeDomainCatalog(value){
 }
 // The large JSON parse and index construction stay outside the web process.
 export async function prepareDomainCatalog(){
- const path=join(dataDir(),'catalog.json'),database=join(dataDir(),'catalog-search.sqlite');
+ const {path,database}=catalogPaths();
  let key;try{key=catalogSignature(path);}catch(error){if(error.code==='ENOENT')return;throw error;}
  if(catalogCache?.path===path && catalogCache.key===key)return;
- if(catalogBuild){await catalogBuild.task;return prepareDomainCatalog();}
- try{
-  const value=openCatalogDatabase(database);
-  if(value.metadata.signature===key){invalidateCatalog();catalogCache={path,key,value};return;}
-  value.close();
- }catch{}
+ if(catalogBuild){
+  const pending=catalogBuild;
+  try{await pending.task;}
+  catch(error){
+   let current=null;try{current=catalogSignature(path);}catch(readError){if(readError.code!=='ENOENT')throw readError;}
+   if(pending.path===path && pending.key===current)throw error;
+  }
+  finally{if(catalogBuild===pending)catalogBuild=null;}
+  return prepareDomainCatalog();
+ }
+ const value=openMatchingCatalog(database,key);
+ if(value){invalidateCatalog();catalogCache={path,key,value};return;}
  const temporary=database+'.'+randomUUID()+'.tmp';
  const task=(async()=>{
   try{
@@ -94,22 +106,21 @@ export async function prepareDomainCatalog(){
    catalogCache={path,key,value:openCatalogDatabase(database)};
   }finally{rmSync(temporary,{force:true});}
  })();
- catalogBuild={path,task};
- try{await task;}finally{catalogBuild=null;}
+ const pending={path,key,task};catalogBuild=pending;
+ try{await task;}finally{if(catalogBuild===pending)catalogBuild=null;}
 }
 function storedCatalog(){
- const path=join(dataDir(),'catalog.json'),database=join(dataDir(),'catalog-search.sqlite');
+ const {path,database}=catalogPaths();
  if(catalogBuild?.path===path)return catalogCache?.path===path?catalogCache.value:null;
  try{
   const key=catalogSignature(path);
   if(catalogCache?.path===path && catalogCache.key===key)return catalogCache.value;
   invalidateCatalog();
-  let value;
-  try{value=openCatalogDatabase(database);if(value.metadata.signature!==key){value.close();value=null;}}catch{}
+  let value=openMatchingCatalog(database,key);
   if(!value){
    const temporary=database+'.'+randomUUID()+'.tmp';
    try{
-    const result=spawnSync(process.execPath,[fileURLToPath(new URL('./domain-catalog-import.js',import.meta.url)),path,temporary,key],{encoding:'utf8',timeout:300000,maxBuffer:65536});
+    const result=spawnSync(process.execPath,indexArguments(path,temporary,key),{encoding:'utf8',timeout:300000,maxBuffer:65536});
     if(result.error || result.status!==0)throw new Error('Failed to build the domain catalog index.');
     renameSync(temporary,database);value=openCatalogDatabase(database);
    }finally{rmSync(temporary,{force:true});}
@@ -124,6 +135,17 @@ export function restoreDomainListSnapshot(snapshot){
  if(snapshot===null){rmSync(path,{force:true});rmSync(join(folder,'catalog-search.sqlite'),{force:true});}
  else{mkdirSync(folder,{recursive:true,mode:0o700});const temporary=join(folder,'restore-'+randomUUID()+'.tmp');try{writeFileSync(temporary,snapshot,{mode:0o600});renameSync(temporary,path);}finally{rmSync(temporary,{force:true});}}
 }
+// Recover once after a cached reader sees damaged pages or a changed schema.
+// Do not turn unrelated programming errors or locked databases into rebuilds.
+function readCatalog(action,fallback){
+ const catalog=storedCatalog();if(!catalog)return fallback;
+ try{return action(catalog);}
+ catch(error){
+  if(!isCatalogDatabaseError(error))throw error;
+  invalidateCatalog();rmSync(catalogPaths().database,{force:true});
+  const rebuilt=storedCatalog();return rebuilt?action(rebuilt):fallback;
+ }
+}
 export function domainListsStatus(){
  const catalog=storedCatalog(),stored=catalog?{...catalog.metadata,presets:catalog.presets}:null;
  const available=stored?.version>=3?stored.presets:DOMAIN_PRESETS;
@@ -132,13 +154,12 @@ export function domainListsStatus(){
  return {loaded:!!stored,partial:!!stored?.partial,repository:stored?.repository || REPOSITORY,branch:METACUBE_BRANCH,ref:stored?.ref || domainListRef(),updatedAt:stored?.updatedAt || null,
   presets:presets.map(preset=>({id:preset.id,label:preset.label || DOMAIN_PRESETS.find(item=>item.id===preset.id)?.label || preset.id,kind:preset.kind || 'service',hidden:!!preset.hidden,combined:!!preset.combined,attribute:preset.attribute || null,categories:[preset.id],count:counts.get(preset.id) || 0,available:!!counts.get(preset.id)}))};
 }
-export function searchDomainPresets(query){return storedCatalog()?.search(query) || [];}
-export function domainListExclusions(id){return ID.test(id)?storedCatalog()?.entries('exclude:'+id) || []:[];}
+export function searchDomainPresets(query){return readCatalog(catalog=>catalog.search(query),[]);}
+export function domainListExclusions(id){return ID.test(id)?readCatalog(catalog=>catalog.entries('exclude:'+id),[]):[];}
 export function domainListDomains(id){
  if(!ID.test(id))return null;
- const stored=storedCatalog();
- if(stored?.presets.some(preset=>preset.id===id))return stored.entries(id);
- return [...DOMAIN_PRESETS,...TRACKING_PRESETS].some(preset=>preset.id===id)?[]:null;
+ const fallback=[...DOMAIN_PRESETS,...TRACKING_PRESETS].some(preset=>preset.id===id)?[]:null;
+ return readCatalog(catalog=>catalog.presets.some(preset=>preset.id===id)?catalog.entries(id):fallback,fallback);
 }
 
 // Stream past binary/ASN members; retain only the canonical textual GeoSite/GeoIP files.
@@ -235,7 +256,7 @@ async function performUpdate(folder,fetchImpl,ref,sources,onProgress,onStage){
 }
 async function saveCatalog(folder,snapshot){
  mkdirSync(folder,{recursive:true,mode:0o700});
- const path=join(folder,'catalog.json'),database=join(folder,'catalog-search.sqlite');
+ const {path,database}=catalogPaths(folder);
  const candidate=join(folder,'catalog-'+randomUUID()+'.tmp'),index=candidate+'.sqlite';
  let previous=null;try{previous=catalogSignature(path);}catch(error){if(error.code!=='ENOENT')throw error;}
  try{
