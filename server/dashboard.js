@@ -1,7 +1,5 @@
 import {clientPresence} from './client-status.js';
-import {execFile} from 'node:child_process';
-import {promisify} from 'node:util';
-const execute=promisify(execFile);
+import {transitContains} from '../shared/network-transit.js';
 export function createDashboardTraffic(request,{now=Date.now,cacheMs=1000,profiles=()=>[]}={}){
  let previous=null,pending=null,cached=null,sampled=0;
  let flows=new Map();const totals=new Map();
@@ -33,14 +31,19 @@ export function createDashboardTraffic(request,{now=Date.now,cacheMs=1000,profil
   return pending;
  };
 }
-export async function connectedDeviceCount(setup,{run=execute}={}){
- if(setup?.wired?.enabled) {const presence=await clientPresence(setup,{run});return presence?presence.online.size:null;}
- const iface=setup?.client?.interface;if(!/^[a-zA-Z0-9_.:-]{1,15}$/.test(iface || ''))return null;
- try{
-  if(setup.client.type==='ap'){
-   const {stdout}=await run('iw',['dev',iface,'station','dump'],{timeout:2000,maxBuffer:256*1024});
-   return new Set([...stdout.matchAll(/^Station ([0-9a-f:]{17})\b/gim)].map(match=>match[1].toLowerCase())).size;
+// Stations/neighbours establish local presence; the existing engine sample
+// establishes transit presence without scanning the upstream LAN.
+export async function connectedDeviceCount(setup,{run,clients=[],observations=null}={}){
+ const presence=await clientPresence(setup,run?{run}:{});
+ const mac=value=>/^(?:[a-f0-9]{2}:){5}[a-f0-9]{2}$/i.test(value || '')?value.toLowerCase():null;
+ const identities=new Set([...(presence?.online || [])].map(mac).filter(Boolean).map(value=>'mac:'+value));
+ const transit=setup?.transit?.enabled && observations?.available;
+ if(transit){
+  const known=new Map(clients.filter(client=>mac(client.mac)).map(client=>[client.ip,mac(client.mac)]));
+  for(const path of observations.paths || []){
+   if(path.inboundUser || !transitContains(setup,path.sourceIP))continue;
+   identities.add(known.has(path.sourceIP)?'mac:'+known.get(path.sourceIP):'ip:'+path.sourceIP);
   }
-  return null;
- }catch{return null;}
+ }
+ return presence || transit?identities.size:null;
 }

@@ -123,9 +123,13 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   const autoTimer=setInterval(()=>automaticGateways.tick(),5000);autoTimer.unref();
   const subscriptionTimer=setInterval(()=>{if(!maintenanceBusy)gatewaySubscriptions.tick().catch(()=>{});},60000);subscriptionTimer.unref();
   const transitClients=createTransitClients();
+  function clientSetup(){
+    const setup=supervisor?.networkSetup || store.networkSettings();
+    return {...setup,...(supervisor?._routes?.transit?{transit:supervisor._routes.transit}:{})};
+  }
   async function localClients({includeTraffic=true}={}){
-    const setup=supervisor?.networkSetup || store.networkSettings(),presence=await clientPresence(setup);
-    return transitClients({...setup,...(supervisor?._routes?.transit?{transit:supervisor._routes.transit}:{})},clientActivity(clientsView(store),presence,includeTraffic?supervisor?.routeTraffic?.():null),supervisor?.architecturePaths?.());
+    const setup=clientSetup(),presence=await clientPresence(setup);
+    return transitClients(setup,clientActivity(clientsView(store),presence,includeTraffic?supervisor?.routeTraffic?.():null),supervisor?.architecturePaths?.());
   }
   supervisor?.setClientResolver?.(()=>clientsView(store));
   const collectMetrics=createMetricsCollector();
@@ -335,7 +339,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
         const [host,traffic,devices,adguard,points]=await Promise.all([
           collectMetrics(),
           collectDashboardTraffic(),
-          connectedDeviceCount(store.networkSettings()),
+          connectedDeviceCount(clientSetup(),{clients:clientsView(store),observations:supervisor?.architecturePaths?.()}),
           filter?.statistics?.() ?? {available:false,samples:[]},
           accessPoints.list()
         ]);

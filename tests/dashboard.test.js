@@ -43,3 +43,33 @@ test('dashboard accounts shared provider tags and aliases once per flow',async()
  const collect=createDashboardTraffic(async()=>({uploadTotal:10,downloadTotal:30,connections:[{id:'one',upload:10,download:30,chains:['p-gateway1-grp','p-gateway1','cg-one']}]}),{now:()=>time,profiles:()=>[profile]});
  assert.deepEqual((await collect()).topProxies,[{id:profile.id,name:profile.name,upload:10,download:30}]);time+=2000;assert.equal((await collect()).topProxies[0].download,30);
 });
+
+test('dashboard counts unique active transit devices, not flows, stale leases or remote users',async()=>{
+ const setup={client:{enabled:false},transit:{enabled:true,mode:'manual',subnets:['192.168.1.0/24'],excludedSources:['192.168.1.86/32']}};
+ const options={clients:[{ip:'192.168.1.99',mac:'aa:bb:cc:dd:ee:99'}],observations:{available:true,paths:[{sourceIP:'192.168.1.24'},{sourceIP:'192.168.1.24'},{sourceIP:'192.168.1.25'},{sourceIP:'192.168.1.99',inboundUser:'cloud-key'},{sourceIP:'192.168.1.86'},{sourceIP:'192.168.2.24'}]}};
+ assert.equal(await connectedDeviceCount(setup,options),2);
+ assert.equal(await connectedDeviceCount(setup,{...options,observations:{available:true,paths:[]}}),0);
+ assert.equal(await connectedDeviceCount(setup,{...options,observations:{available:false}}),null);
+ assert.equal(await connectedDeviceCount({...setup,transit:{...setup.transit,enabled:false}},options),null);
+});
+test('local and automatic transit evidence deduplicates known devices without extra network queries',async()=>{
+ let calls=0;const setup={client:{type:'ap',interface:'wlan0',subnet:'10.20.0.1/24'},transit:{enabled:true,mode:'auto',excludedSources:['10.20.0.0/24','192.168.1.86/32']}};
+ const options={run:async()=>{calls++;return {stdout:'Station aa:bb:cc:dd:ee:ff (on wlan0)\n'};},clients:[{ip:'192.168.1.24',mac:'AA:BB:CC:DD:EE:FF'},{ip:'192.168.1.25',mac:'11:22:33:44:55:66'},{ip:'192.168.2.25',mac:'11:22:33:44:55:66'},{ip:'192.168.1.99',mac:'00:11:22:33:44:55'}],observations:{available:true,paths:[{sourceIP:'192.168.1.24'},{sourceIP:'192.168.1.25'},{sourceIP:'192.168.2.25'},{sourceIP:'192.168.3.20'},{sourceIP:'192.168.1.86'},{sourceIP:'10.20.0.2'}]}};
+ assert.equal(await connectedDeviceCount(setup,options),3);assert.equal(calls,1);
+ assert.equal(await connectedDeviceCount(setup,{...options,observations:{available:false}}),1);
+});
+test('dashboard API includes applied transit clients even when draft network settings differ',async()=>{
+ const {Store}=await import('../server/store.js'),{createServer}=await import('../server/index.js');const store=new Store(':memory:');
+ let samples=0;const supervisor={networkSetup:{client:{enabled:false},transit:{enabled:true,mode:'manual',subnets:['192.168.1.0/24']}},_routes:{transit:{enabled:true,mode:'auto',excludedSources:['192.168.1.86/32']}},architecturePaths:()=>{samples++;return {available:true,paths:[{sourceIP:'192.168.1.24'},{sourceIP:'192.168.1.24'},{sourceIP:'192.168.2.25'},{sourceIP:'192.168.1.86'}]};},status:()=>({state:'running'}),controller:async()=>({uploadTotal:0,downloadTotal:0,connections:[]})};
+ const server=createServer(store,{supervisor});await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
+ try{
+  const setup=await fetch(base+'/api/auth/setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'admin',password:'test password 12345'})});
+  const response=await fetch(base+'/api/dashboard',{headers:{Cookie:setup.headers.get('set-cookie').split(';')[0]}});assert.equal(response.status,200);assert.equal((await response.json()).counts.devices,2);assert.equal(samples,1);
+ }finally{await new Promise(r=>server.close(r));await server.cleanup;store.close();}
+});
+
+test('mixed local networks share presence and exclude neighbours without a device MAC',async()=>{
+ const setup={client:{type:'ap',interface:'wlan0'},wired:{enabled:true,interface:'eth1',subnet:'10.30.0.1/24'}};
+ const commands=[];const run=async(command,args)=>{commands.push(command);return {stdout:command==='iw'?'Station aa:bb:cc:dd:ee:ff (on wlan0)\n':JSON.stringify([{lladdr:'AA:BB:CC:DD:EE:FF',state:['REACHABLE']},{lladdr:'11:22:33:44:55:66',state:['REACHABLE']},{state:['REACHABLE']},{lladdr:'22:33:44:55:66:77',state:['STALE']}])};};
+ assert.equal(await connectedDeviceCount(setup,{run}),2);assert.deepEqual(commands.sort(),['ip','iw']);
+});
