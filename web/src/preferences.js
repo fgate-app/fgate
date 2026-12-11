@@ -20,7 +20,7 @@ watch([locale,theme],()=>{
   document.documentElement.style.colorScheme=theme.value;
   let favicon=document.querySelector('link#app-favicon');
   if(!favicon){favicon=document.createElement('link');favicon.id='app-favicon';favicon.rel='icon';favicon.type='image/svg+xml';document.head.append(favicon);}
-  favicon.setAttribute('sizes','any');favicon.href='/favicon.svg';
+  favicon.setAttribute('sizes','any');favicon.href=import.meta.env.MODE==='demo'?import.meta.env.BASE_URL+'favicon.svg':'/favicon.svg';
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content',theme.value==='light'?'#f8f9fb':'#101318');
   try { localStorage.setItem('fg.locale',locale.value);localStorage.setItem('fg.theme',theme.value); } catch { /* Preferences still work without storage. */ }
 },{immediate:true});
