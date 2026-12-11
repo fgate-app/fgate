@@ -118,3 +118,7 @@ agent-instructions/
 
 # Durable offline release-signing credentials (outside application state).
 .release-signing/
+
+# Landing-page screenshots are staged from docs/images by the Pages workflow.
+/site/assets/*.png
+/_site/
