@@ -8,6 +8,8 @@ FreedomGate helps keep websites and apps accessible across your home network und
 
 It is designed primarily for home users who can configure a router and install Linux but would rather avoid maintaining several networking tools by hand. FreedomGate runs on a separate device, such as a mini PC or Raspberry Pi, as a transit gateway alongside your router and/or as the gateway for its own client network.
 
+[Try the interactive demo](https://fgate-app.github.io/fgate/demo/) — no installation or login; changes stay in your browser.
+
 ## Interface
 
 ### Network map
