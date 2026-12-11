@@ -122,6 +122,3 @@ agent-instructions/
 # Landing-page screenshots are staged from docs/images by the Pages workflow.
 /site/assets/*.png
 /_site/
-
-# Generated static demo bundle
-/site/demo/

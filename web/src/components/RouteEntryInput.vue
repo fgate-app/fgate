@@ -20,8 +20,7 @@ const {t}=usePreferences();
 const preview=ref(false);
 const root=ref(),plus=ref(),menu=ref(),file=ref(),catalog=ref(null),loading=ref(false),presetOpen=ref(false),popupView=ref(),position=ref({}),target=ref('body'),query=ref(''),matches=ref([]),suggestionsReady=ref(false);
 let lifecycle=0,searchCycle=0,loadController,searchController,timer;
-const demo=import.meta.env.MODE==='demo';
-const suggestions=computed(()=>demo && !query.value.trim()? (catalog.value?.presets || []).filter(p=>p.kind==='service' && !props.presets.some(selected=>selected.id===p.id)).map(p=>({value:p.id,label:t(p.label)+' · '+p.count})):suggestionsReady.value && query.value.trim()?[...matches.value.filter(p=>!props.presets.some(selected=>selected.id===p.id)).map(p=>({value:p.id,match:p.match,label:(p.combined?t('{name} (trackers and ads)',{name:t(p.label)}):t(p.label))+' · '+p.count})),{value:'manual:',label:t('Add: {value}',{value:query.value.trim()})}]:[]);
+const suggestions=computed(()=>suggestionsReady.value && query.value.trim()?[...matches.value.filter(p=>!props.presets.some(selected=>selected.id===p.id)).map(p=>({value:p.id,match:p.match,label:(p.combined?t('{name} (trackers and ads)',{name:t(p.label)}):t(p.label))+' · '+p.count})),{value:'manual:',label:t('Add: {value}',{value:query.value.trim()})}]:[]);
 async function load(){const cycle=lifecycle;loadController?.abort();loadController=new AbortController();const signal=loadController.signal;loading.value=true;
  try{let value=await props.api('domain-lists',{signal});if(!value.updatedAt){await props.api('domain-lists/update',{method:'POST',body:'{}',signal});value=await props.api('domain-lists',{signal});}if(cycle===lifecycle)catalog.value=value;}
  catch(error){if(error.name!=='AbortError' && cycle===lifecycle)notify(t(error.message),'error');}
@@ -58,7 +57,7 @@ function update(values){emit('update:presets',props.presets.filter(p=>values.inc
   <div ref="root" class="route-entry-editor" data-testid="route-entry-editor">
     <div class="route-entry-row">
     <AppTextarea v-if="preview" :model-value="text" :rows="7" readonly :aria-label="t('Route entries preview')" data-testid="route-entries-preview" action-icon="mdiTagMultiple" :action-label="t('Edit route tags')" @action="preview=false" />
-    <AppTagInput v-else suggest :suggest-on-focus="demo" :model-value="tokens" :tag-meta="metadata" :suggestions="suggestions" @search="search" @suggestion="selectSuggestion" separator="" suffix-align="start" :label="t('Домены и IP-адреса')" :placeholder="t('Add a domain, IP or rule and press Enter')" :disabled="disabled" data-testid="route-entry-tags" @update:model-value="update">
+    <AppTagInput v-else suggest :model-value="tokens" :tag-meta="metadata" :suggestions="suggestions" @search="search" @suggestion="selectSuggestion" separator="" suffix-align="start" :label="t('Домены и IP-адреса')" :placeholder="t('Add a domain, IP or rule and press Enter')" :disabled="disabled" data-testid="route-entry-tags" @update:model-value="update">
       <template #suffix><AppButton variant="blanc" size="s" icon-only :aria-label="t('Preview route entries')" :title="t('Preview route entries')" :aria-pressed="false" data-testid="route-preview-toggle" @click.stop="preview=true"><AppIcon name="mdiCardTextOutline" /></AppButton></template>
     </AppTagInput>
     <AppButton v-if="api" ref="plus" variant="secondary" icon-only :disabled="disabled" :aria-label="t('Add rules')" data-testid="route-add-menu" @click.stop="openMenu"><AppIcon name="plus" /></AppButton>

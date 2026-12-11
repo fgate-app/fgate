@@ -2,7 +2,7 @@
 import {computed,ref,watch,onMounted,onBeforeUnmount} from 'vue';
 import AppIcon from './AppIcon.vue';
 import {ruleIconServices,serviceIconUrl} from '../../../shared/rule-icons.js';
-const props=defineProps({rule:{type:Object,default:()=>({})},source:{type:Function,default:import.meta.env.MODE==='demo'?(id=>import.meta.env.BASE_URL+'icons/'+id+'.svg'):serviceIconUrl}});
+const props=defineProps({rule:{type:Object,default:()=>({})},source:{type:Function,default:serviceIconUrl}});
 const element=ref(null),visible=ref(false);
 let observer,idle;
 function deferImages(){
