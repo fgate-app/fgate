@@ -65,11 +65,13 @@ SKILL.md
 # Audit evidence stays local
 docs/test-reports/
 
-# Documentation stays local except the public README translations
+# Documentation stays local except public README and setup guide translations
 *.[mM][dD]
 *.[mM][aA][rR][kK][dD][oO][wW][nN]
 !/README.md
 !/README.ru.md
+!/INSTALLATION.md
+!/INSTALLATION.ru.md
 
 # Local diagnostic scripts; may contain real provider configurations
 scripts/test-*.py
