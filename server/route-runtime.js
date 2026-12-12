@@ -1,3 +1,4 @@
+import {dnsErrorDetails} from '../shared/dns-errors.js';
 import {transitConfig} from '../shared/network-transit.js';
 import {listInterfaces} from './network.js';
 import {isRegionalGroup,regionalPolicy} from '../shared/geography.js';
@@ -32,7 +33,7 @@ export async function applyRoutesIfReady(store, supervisor) {
   if (supervisor.status().state === 'running') {
     try{
     const result = await supervisor.reapply();
-    if (!result?.ok) throw new Error(result?.error || "Failed to apply routes.");
+    if (!result?.ok) throw Object.assign(new Error(result?.error || "Failed to apply routes."),dnsErrorDetails(result));
     const currentGroups=regional.length?resolveGatewayGroups(store,supervisor):[];
     if(supervisor.controller && supervisor._routes===desiredRoutes)for(const group of regional){if(regionalPolicy(currentGroups.find(g=>g.id===group.id))!==regionalPolicy(group))continue;await supervisor.controller('/proxies/'+encodeURIComponent('cg-'+group.id),{method:'PUT',body:{name:group.enabled===false?'REJECT':`cg-${group.id}-choice`}});}
     }catch(error){if(previousRoutes && supervisor._routes===desiredRoutes)supervisor._routes=previousRoutes;throw error;}

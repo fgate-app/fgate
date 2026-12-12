@@ -1,7 +1,7 @@
 import {replaceConfigurationFile} from './configuration-files.js';
 import {writeFile,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {TRANSIT_TUN,TRANSIT_TABLE,TRANSIT_MARK,RETURN_MARK,TRANSIT_ROUTE_TABLE,RETURN_ROUTE_TABLE,TRANSIT_ROUTE_PRIORITY,RETURN_ROUTE_PRIORITY,normalizeTransit,TRANSIT_EXCLUDED_SOURCES,ipv4Network,transitContains} from '../shared/network-transit.js';
+import {TRANSIT_TUN,TRANSIT_TABLE,TRANSIT_MARK,RETURN_MARK,TRANSIT_ROUTE_TABLE,RETURN_ROUTE_TABLE,TRANSIT_ROUTE_PRIORITY,RETURN_ROUTE_PRIORITY,normalizeTransit,TRANSIT_LOCAL_DESTINATIONS,TRANSIT_EXCLUDED_SOURCES,ipv4Network,transitContains} from '../shared/network-transit.js';
 
 // Only packets from the trusted transit ingress enter the TUN.
 // Host sockets, local administration and LAN destinations retain their routes.
@@ -22,7 +22,7 @@ export function transitNft(config,{clients=[]}={}){
   iifname ${iface} ${sources}fib daddr type local tcp flags & (syn | ack) == syn update @clients { ip saddr timeout 1d } return
   iifname ${iface} ${sources}fib daddr type local udp dport 53 update @clients { ip saddr timeout 1d } return
   iifname ${iface} ${sources}fib daddr type local return
-  iifname ${iface} ${sources}ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 224.0.0.0/4, 255.255.255.255 } return
+  iifname ${iface} ${sources}ip daddr { ${TRANSIT_LOCAL_DESTINATIONS.map(value=>value.replace(/\/32$/,'')).join(', ')} } return
   iifname ${iface} ${sources}update @clients { ip saddr timeout 1d }
   iifname ${iface} ${sources}meta mark set ${TRANSIT_MARK}
  }

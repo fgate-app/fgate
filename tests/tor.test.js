@@ -60,7 +60,7 @@ test('Tor supervisor commits atomically, reuses existing process, and rolls back
 });
 test('Tor routing is TCP only, preserves hostname mapping and bypasses service transports before user rules',()=>{
  const profile={id:'12345678-tor',name:'Tor',engine:'tor',protocol:'tor',enabled:true};const output=buildMihomoConfig({...structuredClone(defaultDnsSettings),enhancedMode:'redir-host'},{},{profiles:[profile],configs:[{profile_id:profile.id,engine:'tor',config:'{}'}],devices:[],groups:[{id:'r',entries:['example.com'],route_id:profile.id}],bridges:{[profile.id]:{port:12345,address:'127.0.0.1',udp:false}}});
- assert.match(output,/enhanced-mode: fake-ip/);assert.match(output,/udp: false/);assert.match(output,/type: socks5/);assert.ok(output.indexOf('PROCESS-NAME,tor,DIRECT')<output.indexOf('example.com'));assert.match(output,/NETWORK,udp/);
+ assert.match(output,/enhanced-mode: redir-host/);assert.match(output,/udp: false/);assert.match(output,/type: socks5/);assert.ok(output.indexOf('PROCESS-NAME,tor,DIRECT')<output.indexOf('example.com'));assert.match(output,/NETWORK,udp/);
 });
 test('failed Tor bootstrap stops before domain checks and retains transport evidence',async()=>{
  let requests=0;const report=await diagnoseDomains({profile:{engine:'tor'},domains:['example.com'],checks:{},services:{prepare:async()=>{},tor:async({onProgress})=>{const value={state:'failed',outcome:'failed',attempts:[{id:1,mode:'direct',state:'failed',progress:10},{id:2,mode:'snowflake',state:'failed',progress:0}]};onProgress(value);return value;},gateway:()=>{requests++;}},onProgress:()=>{}});

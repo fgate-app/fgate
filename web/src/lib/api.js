@@ -1,3 +1,4 @@
+import {dnsErrorDetails} from '../../../shared/dns-errors.js';
 import {readDiagnosticStream} from './diagnostic-stream.js';
 import {formatMessage} from './i18n-format.js';
 // Read the session at request time so login/logout never leave a stale CSRF token.
@@ -9,6 +10,12 @@ export function createApiClient({ getSession, onUnauthorized, onResponse, transl
       ['mihomo exited (','mihomo exited ({reason})','reason'],
     ])if(text.startsWith(prefix))return translate(template,{[key]:key==='reason'?text.slice(prefix.length).replace(/\)$/,''):text.slice(prefix.length)});
     return translate(text);
+  };
+  const failureMessage=(data,status)=>{
+    const details=dnsErrorDetails(data);
+    if(details.code)return translate(details.messageKey,details.parameters);
+    if(typeof data?.error==='string' && data.error)return message(data.error);
+    return translate('Server error: HTTP {status}',{status});
   };
   return async function api(path, options = {}) {
     const {onDiagnosticEvent,...requestOptions}=options;
@@ -29,7 +36,7 @@ export function createApiClient({ getSession, onUnauthorized, onResponse, transl
       throw new Error(response.ok?translate('Could not read the server response.'):translate('Server error: HTTP {status}',{status:response.status}));
     }
     if (!response.ok) {
-      const failure = new Error(typeof data?.error==='string' && data.error?message(data.error):translate('Server error: HTTP {status}',{status:response.status}));
+      const failure = new Error(failureMessage(data,response.status));
       failure.data = data;
       throw failure;
     }

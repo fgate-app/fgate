@@ -8,6 +8,7 @@ def run(*args,check=True):
  return result.stdout.strip()
 def main():
  if os.geteuid()!=0:raise SystemExit('Root is required for the isolated namespace fixture.')
+ dns_mode=os.environ.get('FG_TRANSIT_DNS_MODE','fake-ip');expected_dns='203.0.113.10' if dns_mode=='redir-host' else None
  single=os.environ.get('FG_TRANSIT_SINGLE_INTERFACE')=='1';tag=uuid.uuid4().hex[:6];ns={key:'fgtr-'+tag+'-'+key for key in ['fg','r','a','b','own','srv']};jobs=[];folder=pathlib.Path(tempfile.mkdtemp(prefix='fg-transit-lab-'))
  def ip(key,*args):return run('ip','-n',ns[key],*args)
  def command(key,*args,check=True):return run('ip','netns','exec',ns[key],*args,check=check)
@@ -57,7 +58,7 @@ def main():
   command('a','python3','-c',udp)
   # The resolver's real DNS transport stays inside the isolated network.
   dns="import socket,struct;s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);s.settimeout(4);q=b'\\x12\\x34\\x01\\x00\\x00\\x01\\x00\\x00\\x00\\x00\\x00\\x00'+b'\\x07fixture\\x04test\\x00\\x00\\x01\\x00\\x01';s.sendto(q,('8.8.8.8',53));a=s.recv(4096);print(socket.inet_ntoa(a[-4:]))"
-  fake=command('a','python3','-c',dns);assert fake.startswith('198.18.'),fake
+  fake=command('a','python3','-c',dns);assert fake==expected_dns if expected_dns else fake.startswith('198.18.'),fake
   assert command('a','curl','--noproxy','*','--max-time','5','-sS','--resolve','fixture.test:8000:'+fake,'http://fixture.test:8000/')=='fixture'
   # Change the rejected device rule via the engine API, then observe both source IPs.
   next_yaml=fixture['yaml'].replace('SRC-IP-CIDR,192.168.88.25/32,REJECT','SRC-IP-CIDR,192.168.88.25/32,DIRECT');config.write_text(next_yaml)
@@ -68,7 +69,7 @@ def main():
   connections=json.loads(command('fg','curl','-sS','-H','Authorization: Bearer isolated-test','http://127.0.0.1:19090/connections'));sources={row['metadata']['sourceIP'] for row in connections['connections']};assert {'192.168.77.24','192.168.88.25'}<=sources,sources
   for job in clients:assert job.wait(timeout=6)==0
   command('b','python3','-c',udp)
-  assert command('b','python3','-c',dns).startswith('198.18.')
+  assert (lambda address:address==expected_dns if expected_dns else address.startswith('198.18.'))(command('b','python3','-c',dns))
   assert command('b','curl','--noproxy','*','--max-time','5','-sS','--resolve','fixture.test:8000:'+fake,'http://fixture.test:8000/')=='fixture'
   reply=json.loads(ip('fg','-j','route','get','192.168.77.24','mark',str(0x46470101)))[0];assert reply['gateway']=='192.168.77.1',reply
   spawn('fg','python3','-m','http.server','8081','--bind','192.168.77.2','--directory',folder);time.sleep(.2)
@@ -78,7 +79,7 @@ def main():
   dhcp=fixture['dnsmasq'].replace('/run/freedomgate/',str(folder)+'/');(folder/'dnsmasq.conf').write_text(dhcp);daemon=spawn('fg','dnsmasq','--no-daemon','-C',folder/'dnsmasq.conf');time.sleep(.2);assert daemon.poll() is None
   dhcp_probe="import socket,struct;mac=b'\\x02\\x11\\x22\\x33\\x44\\x55';q=struct.pack('!BBBBIHH4s4s4s4s16s64s128s',1,1,6,0,123456,0,32768,b'\\0'*4,b'\\0'*4,b'\\0'*4,b'\\0'*4,mac+b'\\0'*10,b'\\0'*64,b'\\0'*128)+b'\\x63\\x82\\x53\\x63\\x35\\x01\\x01\\xff';s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);s.setsockopt(socket.SOL_SOCKET,socket.SO_BROADCAST,1);s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);s.bind(('0.0.0.0',68));s.settimeout(4);s.sendto(q,('255.255.255.255',67));a=s.recv(2048);assert a[0]==2 and a[4:8]==struct.pack('!I',123456);print(socket.inet_ntoa(a[16:20]))"
   offered=command('own','python3','-c',dhcp_probe);assert offered.startswith('10.20.0.'),offered
-  own_dns=dns.replace("('8.8.8.8',53)","('10.20.0.1',53)");assert command('own','python3','-c',own_dns).startswith('198.18.')
+  own_dns=dns.replace("('8.8.8.8',53)","('10.20.0.1',53)");assert (lambda address:address==expected_dns if expected_dns else address.startswith('198.18.'))(command('own','python3','-c',own_dns))
   # Address/DHCP ownership survives a repeated transit apply unchanged.
   def learned():
    value=json.loads(command('fg','nft','-j','list','set','inet','freedomgate_transit','clients'));rows=next(row['set'] for row in value['nftables'] if 'set' in row)['elem'];return {row if isinstance(row,str) else row['elem']['val'] for row in rows}
@@ -109,7 +110,7 @@ def main():
   assert command('a','curl','--noproxy','*','--max-time','5','-sS','http://203.0.113.10:8000/')=='fixture'
   command('fg','node',ROOT/'tests/transit-native-manager.mjs',folder/'runtime','disable')
   assert 'freedomgate_transit' not in command('fg','nft','list','tables');assert 'freedomgate_nat' in command('fg','nft','list','tables')
-  print(json.dumps({'mode':os.environ.get('FG_TRANSIT_MODE','manual'),'single_interface':single,'client_subnets':2,'learned_clients_retained':'passed','host_and_socks_excluded':'passed','tcp':'passed','udp':'passed','dns_fakeip':'passed','device_rules':'passed','source_ips':'passed','return_next_hop':'passed','dhcp_coexistence':'passed','own_network_tcp':'passed','rollback_and_restart':'passed','foreign_route_conflict':'preserved','suspend_and_tun_loss':'closed','persistent_pause_and_recovery':'passed','host_network_changes':False}),flush=True)
+  print(json.dumps({'mode':os.environ.get('FG_TRANSIT_MODE','manual'),'single_interface':single,'client_subnets':2,'learned_clients_retained':'passed','host_and_socks_excluded':'passed','tcp':'passed','udp':'passed','dns_mode':dns_mode,'active_unused_gateway':os.environ.get('FG_TRANSIT_ACTIVE_GATEWAY'),'dns':'passed','device_rules':'passed','source_ips':'passed','return_next_hop':'passed','dhcp_coexistence':'passed','own_network_tcp':'passed','rollback_and_restart':'passed','foreign_route_conflict':'preserved','suspend_and_tun_loss':'closed','persistent_pause_and_recovery':'passed','host_network_changes':False}),flush=True)
  except Exception:
   for log in folder.glob('*.log'):print(log.name,log.read_text()[-5000:],flush=True)
   raise

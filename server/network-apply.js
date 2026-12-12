@@ -1,3 +1,4 @@
+import {transitConfig} from '../shared/network-transit.js';
 import {clientNetworks} from '../shared/network.js';
 import {NetworkError} from './network.js';
 import {suspendTransit,NetworkHelperError} from './network-helper.js';
@@ -6,6 +7,7 @@ import {applyRoutesIfReady} from './route-runtime.js';
 // The caller serializes this transaction with routing and other network writes.
 export async function applyNetworkSettings(store,setup,{interfaces,supervisor,networkApply,backup,applyRoutes=applyRoutesIfReady,pauseTransit=suspendTransit}){
  const previous=supervisor?.networkSetup || store.networkSettings(interfaces),saved=store.networkSettingsRecord(),previousSubnets=supervisor?.lanSubnets;
+ supervisor?.validateDns?.(store.dnsSettings(),{...supervisor._routes,transit:transitConfig(setup,interfaces)},{lanSubnets:clientNetworks(setup).map(network=>network.subnet)});
  const safety=setup.transit?.enabled || previous.transit?.enabled?await backup():null;
  let helperAttempted=false,capturePaused=false;
  try{

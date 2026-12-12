@@ -79,6 +79,8 @@ Your router keeps the existing network and DHCP, but forwards selected devices t
 
 Both routing and DNS are required: sending only DNS to FreedomGate does not route all traffic through it. The router must support the required routing; automatic MikroTik/Keenetic setup is not available. Selected-client operation has been tested with MikroTik; other routers have different settings and capabilities.
 
+New DNS settings enable fake IP with `198.18.0.1/16`; saved ranges are not changed automatically. When fake IP is selected, FreedomGate rejects known local-network overlaps before applying it to transit. Turning Tor, Lantern or Geph on does not change the selected DNS mode. Check external router rules separately.
+
 When fake IP is used (including with Tor enabled), its pool must not match the router's local-network bypass rules. For example, a pool inside `10.0.0.0/8` conflicts with a bypass for that network; the working transit setup used `198.18.0.1/16`. Also check for overlaps with other proxies and networks. Do not route FreedomGate's own outbound connections back to itself.
 
 #### Option 1: a standalone Wi-Fi access point

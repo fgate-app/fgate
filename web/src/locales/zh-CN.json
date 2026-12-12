@@ -2848,5 +2848,6 @@
   "network.interface.unknown": "状态未知",
   "Собственная клиентская сеть": "自有客户端网络",
   "Беспроводная клиентская сеть": "无线客户端网络",
-  "Enable wireless network": "启用无线网络"
+  "Enable wireless network": "启用无线网络",
+  "Fake-IP range {range} overlaps local network {conflict}. Choose a non-overlapping DNS range and route it through FreedomGate on your router. The previous configuration has been preserved.": "Fake-IP 地址范围 {range} 与本地网络 {conflict} 重叠。请在 DNS 设置中选择不重叠的范围，并在路由器上将其路由到 FreedomGate。之前的配置已保留。"
 }

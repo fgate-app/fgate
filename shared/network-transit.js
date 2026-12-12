@@ -1,4 +1,5 @@
 import {AUTO_GROUP_ID} from './auto-group.js';
+export const TRANSIT_LOCAL_DESTINATIONS=['10.0.0.0/8','172.16.0.0/12','192.168.0.0/16','169.254.0.0/16','224.0.0.0/4','255.255.255.255/32'];
 export const TRANSIT_TUN='Meta';
 export const TRANSIT_EXCLUDED_SOURCES=['0.0.0.0/8','127.0.0.0/8','169.254.0.0/16','198.18.0.0/15','224.0.0.0/3'];
 export const TRANSIT_TABLE='freedomgate_transit';

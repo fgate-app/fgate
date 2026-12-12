@@ -210,7 +210,7 @@ test('managed mihomo config adds a loopback DNS listener and direct rules', () =
   assert.match(config, /nameserver:\n    - 'https:\/\/cloudflare-dns\.com\/dns-query'/);
   assert.match(config, /rules:\n  - MATCH,DIRECT\n$/);
   assert.match(config, /tun:\n  enable: true\n  stack: system\n  auto-route: true\n  auto-detect-interface: true\n  mtu: 1500\n  dns-hijack:\n    - any:53\n/);
-  assert.match(config, /fake-ip-range: 10\.99\.0\.1\/16/);
+  assert.match(config, /fake-ip-range: 198\.18\.0\.1\/16/);
 });
 
 test('supervisor reports unavailable when the binary is missing', async () => {
@@ -385,6 +385,6 @@ test('inactive Tor and Lantern chains preserve real-address DNS for remote clien
   assert.match(config,/DOMAIN-SUFFIX,example.com,REJECT/);
   if(childEnabled)assert.ok(config.includes(JSON.stringify({name:'p-child000',type:'reject'})));
   const active=buildMihomoConfig({...defaultDnsSettings,enhancedMode:'redir-host'},{},{...routes,profiles:[{...parent,enabled:true},child]});
-  assert.match(active,/enhanced-mode: fake-ip/);
+  assert.match(active,/enhanced-mode: redir-host/);
  }
 });

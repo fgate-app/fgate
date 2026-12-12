@@ -1,3 +1,5 @@
+import {applyDnsSettings,dnsRuntimeStatus} from './dns-apply.js';
+import {TRANSIT_DNS_ERROR,dnsErrorDetails} from '../shared/dns-errors.js';
 import {applyNetworkSettings} from './network-apply.js';
 import {suspendTransit} from './network-helper.js';
 import {requiredNetworkInterfaces} from '../shared/network.js';
@@ -68,7 +70,7 @@ import { fileURLToPath } from 'node:url';
 import { createMetricsCollector } from './metrics.js';
 import { sshStatus } from './support.js';
 import { Auth, AuthError, roles } from './auth.js';
-import { bootstrapResolvers, resolvers as dnsResolvers, statusTargets, ValidationError, validateDnsSettings } from './dns-resolvers.js';
+import { bootstrapResolvers, resolvers as dnsResolvers, statusTargets, ValidationError } from './dns-resolvers.js';
 import { normalizeTarget, runAutotune } from './zapret.js';
 import { statusesFor } from './dns-probe.js';
 import { FilterPolicy } from './filter-policy.js';
@@ -187,7 +189,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
     const send = (status,data) => {
       if(['POST','PUT','DELETE'].includes(req.method) && req.url.startsWith('/api/')) {
         const action=auditAction(req.method,req.url,eventDetail);
-        try{store.recordEvent(actor,action,status,eventMetadata);}catch{}
+        try{store.recordEvent(actor,action,status,data?.code===TRANSIT_DNS_ERROR?JSON.stringify({code:data.code,...data.parameters}):eventMetadata);}catch{}
       }
       sendJson(res,status,data);
     };
@@ -692,20 +694,24 @@ export function createServer(store, { supervisor = null, filter = null, interfac
             const snapshot=store.profileSnapshot(id);
             try{if(body.enabled===true)verifyGeph(gephBinary());const updated=store.updateProfile(id,body);await applyRoutesIfReady(store,supervisor);return updated;}
             catch(error){store.restoreProfile(snapshot);await applyRoutesIfReady(store,supervisor).catch(()=>{});throw error;}
-          }));}catch(error){return send(400,{error:error.message});}
+          }));}catch(error){return send(400,{error:error.message,...dnsErrorDetails(error)});}
         }
         if(gatewaySubscriptions.membership().has(id) && (['value','editor','username','password','fields','settings'].some(key=>Object.hasOwn(body,key)) || Object.hasOwn(body,'name') && body.name!==previous.profile.name))return send(409,{error:'Connection parameters are managed by the subscription.'});
         if(previous.profile.engine==='lantern' && body.enabled===true){try{verifyLantern(lanternBinary());}catch(error){return send(400,{error:error.message});}}
         if(Object.keys(body).length===1 && Object.hasOwn(body,'enabled')){
-          try{if(body.enabled!==false)await assertNoResolvedAccessPointGateway(store.previewGatewayChange(body,id),()=>accessPoints.repository.all());const updated=await inlineChanges.change(()=>store.updateProfile(id,body));return send(200,{...updated,apply:inlineChanges.status()});}
-          catch(error){return send(400,{error:error.message});}
+          try{if(body.enabled!==false)await assertNoResolvedAccessPointGateway(store.previewGatewayChange(body,id),()=>accessPoints.repository.all());const updated=await inlineChanges.change(()=>{
+            const snapshot=store.profileSnapshot(id);
+            try{const updated=store.updateProfile(id,body);supervisor?.validateDns?.(store.dnsSettings(),{...supervisor._routes,profiles:store.profiles()});return updated;}
+            catch(error){store.restoreProfile(snapshot);throw error;}
+          });return send(200,{...updated,apply:inlineChanges.status()});}
+          catch(error){return send(400,{error:error.message,...dnsErrorDetails(error)});}
         }
         try {if(!(body.enabled===false && body.value===undefined && body.editor===undefined))await assertNoResolvedAccessPointGateway(store.previewGatewayChange(body,id),()=>accessPoints.repository.all());}catch(error){return send(400,{error:error.message});}
         try{return send(200,await inlineChanges.enqueue(async()=>{
           const snapshot=store.profileSnapshot(id);if(!snapshot)throw new HttpError(404,'Gateway not found.');
           try{const updated=store.updateProfile(id,body);await applyRoutesIfReady(store,supervisor);return updated;}
           catch(error){store.restoreProfile(snapshot);await applyRoutesIfReady(store,supervisor).catch(()=>{});throw error;}
-        }));}catch(error){return send(error.status || 400,{error:error.message});}
+        }));}catch(error){return send(error.status || 400,{error:error.message,...dnsErrorDetails(error)});}
       }
       if(key==='POST /api/profiles') return send(201,store.addProfile(body));
       if(key==='POST /api/profiles/import') return inlineChanges.enqueue(async()=>{
@@ -750,7 +756,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
         return send(200,await filterPolicy.configureAdGuard(body));
       }
       if(key==='GET /api/diagnostics/dns/providers')return send(200,dnsMatrixCatalog());
-      if(key==='GET /api/dns') return send(200,{settings:store.dnsSettings(),resolvers:dnsResolvers,bootstrap:bootstrapResolvers,engine:supervisor?supervisor.status():{state:'unavailable'},filter:filter?filter.status():{state:'unavailable'}});
+      if(key==='GET /api/dns') return send(200,{settings:store.dnsSettings(),resolvers:dnsResolvers,bootstrap:bootstrapResolvers,...dnsRuntimeStatus(supervisor,filter)});
       if(key==='GET /api/network/traffic') return send(200,await collectNetworkTraffic());
       if(key==='GET /api/network') {
         const available=interfaces();
@@ -785,25 +791,11 @@ export function createServer(store, { supervisor = null, filter = null, interfac
         setTimeout(()=>{ systemAction(action).catch(()=>{}); },150);
         return;
       }
-      if(key==='GET /api/dns/engine') return send(200,{engine:supervisor?supervisor.status():{state:'unavailable'},filter:filter?filter.status():{state:'unavailable'}});
-      if(key==='PUT /api/dns') {
-        const settings=validateDnsSettings(body);
-        if(supervisor && supervisor.status().state!=='unavailable'){
-          const applied=await supervisor.apply(settings);
-          if(!applied.ok) return send(502,{error:"Failed to apply settings: "+applied.error,engine:supervisor.status(),filter:filter?filter.status():{state:'unavailable'}});
-        }
-        const saved=store.updateDnsSettings(settings);
-        if(filter && filter.status().state!=='unavailable') await filter.ensure();
-        return send(200,{settings:saved,engine:supervisor?supervisor.status():{state:'unavailable'},filter:filter?filter.status():{state:'unavailable'}});
-      }
-      if(key==='POST /api/dns/apply') {
-        if(!supervisor || supervisor.status().state==='unavailable') return send(503,{error:"The mihomo engine is not installed.",engine:supervisor?supervisor.status():{state:'unavailable'}});
-        const settings=store.dnsSettings();
-        const applied=await supervisor.apply(settings);
-        if(!applied.ok) return send(502,{error:"Failed to apply settings: "+applied.error,engine:supervisor.status(),filter:filter?filter.status():{state:'unavailable'}});
-        if(filter && filter.status().state!=='unavailable') await filter.ensure();
-        return send(200,{engine:supervisor.status(),filter:filter?filter.status():{state:'unavailable'}});
-      }
+      if(key==='GET /api/dns/engine') return send(200,dnsRuntimeStatus(supervisor,filter));
+      if(key==='PUT /api/dns' || key==='POST /api/dns/apply')return await inlineChanges.enqueue(async()=>{
+        const {status,data}=await applyDnsSettings(store,{supervisor,filter,save:req.method==='PUT',input:body});
+        return send(status,data);
+      });
       if(key==='GET /api/dns/status') {
         const settings=store.dnsSettings();
         return send(200,{statuses:await statusesFor(statusTargets(settings),{refresh:url.searchParams.get('refresh')==='1' && session.role==='admin'})});
@@ -812,6 +804,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
       if(url.pathname.startsWith('/api/')) return send(404,{error:"API method not found."});
       await serveInterface(req,res,url,root);
     } catch(error) {
+      if(error.code===TRANSIT_DNS_ERROR)return send(400,{error:error.message,...dnsErrorDetails(error)});
       if(error instanceof HttpError)return send(error.status,{error:error.message});
       if(error instanceof AccessPointError)return send(error.status,{error:error.message});
       if(error instanceof AuthError) return send(error.status,{error:error.message});

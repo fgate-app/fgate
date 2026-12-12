@@ -60,3 +60,10 @@ test('API messages default to English and localize parameters without changing r
  locale='zh-CN';await assert.rejects(api('dns'),/DNS resolvers returned code 2/);
  assert.equal(formatMessage('{detail}',{detail:'{untrusted}'}),'{untrusted}');
 });
+
+test('known DNS errors use the fixed translation contract and ignore injected message keys',async()=>{
+ const {TRANSIT_DNS_ERROR,TRANSIT_DNS_MESSAGE}=await import('../shared/dns-errors.js');const seen=[];
+ const api=createApiClient({getSession:()=>null,translate:(key,params)=>{seen.push({key,params});return key;},fetch:async()=>Response.json({error:'fallback',code:TRANSIT_DNS_ERROR,messageKey:'Untrusted message',parameters:{range:'10.99.0.1/16',conflict:'10.0.0.0/8',unrelated:'not public'}},{status:400})});
+ await assert.rejects(api('dns'),error=>error.message===TRANSIT_DNS_MESSAGE);
+ assert.deepEqual(seen.at(-1),{key:TRANSIT_DNS_MESSAGE,params:{range:'10.99.0.1/16',conflict:'10.0.0.0/8'}});
+});

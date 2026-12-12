@@ -592,7 +592,7 @@ export const defaultDnsSettings = {
   respectRules: false,
   useHosts: true,
   cacheAlgorithm: 'lru',
-  fakeIpRange: '10.99.0.1/16',
+  fakeIpRange: '198.18.0.1/16',
   nameservers: [
     { url: 'https://cloudflare-dns.com/dns-query', via: '' },
     { url: 'https://dns.google/dns-query', via: '' },

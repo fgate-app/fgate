@@ -68,7 +68,7 @@ test('supervisor rolls back failed preparation, preserves unchanged workers and 
 test('Geph routing uses HTTP/TCP, preserves names and pins authenticated egress outside user rules',()=>fixture(store=>{
  const geph=store.profiles().find(p=>p.engine==='geph'),direct=store.profiles().find(p=>p.engine==='direct');store.updateProfile(geph.id,{settings:{secret:key},enabled:true});
  const config=parse(buildMihomoConfig({...structuredClone(defaultDnsSettings),enhancedMode:'redir-host'},{wrapperEndpoints:new Map([[direct.id,{port:12346,username:'fg',password:'fixture-auth'}]])},{profiles:store.profiles(),configs:store.db.prepare('SELECT * FROM profile_configs').all(),groups:[{id:'fixture',entries:['example.com'],route_id:geph.id}],devices:[],bridges:{[geph.id]:{address:'127.0.0.1',port:12345,type:'http',udp:false}}}));
- assert.equal(config.dns['enhanced-mode'],'fake-ip');const bridge=config.proxies.find(p=>p.type==='http');assert.equal(bridge.port,12345);assert.equal(bridge.udp,false);assert.ok(config.rules.some(rule=>rule==='PROCESS-NAME,geph-client,REJECT'));assert.equal(config.listeners.find(row=>row.name==='fg-wrap-'+direct.id).proxy,'DIRECT');
+ assert.equal(config.dns['enhanced-mode'],'redir-host');const bridge=config.proxies.find(p=>p.type==='http');assert.equal(bridge.port,12345);assert.equal(bridge.udp,false);assert.ok(config.rules.some(rule=>rule==='PROCESS-NAME,geph-client,REJECT'));assert.equal(config.listeners.find(row=>row.name==='fg-wrap-'+direct.id).proxy,'DIRECT');
 }));
 
 test('Geph API protects account keys with permissions and CSRF and hides saved secrets',()=>fixture(async store=>{

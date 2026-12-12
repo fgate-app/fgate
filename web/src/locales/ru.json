@@ -2731,5 +2731,6 @@
   "network.interface.unknown": "Статус неизвестен",
   "Собственная клиентская сеть": "Собственная клиентская сеть",
   "Беспроводная клиентская сеть": "Беспроводная клиентская сеть",
-  "Enable wireless network": "Включить беспроводную сеть"
+  "Enable wireless network": "Включить беспроводную сеть",
+  "Fake-IP range {range} overlaps local network {conflict}. Choose a non-overlapping DNS range and route it through FreedomGate on your router. The previous configuration has been preserved.": "Диапазон fake-IP {range} пересекается с локальной сетью {conflict}. Выберите в настройках DNS непересекающийся диапазон и направьте его через FreedomGate на роутере. Прежняя конфигурация сохранена."
 }

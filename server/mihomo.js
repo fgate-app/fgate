@@ -1,3 +1,5 @@
+import {TRANSIT_DNS_ERROR,dnsErrorDetails} from '../shared/dns-errors.js';
+import {validateTransitDns} from './transit-dns-safety.js';
 import {normalizeTransit,TRANSIT_EXCLUDED_SOURCES} from '../shared/network-transit.js';
 import {readGroupHealth} from '../shared/group-health.js';
 import {refreshBalancedGroup} from './group-telemetry.js';
@@ -67,19 +69,23 @@ import { parseRcode } from './dns-probe.js';
 
 const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 
+const gatewayRuntimeEnabled=(routes,engine)=>(routes.profiles || []).some(profile=>profile.engine===engine && gatewayChainAvailable(routes.profiles,profile.id));
+
+// One DNS generator for preflight and the final engine configuration.
+function managedDnsConfig(settings,routes,{dnsPort=15353,lanSubnets=[]}={}){
+ // Gateway availability must never change the DNS mode chosen for the network.
+ const text=buildMihomoDnsConfig(settings).replace('dns:\n  enable: true\n',`dns:\n  enable: true\n  listen: 127.0.0.1:${dnsPort}\n`);
+ validateTransitDns(parseYaml(text).dns,{transit:routes.transit,lanSubnets});
+ return text;
+}
+
 // Full config for the managed instance: DNS block from the admin plus a
 // loopback-only mixed port. Client traffic is captured by the TUN.
 export function buildMihomoConfig(settings, { mixedPort = 7890, dnsPort = 15353, lanSubnets = [], controllerPort = 19090, controllerSecret = randomBytes(32).toString('hex'), onRuleOwners = null, onLocationListeners = null, locationPorts = null, remoteAccessEnabled = false, remoteUsers = [], remotePort = 17990, wrapperEndpoints = new Map(), sharedHealth=false, onSharedHealth=null } = {}, routes = { devices: [], groups: [], profiles: [], configs: [] }) {
   routes={...routes,groups:routes.groups.filter(rule=>rule.enabled!==false),devices:routes.devices.filter(rule=>rule.enabled!==false),profiles:routes.profiles.map(profile=>profile.engine==='direct'?{...profile,enabled:true}:profile)};
   lanSubnets=[...new Set([...lanSubnets,...Object.values(routes.bridges || {}).flatMap(bridge=>bridge.addresses || [bridge.address]).filter(address=>net.isIP(address)).map(address=>`${address}/${net.isIP(address)===6?128:32}`)])];
-  // Disabled wrapping chains reject traffic and must not override the saved DNS mode.
-  const torConfigured=routes.profiles.some(profile=>profile.engine==='tor' && gatewayChainAvailable(routes.profiles,profile.id));
-  const gephConfigured=routes.profiles.some(profile=>profile.engine==='geph' && gatewayChainAvailable(routes.profiles,profile.id));
-  const lanternConfigured=routes.profiles.some(profile=>profile.engine==='lantern' && gatewayChainAvailable(routes.profiles,profile.id));
-  const dns = buildMihomoDnsConfig(torConfigured || lanternConfigured || gephConfigured?{...settings,enhancedMode:'fake-ip'}:settings).replace(
-    'dns:\n  enable: true\n',
-    `dns:\n  enable: true\n  listen: 127.0.0.1:${dnsPort}\n`,
-  );
+  const torConfigured=gatewayRuntimeEnabled(routes,'tor'),lanternConfigured=gatewayRuntimeEnabled(routes,'lantern'),gephConfigured=gatewayRuntimeEnabled(routes,'geph');
+  const dns = managedDnsConfig(settings,routes,{dnsPort,lanSubnets});
 
   // Proxy definitions
   const proxies = [];
@@ -661,7 +667,12 @@ export class MihomoSupervisor {
     if(this.routeTrafficActive){this.routeTrafficTimer=setTimeout(()=>this.pollRouteTraffic(),1000);this.routeTrafficTimer.unref();}
   }
 
+  validateDns(settings,routes=this._routes,{lanSubnets=this.lanSubnets}={}){managedDnsConfig(settings,routes,{lanSubnets:[...lanSubnets,...(this.accessPointHosts || [])]});}
+
   async #apply(settings) {
+    // Reject before preparing modules, writing candidates or touching the live engine.
+    try{this.validateDns(settings);}
+    catch(error){if(error.code!==TRANSIT_DNS_ERROR)throw error;return {ok:false,error:error.message,...dnsErrorDetails(error)};}
     if(!existsSync(this.binary))return this.#applyManaged(settings,{});
     let prepared,ssPrepared,torPrepared,lanternPrepared,gephPrepared;
     try{
