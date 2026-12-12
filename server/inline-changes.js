@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 // One server-side quiet window across clients. Browser navigation cannot lose it.
 export class InlineChanges {
- constructor(apply,{delay=5000}={}){this.instance=randomUUID();this.apply=apply;this.delay=delay;this.tail=Promise.resolve();this.value={revision:0,state:'idle',deadline:null,error:null};}
+ constructor(apply,{delay=5000,onSettled}={}){this.instance=randomUUID();this.apply=apply;this.onSettled=onSettled;this.delay=delay;this.tail=Promise.resolve();this.value={revision:0,state:'idle',deadline:null,error:null};}
  status(){return {...this.value,instance:this.instance,remainingMs:this.value.state==='pending'?Math.max(0,this.value.deadline-Date.now()):0};}
  enqueue(action){const result=this.tail.then(action,action);this.tail=result.catch(()=>{});return result;}
  change(action){return this.enqueue(async()=>{
@@ -18,6 +18,7 @@ export class InlineChanges {
   this.value={...this.value,state:'applying',deadline:null};
   try{await this.apply();this.value={...this.value,state:'applied',error:null};}
   catch(error){this.value={...this.value,state:'error',error:error.message || "Could not apply changes."};}
+  this.onSettled?.(this.status());
  }
  close(){this.closed=true;clearTimeout(this.timer);}
 }

@@ -1,3 +1,6 @@
+import publicApiSpec from './public-api.openapi.json' with {type:'json'};
+import {ApiTokens,apiScopes} from './api-tokens.js';
+import {ApiOperations,publicRoute,publicFailure} from './public-api.js';
 import {applyDnsSettings,dnsRuntimeStatus} from './dns-apply.js';
 import {TRANSIT_DNS_ERROR,dnsErrorDetails} from '../shared/dns-errors.js';
 import {applyNetworkSettings} from './network-apply.js';
@@ -108,10 +111,11 @@ export function createServer(store, { supervisor = null, filter = null, interfac
     try{const name=(store.profiles().find(profile=>profile.id===event.profileId)?.name || '').replace(/[\x00-\x1f\x7f]/g,'').slice(0,160);store.recordEvent('system',event.failed?'SYSTEM gateway-http-failed':'SYSTEM gateway-http-restored',event.failed?503:200,`${name} (${event.profileId}) · ${event.endpoint} · ${event.reason}`);}catch{}
   });
   const auth = new Auth(store.db);
+  const apiTokens=new ApiTokens(store.db),apiOperations=new ApiOperations(store.db);
   filter?.setSettingsResolver?.(()=>store.adGuardSettings());
   const filterPolicy = new FilterPolicy(store,filter);
   const routeChange=action=>filterPolicy.change(action,{apply:()=>applyRoutesIfReady(store,supervisor)});
-  const inlineChanges=new InlineChanges(async()=>{await filterPolicy.change(()=>{});await applyRoutesIfReady(store,supervisor);},{delay:inlineDelay});
+  const inlineChanges=new InlineChanges(async()=>{await filterPolicy.change(()=>{});await applyRoutesIfReady(store,supervisor);},{delay:inlineDelay,onSettled:status=>apiOperations.settle(status)});
   const resourceDownload=resourceFetch || createResourceFetch({gateways:()=>downloadGateways(store,supervisor)});
   const serviceIcons=new ServiceIconCache({fetchImpl:resourceDownload,...iconOptions});
   const telegram=new TelegramNotifications(store,{fetchImpl:resourceDownload,...telegramOptions});
@@ -185,11 +189,16 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   };
 
   const server=http.createServer(async (req,res) => {
-    let actor=null, eventDetail,eventMetadata,countedWrite=false;
+    let actor=null, eventDetail,eventMetadata,countedWrite=false,publicUser=null,publicAuditPath='/api/unknown';
+    const publicRequest=req.url==='/api/v1' || req.url.startsWith('/api/v1/') || req.url.startsWith('/api/v1?');
     const send = (status,data) => {
       if(['POST','PUT','DELETE'].includes(req.method) && req.url.startsWith('/api/')) {
-        const action=auditAction(req.method,req.url,eventDetail);
+        const action=auditAction(req.method,publicRequest?publicAuditPath:req.url,eventDetail);
         try{store.recordEvent(actor,action,status,data?.code===TRANSIT_DNS_ERROR?JSON.stringify({code:data.code,...data.parameters}):eventMetadata);}catch{}
+      }
+      if(publicRequest){
+        if(status>=400)data=publicFailure(status);
+        else {const operation=publicUser && !['GET','HEAD'].includes(req.method)?apiOperations.create(publicUser.tokenId,data?.apply):undefined;data={data,...(operation?{operation}:{})};}
       }
       sendJson(res,status,data);
     };
@@ -197,9 +206,24 @@ export function createServer(store, { supervisor = null, filter = null, interfac
       if (!isAdminHost(req.headers.host)) return send(403,{error:"Only local access is allowed."});
       if (req.headers.origin && !['http://'+req.headers.host,'http://127.0.0.1:5173','http://localhost:5173'].includes(req.headers.origin)) return send(403,{error:"Invalid request origin."});
       const url = new URL(req.url,'http://localhost');
+      let publicTarget=null;
+      if(publicRequest){
+        publicUser=apiTokens.authenticate(req.headers.authorization);
+        if(!publicUser){res.setHeader('WWW-Authenticate','Bearer');return send(401,{});}
+        actor=publicUser.username;
+        if(url.search)return send(400,{});
+        const path=url.pathname.slice('/api/v1'.length);
+        if(req.method==='GET' && path==='/openapi.json')return publicUser.scopes.includes('read')?send(200,publicApiSpec):send(403,{});
+        if(req.method==='GET' && /^\/operations\/[\w-]+$/.test(path)){const operation=apiOperations.get(publicUser.tokenId,path.split('/').pop(),inlineChanges.status());return operation?send(200,operation):send(404,{});}
+        publicTarget=publicRoute(req.method,path);
+        if(!publicTarget)return send(404,{});
+        publicAuditPath=publicTarget.path;
+        if(!publicUser.scopes.includes(publicTarget.scope))return send(403,{});
+        url.pathname=publicTarget.path;
+      }
       const key = req.method+' '+url.pathname;
       const token = /(?:^|; )fg_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
-      const session=auth.session(token);
+      const session=publicUser || auth.session(token);
       actor=session?.username || null;
       if(url.pathname.startsWith('/api/configuration') && session?.role!=='admin')return send(session?403:401,{error:session?'Insufficient permissions.':'Please sign in.'});
       if(maintenanceBusy && (server.maintenancePending || !['GET','HEAD'].includes(req.method)))return send(503,{error:'System maintenance is in progress.'});
@@ -218,13 +242,16 @@ export function createServer(store, { supervisor = null, filter = null, interfac
       if(url.pathname.startsWith('/api/')) {
         if(!session) return send(401,{error:"Please sign in."});
         if(!['GET','HEAD'].includes(req.method)) {
-          if(req.headers['x-csrf-token']!==session.csrf) return send(403,{error:"Invalid security token. Refresh the page."});
+          if(!publicUser && req.headers['x-csrf-token']!==session.csrf) return send(403,{error:"Invalid security token. Refresh the page."});
           let permission='settings:write';
           if((url.pathname.startsWith('/api/gateway-subscriptions') || url.pathname.startsWith('/api/profiles') || url.pathname.startsWith('/api/connection-groups') || url.pathname.startsWith('/api/connection-journal'))) permission='profiles:write';
           if(url.pathname.startsWith('/api/users')) permission='users:write';
           if(!url.pathname.startsWith('/api/auth/') && !roles[session.role].includes(permission)) return send(403,{error:"Insufficient permissions."});
         }
       }
+      if(key==='GET /api/auth/tokens')return send(200,{tokens:apiTokens.list(session),scopes:apiScopes(session.role)});
+      if(key==='POST /api/auth/tokens')return send(201,apiTokens.create(session,body));
+      if(req.method==='DELETE' && /^\/api\/auth\/tokens\/[\w-]+$/.test(url.pathname))return send(apiTokens.revoke(session,url.pathname.split('/').pop())?200:404,{ok:true});
       if(url.pathname.startsWith('/api/')){
         if(!['GET','HEAD'].includes(req.method)){activeWrites++;countedWrite=true;}
       }
@@ -548,11 +575,11 @@ export function createServer(store, { supervisor = null, filter = null, interfac
             delete result.environment;
             const report=decorate(result,result.finishedAt);
             await releaseGateway?.();
-            if(streaming){event({type:'result',report});res.end();try{store.recordEvent(actor,auditAction(req.method,req.url,eventDetail),200);}catch{}return;}
+            if(streaming){event({type:'result',report});res.end();try{store.recordEvent(actor,auditAction(req.method,publicRequest?publicAuditPath:req.url,eventDetail),200);}catch{}return;}
             return send(200,report);
           }catch{
             const error=controller.signal.aborted?'Diagnostic cancelled.':'Failed to run gateway diagnostics.';
-            if(streaming){event({type:'error',error});res.end();try{store.recordEvent(actor,auditAction(req.method,req.url,eventDetail),503);}catch{}return;}
+            if(streaming){event({type:'error',error});res.end();try{store.recordEvent(actor,auditAction(req.method,publicRequest?publicAuditPath:req.url,eventDetail),503);}catch{}return;}
             return send(503,{error});
           }finally{try{await releaseGateway?.();}catch{console.error('FreedomGate: failed to restore gateway after diagnostics.');}diagnosticRunning=false;res.removeListener('close',abort);}
         }
@@ -640,12 +667,12 @@ export function createServer(store, { supervisor = null, filter = null, interfac
           report.progress={state:'completed',startedAt:measurementStartedAt,steps};
           const result=diagnosticMetadata(report,{environment,startedAt:measurementStartedAt,finishedAt:new Date().toISOString(),checks,parameters});
           await releaseGateway?.();
-          if(streaming){event({type:'result',report:result});res.end();try{store.recordEvent(actor,auditAction(req.method,req.url,eventDetail),200);}catch{}return;}
+          if(streaming){event({type:'result',report:result});res.end();try{store.recordEvent(actor,auditAction(req.method,publicRequest?publicAuditPath:req.url,eventDetail),200);}catch{}return;}
           return send(200,result);
         }
         catch{
           const error=controller.signal.aborted?'Diagnostic cancelled.':'Failed to run gateway diagnostics.';
-          if(streaming){event({type:'error',error});res.end();try{store.recordEvent(actor,auditAction(req.method,req.url,eventDetail),503);}catch{}return;}
+          if(streaming){event({type:'error',error});res.end();try{store.recordEvent(actor,auditAction(req.method,publicRequest?publicAuditPath:req.url,eventDetail),503);}catch{}return;}
           return send(503,{error});
         }
         finally{try{await releaseGateway?.();}catch{console.error('FreedomGate: failed to restore gateway after diagnostics.');}diagnosticRunning=false;res.removeListener('close',abort);}

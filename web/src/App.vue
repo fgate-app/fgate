@@ -29,6 +29,7 @@ import AppTabBar from './components/AppTabBar.vue';
 import AppTab from './components/AppTab.vue';
 import AppInput from './components/AppInput.vue';
 import UserMenu from './components/UserMenu.vue';
+import ApiPage from './pages/ApiPage.vue';
 import AppSelect from './components/AppSelect.vue';
 import AppSwitch from './components/AppSwitch.vue';
 import BrandLogo from './components/BrandLogo.vue';
@@ -143,6 +144,7 @@ const settingsSections = computed(() => [
   'Сеть',
   'DNS',
   'Модули и интеграции',
+  'API',
   ...(auth.value?.user?.role==='admin' ? ['Telegram'] : []),
   'Интерфейс',
   'Пользователи',
@@ -1076,6 +1078,7 @@ onMounted(() => run(loadAuth));
           <BootstrapDialog :open="bootstrapDialog" :catalog="bootstrapCatalog" :existing="dns?dns.defaultNameservers:[]" :disabled="busy" @close="bootstrapDialog=false" @add="addBootstrapIp" />
           <ResolverDialog :open="resolverDialog.open" :title="resolverDialog.title" :resolvers="dnsLibrary" :existing="(dns?.[resolverDialog.list] || []).map(entry=>entry.url)" :disabled="busy" @close="closeResolverDialog" @add="dialogAdd" />
         </template>
+        <ApiPage v-if="settingsSection==='API'" :api="api" />
         <TelegramPage v-if="settingsSection==='Telegram' && auth.user.role==='admin'" :api="api" />
         <SystemPage v-if="settingsSection==='Система'" :api="api" :can="can" />
         <ModulesPage v-if="page==='Настройки' && settingsSection==='Модули и интеграции'" :management="moduleManagement" :busy="busy" :loading="tableLoading.modules" :can="can" />

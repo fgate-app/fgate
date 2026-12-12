@@ -2849,5 +2849,22 @@
   "Собственная клиентская сеть": "自有客户端网络",
   "Беспроводная клиентская сеть": "无线客户端网络",
   "Enable wireless network": "启用无线网络",
-  "Fake-IP range {range} overlaps local network {conflict}. Choose a non-overlapping DNS range and route it through FreedomGate on your router. The previous configuration has been preserved.": "Fake-IP 地址范围 {range} 与本地网络 {conflict} 重叠。请在 DNS 设置中选择不重叠的范围，并在路由器上将其路由到 FreedomGate。之前的配置已保留。"
+  "Fake-IP range {range} overlaps local network {conflict}. Choose a non-overlapping DNS range and route it through FreedomGate on your router. The previous configuration has been preserved.": "Fake-IP 地址范围 {range} 与本地网络 {conflict} 重叠。请在 DNS 设置中选择不重叠的范围，并在路由器上将其路由到 FreedomGate。之前的配置已保留。",
+  "API tokens": "API 令牌",
+  "API read access": "读取状态和列表",
+  "API gateway management": "管理网关、组和订阅",
+  "API rule management": "管理路由规则",
+  "Copy this token now. It will not be shown again.": "请立即保存令牌。之后将无法再次查看。",
+  "Token lifetime (days)": "令牌有效期（天）",
+  "Create token": "创建令牌",
+  "Expires": "到期时间",
+  "Revoke token": "撤销令牌",
+  "Applications using this token will lose access.": "使用此令牌的应用将失去访问权限。",
+  "Token name must be 1–80 characters.": "令牌名称长度必须为 1–80 个字符。",
+  "Invalid token permissions.": "令牌权限无效。",
+  "Token expiry must be within the next year.": "令牌必须在一年内到期。",
+  "Revoke an existing token before creating another.": "请先撤销现有令牌，再创建新令牌。",
+  "Creating an API token": "创建 API 令牌",
+  "Revoking an API token": "撤销 API 令牌",
+  "No API tokens yet.": "暂无 API 令牌。"
 }

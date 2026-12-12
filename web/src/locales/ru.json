@@ -2732,5 +2732,22 @@
   "Собственная клиентская сеть": "Собственная клиентская сеть",
   "Беспроводная клиентская сеть": "Беспроводная клиентская сеть",
   "Enable wireless network": "Включить беспроводную сеть",
-  "Fake-IP range {range} overlaps local network {conflict}. Choose a non-overlapping DNS range and route it through FreedomGate on your router. The previous configuration has been preserved.": "Диапазон fake-IP {range} пересекается с локальной сетью {conflict}. Выберите в настройках DNS непересекающийся диапазон и направьте его через FreedomGate на роутере. Прежняя конфигурация сохранена."
+  "Fake-IP range {range} overlaps local network {conflict}. Choose a non-overlapping DNS range and route it through FreedomGate on your router. The previous configuration has been preserved.": "Диапазон fake-IP {range} пересекается с локальной сетью {conflict}. Выберите в настройках DNS непересекающийся диапазон и направьте его через FreedomGate на роутере. Прежняя конфигурация сохранена.",
+  "API tokens": "Токены API",
+  "API read access": "Чтение состояния и списков",
+  "API gateway management": "Управление шлюзами, группами и подписками",
+  "API rule management": "Управление правилами маршрутизации",
+  "Copy this token now. It will not be shown again.": "Сохраните токен сейчас. Повторно посмотреть его нельзя.",
+  "Token lifetime (days)": "Срок действия токена, дней",
+  "Create token": "Создать токен",
+  "Expires": "Действует до",
+  "Revoke token": "Отозвать токен",
+  "Applications using this token will lose access.": "Приложения с этим токеном потеряют доступ.",
+  "Token name must be 1–80 characters.": "Название токена: от 1 до 80 символов.",
+  "Invalid token permissions.": "Недопустимые права токена.",
+  "Token expiry must be within the next year.": "Срок действия токена должен истекать в течение года.",
+  "Revoke an existing token before creating another.": "Перед созданием нового токена отзовите один из существующих.",
+  "Creating an API token": "Создание токена API",
+  "Revoking an API token": "Отзыв токена API",
+  "No API tokens yet.": "Токенов API пока нет."
 }

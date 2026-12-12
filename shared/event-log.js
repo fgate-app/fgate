@@ -1,6 +1,8 @@
 // Only these static action templates may enter the audit log. Never log bodies,
 // query strings, arbitrary paths, profile links or exported client credentials.
 export const eventLabels = {
+  'POST /api/auth/tokens':'Creating an API token',
+  'DELETE /api/auth/tokens/:id':'Revoking an API token',
   'POST /api/telegram/chats':'Detecting Telegram chats',
   'PUT /api/telegram':'Saving Telegram settings',
   'POST /api/telegram/test':'Sending a Telegram test notification',

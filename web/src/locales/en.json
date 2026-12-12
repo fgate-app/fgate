@@ -2732,5 +2732,22 @@
   "Собственная клиентская сеть": "Own client network",
   "Беспроводная клиентская сеть": "Wireless client network",
   "Enable wireless network": "Enable wireless network",
-  "Fake-IP range {range} overlaps local network {conflict}. Choose a non-overlapping DNS range and route it through FreedomGate on your router. The previous configuration has been preserved.": "Fake-IP range {range} overlaps local network {conflict}. Choose a non-overlapping DNS range and route it through FreedomGate on your router. The previous configuration has been preserved."
+  "Fake-IP range {range} overlaps local network {conflict}. Choose a non-overlapping DNS range and route it through FreedomGate on your router. The previous configuration has been preserved.": "Fake-IP range {range} overlaps local network {conflict}. Choose a non-overlapping DNS range and route it through FreedomGate on your router. The previous configuration has been preserved.",
+  "API tokens": "API tokens",
+  "API read access": "API read access",
+  "API gateway management": "API gateway management",
+  "API rule management": "API rule management",
+  "Copy this token now. It will not be shown again.": "Copy this token now. It will not be shown again.",
+  "Token lifetime (days)": "Token lifetime (days)",
+  "Create token": "Create token",
+  "Expires": "Expires",
+  "Revoke token": "Revoke token",
+  "Applications using this token will lose access.": "Applications using this token will lose access.",
+  "Token name must be 1–80 characters.": "Token name must be 1–80 characters.",
+  "Invalid token permissions.": "Invalid token permissions.",
+  "Token expiry must be within the next year.": "Token expiry must be within the next year.",
+  "Revoke an existing token before creating another.": "Revoke an existing token before creating another.",
+  "Creating an API token": "Creating an API token",
+  "Revoking an API token": "Revoking an API token",
+  "No API tokens yet.": "No API tokens yet."
 }

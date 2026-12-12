@@ -99,6 +99,10 @@ You need your own VPS and administrator access to it. You purchase the server yo
 
 Diagnostics help distinguish DNS failures, an unreachable proxy server, and failures to load websites through a gateway. Results explain what worked and where a check failed. Technical details can be downloaded as JSON.
 
+### Automation API
+
+Manage gateways, groups, subscriptions and routing rules from scripts using scoped, expiring API tokens. Create tokens in Settings → API. The [OpenAPI contract](server/public-api.openapi.json) describes `/api/v1` and includes request examples.
+
 ### Configuration backups and migration
 
 Create configuration backups and export an encrypted file. A secret phrase lets you restore connections, rules, subscriptions, network settings, and users on another device. This backs up FreedomGate settings, rather than the entire operating system.
