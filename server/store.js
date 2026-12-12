@@ -68,7 +68,7 @@ export class Store {
     if(!this.db.prepare('PRAGMA table_info(route_groups)').all().some(column=>column.name==='devices'))this.db.exec("ALTER TABLE route_groups ADD COLUMN devices TEXT NOT NULL DEFAULT '[]'");
     if(!this.db.prepare('PRAGMA table_info(route_groups)').all().some(column=>column.name==='domain_presets'))this.db.exec("ALTER TABLE route_groups ADD COLUMN domain_presets TEXT NOT NULL DEFAULT '[]'");
     this.db.exec('CREATE TABLE IF NOT EXISTS adguard_settings (id INTEGER PRIMARY KEY CHECK(id=1),value TEXT NOT NULL)');
-    if(!this.filterRuleState().bottomPriority){const rows=this.routeGroups(),ordered=[...rows.filter(row=>row.routeId!=='block').reverse(),...rows.filter(row=>row.routeId==='block')];ordered.forEach((row,index)=>this.db.prepare('UPDATE route_groups SET position=? WHERE id=?').run(index,row.id));this.saveFilterRuleState({...this.filterRuleState(),bottomPriority:true});}
+    if(!this.filterRuleState().bottomPriority){const rows=this.routeGroups({allowUnavailable:true}),ordered=[...rows.filter(row=>row.routeId!=='block').reverse(),...rows.filter(row=>row.routeId==='block')];ordered.forEach((row,index)=>this.db.prepare('UPDATE route_groups SET position=? WHERE id=?').run(index,row.id));this.saveFilterRuleState({...this.filterRuleState(),bottomPriority:true});}
     this.migrateRouteOrder();
     this.db.exec(`CREATE TABLE IF NOT EXISTS static_leases (mac TEXT PRIMARY KEY, ip TEXT NOT NULL UNIQUE, hostname TEXT, created_at TEXT NOT NULL);`);
     this.db.exec('CREATE TABLE IF NOT EXISTS connection_groups (id TEXT PRIMARY KEY, name TEXT NOT NULL, members TEXT NOT NULL, created_at TEXT NOT NULL)');
@@ -354,7 +354,7 @@ export class Store {
   migrateRouteOrder(){
     if(this.filterRuleState().firstMatchOrder)return;
     this.db.exec('SAVEPOINT migrate_route_order');
-    try{const rows=this.routeGroups(),ordered=[...rows.filter(row=>row.routeId==='block'),...rows.filter(row=>row.routeId!=='block').reverse()];ordered.forEach((row,index)=>this.db.prepare('UPDATE route_groups SET position=? WHERE id=?').run(index,row.id));this.saveFilterRuleState({...this.filterRuleState(),firstMatchOrder:true});this.db.exec('RELEASE migrate_route_order');}
+    try{const rows=this.routeGroups({allowUnavailable:true}),ordered=[...rows.filter(row=>row.routeId==='block'),...rows.filter(row=>row.routeId!=='block').reverse()];ordered.forEach((row,index)=>this.db.prepare('UPDATE route_groups SET position=? WHERE id=?').run(index,row.id));this.saveFilterRuleState({...this.filterRuleState(),firstMatchOrder:true});this.db.exec('RELEASE migrate_route_order');}
     catch(error){this.db.exec('ROLLBACK TO migrate_route_order; RELEASE migrate_route_order');throw error;}
   }
 
@@ -398,9 +398,9 @@ export class Store {
     this.db.prepare('UPDATE '+table+' SET enabled=? WHERE id=?').run(Number(enabled),id);
     return {id,enabled};
   }
-  routeGroups() {
+  routeGroups({allowUnavailable=false}={}) {
     return this.db.prepare('SELECT id,name,entries,route_id AS routeId,zapret_strategy AS zapretStrategy,dns_policy AS dnsPolicy,domain_presets AS domainPresets,devices,enabled,created_at AS createdAt FROM route_groups ORDER BY position ASC,created_at DESC,rowid DESC').all()
-      .map(row => ({ ...presentRoutePresets(row), devices:normalizeRuleDevices(JSON.parse(row.devices || '[]'),isIP), ...this.readDnsPolicy(row), enabled:row.enabled!==0, zapretStrategy: ZAPRET_PRESETS.some(preset=>preset.id===row.zapretStrategy) ? row.zapretStrategy : null })).sort((a,b)=>Number(isGlobalBlock(b))-Number(isGlobalBlock(a)));
+      .map(row => ({ ...presentRoutePresets(row,{allowUnavailable}), devices:normalizeRuleDevices(JSON.parse(row.devices || '[]'),isIP), ...this.readDnsPolicy(row), enabled:row.enabled!==0, zapretStrategy: ZAPRET_PRESETS.some(preset=>preset.id===row.zapretStrategy) ? row.zapretStrategy : null })).sort((a,b)=>Number(isGlobalBlock(b))-Number(isGlobalBlock(a)));
   }
   routeGroup(id) {
     const row = this.db.prepare('SELECT id,name,entries,route_id AS routeId,zapret_strategy AS zapretStrategy,dns_policy AS dnsPolicy,domain_presets AS domainPresets,devices,enabled,created_at AS createdAt FROM route_groups WHERE id=?').get(id);

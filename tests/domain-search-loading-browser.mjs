@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {chromium,expect} from '@playwright/test';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {Store} from '../server/store.js';
+import {Auth} from '../server/auth.js';
+import {createServer} from '../server/index.js';
+const folder=mkdtempSync(join(tmpdir(),'fg-search-loading-')),old=process.env.FREEDOMGATE_STATE_DIR;process.env.FREEDOMGATE_STATE_DIR=folder;
+const store=new Store(':memory:'),server=createServer(store);await new Auth(store.db).create({username:'admin',password:'Search loading browser fixture'},true);await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base='http://127.0.0.1:'+server.address().port,browser=await chromium.launch({channel:'chrome',headless:true});
+try{
+ const context=await browser.newContext(),login=await context.request.post(base+'/api/auth/login',{data:{username:'admin',password:'Search loading browser fixture'}});assert.equal(login.status(),200);const page=await context.newPage();const errors=[];page.on('pageerror',error=>errors.push(error.message));let ready=false,fail=false,searches=0;
+ await page.route('**/api/domain-lists',route=>route.fulfill({json:{loaded:ready,updatedAt:ready?'2026-12-12':null,presets:ready?[{id:'youtube',label:'YouTube',count:2,kind:'service'}]:[],preparation:{state:fail?'error':ready?'ready':'preparing'}}}));
+ await page.route('**/api/domain-lists/search?*',route=>{searches++;return route.fulfill({json:{presets:ready?[{id:'youtube',label:'YouTube',count:2,kind:'service'}]:[],preparation:{state:fail?'error':ready?'ready':'preparing'}}});});
+ await page.goto(base+'/routes/domains');await page.getByTestId('add-route-group').click();const dialog=page.getByRole('dialog'),input=dialog.getByTestId('route-entry-tags').locator('input.tag-input');await dialog.getByLabel('Group name',{exact:true}).fill('Search loading fixture');await input.click();await input.fill('you');await expect(page.getByTestId('suggestions-loading')).toBeVisible();await expect(page.getByTestId('suggestions-loading')).toContainText('Building list...');await page.screenshot({path:'/tmp/fg-domain-search-loading-labeled.png',animations:'disabled'});const count=searches;await expect.poll(()=>searches).toBeGreaterThan(count);ready=true;await expect(page.getByRole('option',{name:'YouTube · 2',exact:true})).toBeVisible();await expect(page.getByTestId('suggestions-loading')).toHaveCount(0);assert.equal(await input.inputValue(),'you');
+ ready=false;fail=true;await input.fill('fail');await expect(page.getByRole('alert').filter({hasText:'Search preparation failed.'})).toBeVisible();await expect(page.getByTestId('suggestions-loading')).toHaveCount(0);fail=false;await input.fill('wait');await expect(page.getByTestId('suggestions-loading')).toBeVisible();await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await expect(dialog).not.toBeVisible();const stopped=searches;await page.waitForTimeout(1200);assert.equal(searches,stopped);assert.deepEqual(errors,[]);console.log(JSON.stringify({spinner:true,polling:true,automaticResults:true,queryPreserved:true,errorStopsSpinner:true,cancelStopsPolling:true,pageErrors:errors}));
+}finally{await browser.close();await new Promise(resolve=>server.close(resolve));await server.cleanup;store.close();rmSync(folder,{recursive:true,force:true});if(old===undefined)delete process.env.FREEDOMGATE_STATE_DIR;else process.env.FREEDOMGATE_STATE_DIR=old;}

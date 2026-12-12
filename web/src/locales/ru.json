@@ -2749,5 +2749,8 @@
   "Revoke an existing token before creating another.": "Перед созданием нового токена отзовите один из существующих.",
   "Creating an API token": "Создание токена API",
   "Revoking an API token": "Отзыв токена API",
-  "No API tokens yet.": "Токенов API пока нет."
+  "No API tokens yet.": "Токенов API пока нет.",
+  "Search preparation failed. Retry later.": "Не удалось подготовить поиск. Повторите позже.",
+  "Saved domain preset entries are unavailable.": "Сохранённые записи списка доменов недоступны.",
+  "Building list...": "Построение списка..."
 }

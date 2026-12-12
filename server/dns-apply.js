@@ -8,6 +8,7 @@ export function dnsRuntimeStatus(supervisor,filter){
 // The API queues this action with routing/network writes. Read retry settings
 // inside that queue, after a preceding save has completed.
 export async function applyDnsSettings(store,{supervisor,filter,save=false,input}={}){
+ store.routeGroups?.(); // Missing saved lists must not be bypassed by a manual DNS restart.
  const settings=save?validateDnsSettings(input):store.dnsSettings();
  const available=supervisor && supervisor.status().state!=='unavailable';
  if(!available && !save)return {status:503,data:{error:'The mihomo engine is not installed.',engine:supervisor?supervisor.status():{state:'unavailable'}}};

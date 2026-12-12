@@ -19,7 +19,7 @@ import {Store} from './store.js';
 import {Auth} from './auth.js';
 import {AccessPointRepository} from './access-points/repository.js';
 import {transaction} from './database.js';
-import {readRoutePresets} from './route-presets.js';
+import {readRoutePresets,hydrateSavedRoutePresets} from './route-presets.js';
 import {HttpError} from './http.js';
 const scrypt=promisify(derive);
 const TABLES=['profiles','settings','profile_configs','dns_settings','zapret_settings','filter_rule_state','network_settings','route_groups','device_routes','local_routes','adguard_settings','static_leases','connection_groups','users'];
@@ -125,10 +125,13 @@ export class ConfigurationBackups{
   recoverConfigurationFiles(this.store.db,this.stateDir);
   const telegramRepo=telegramRepository(this.store,this.stateDir);
   const previous={};for(const file of FILES){try{previous[file]=readFileSync(join(this.stateDir,file));}catch(error){if(error.code!=='ENOENT')throw error;previous[file]=null;}}
+  let routingCatalog=null;
+  if(snapshot.files[CATALOG_FILE]!==undefined){const saved=configurationCatalog(JSON.parse(base64(snapshot.files[CATALOG_FILE]).toString('utf8')));let local;try{local=JSON.parse(previous[CATALOG_FILE]?.toString('utf8') || 'null');}catch{}routingCatalog=mergeConfigurationCatalog(saved,local);}
+  const tables={...snapshot.tables,route_groups:hydrateSavedRoutePresets(snapshot.tables.route_groups,routingCatalog)};
   const journal=beginConfigurationFiles(this.store.db,this.stateDir,previous);
   const changed=[];
   const writeFile=(file,bytes)=>{changed.push(file);replaceConfigurationFile(join(this.stateDir,file),bytes);};
-  try{transaction(this.store.db,()=>{this.writeTables(this.store.db,snapshot.tables);writeTelegram(telegramRepo,{...(snapshot.telegram || {}),enabled:false});if(existsTable(this.store.db,'telegram_delivery'))this.store.db.exec('DELETE FROM telegram_delivery');for(const table of SECRET_TABLES){const repo=this.repository(table);this.store.db.exec(`DELETE FROM ${table}`);for(const row of snapshot.repositories[table])repo.save(row);}this.store.db.exec('DELETE FROM sessions');for(const table of ['api_tokens','api_operations'])if(existsTable(this.store.db,table))this.store.db.exec(`DELETE FROM ${table}`);for(const table of ['access_point_traffic','events','system_journal_state'])if(existsTable(this.store.db,table))this.store.db.exec(`DELETE FROM ${table}`);for(const file of FILES){
+  try{transaction(this.store.db,()=>{this.writeTables(this.store.db,tables);writeTelegram(telegramRepo,{...(snapshot.telegram || {}),enabled:false});if(existsTable(this.store.db,'telegram_delivery'))this.store.db.exec('DELETE FROM telegram_delivery');for(const table of SECRET_TABLES){const repo=this.repository(table);this.store.db.exec(`DELETE FROM ${table}`);for(const row of snapshot.repositories[table])repo.save(row);}this.store.db.exec('DELETE FROM sessions');for(const table of ['api_tokens','api_operations'])if(existsTable(this.store.db,table))this.store.db.exec(`DELETE FROM ${table}`);for(const table of ['access_point_traffic','events','system_journal_state'])if(existsTable(this.store.db,table))this.store.db.exec(`DELETE FROM ${table}`);for(const file of FILES){
      // The catalogue is module data: keep the target installation and add missing saved lists.
      if(file==='domain-lists/catalog.json'){
       if(snapshot.files[file]!==undefined){

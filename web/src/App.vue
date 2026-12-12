@@ -637,7 +637,7 @@ const engineDisplayState = computed(() => {
 });
 
 const engineTitle = computed(() => t(engineTitles[engineDisplayState.value] || 'Состояние mihomo неизвестно'));
-const engineHint = computed(() => dnsEngine.value?.error || t(engineHints[engineDisplayState.value] || ''));
+const engineHint = computed(() => (dnsEngine.value?.error?t(dnsEngine.value.error):'') || t(engineHints[engineDisplayState.value] || ''));
 
 const filterDisplayState = computed(() => {
   const filter = dnsFilter.value;

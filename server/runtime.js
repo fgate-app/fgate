@@ -1,3 +1,4 @@
+import {prepareDomainCatalog,onDomainCatalogReady} from './domain-lists.js';
 import {clientNetworks} from '../shared/network.js';
 import {DailyUpdateChecks} from './daily-update-checks.js';
 import {dirname,join} from 'node:path';
@@ -56,6 +57,13 @@ export function startRuntime(createServer) {
       applyNetwork,applyZapret,applyRoutes:applyRoutesIfReady,filterPolicy:new FilterPolicy(store,filter)});
     server.startup=restoreStartup(stages,{signal:startupAbort.signal,onReady:()=>{server.runtimeReady=true;}})
       .catch(()=>{if(!startupAbort.signal.aborted)console.error('FreedomGate: runtime restore failed: startup');});
+    let preparationTail=Promise.resolve();
+    const applyPrepared=()=>{
+      const task=preparationTail.then(async()=>{await server.startup;if(startupAbort.signal.aborted)return;await server.refreshDomainCatalog();if(startupAbort.signal.aborted)return;if(!server.runtimeReady){server.startup=restoreStartup(stages,{signal:startupAbort.signal,onReady:()=>{server.runtimeReady=true;}});await server.startup;}});
+      preparationTail=task.catch(()=>{});return task;
+    };
+    const unsubscribe=onDomainCatalogReady(applyPrepared);server.once('close',unsubscribe);
+    void prepareDomainCatalog().then(applyPrepared).catch(()=>console.error('FreedomGate: domain catalog preparation failed.'));
   });
   let stopping=false;
   for(const signal of ['SIGINT','SIGTERM']) process.on(signal,()=>{

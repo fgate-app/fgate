@@ -44,7 +44,22 @@ function records(text){
 }
 export function parseDomainList(text){return [...new Set(records(text).filter(row=>row.entry).map(row=>row.entry))].sort();}
 function dataDir(){return join(process.env.FREEDOMGATE_STATE_DIR || '/var/lib/freedomgate','domain-lists');}
-let catalogCache=null,catalogBuild=null;
+let catalogCache=null,catalogBuild=null,backgroundCatalog=false,catalogFailure=null;
+const preparedListeners=new Set();
+export function onDomainCatalogReady(listener){preparedListeners.add(listener);return ()=>preparedListeners.delete(listener);}
+function catalogPrepared(){for(const listener of preparedListeners)void Promise.resolve().then(listener).catch(()=>console.error('FreedomGate: prepared domain rules could not be applied.'));}
+export function useBackgroundDomainCatalog(enabled=true){backgroundCatalog=enabled;}
+function requestCatalogPreparation(){
+ const {path}=catalogPaths();let key;try{key=catalogSignature(path);}catch{return;}
+ if(catalogFailure?.path===path && catalogFailure.key===key && catalogFailure.until>Date.now())return;
+ void prepareDomainCatalog().catch(()=>{catalogFailure={path,key,until:Date.now()+30000};});
+}
+export function domainCatalogPreparation(){
+ const {path}=catalogPaths();let key;try{key=catalogSignature(path);}catch{return {state:"missing"};}
+ if(catalogCache?.path===path && catalogCache.key===key)return {state:"ready"};
+ if(catalogFailure?.path===path && catalogFailure.key===key && catalogFailure.until>Date.now())return {state:"error",code:"catalog_preparation_failed"};
+ return {state:"preparing"};
+}
 function invalidateCatalog(){catalogCache?.value.close();catalogCache=null;}
 function catalogPaths(folder=dataDir()){return {path:join(folder,'catalog.json'),database:join(folder,'catalog-search.sqlite')};}
 function catalogSignature(path){const info=statSync(path);return [info.ino,info.mtimeMs,info.size].join(':');}
@@ -81,7 +96,7 @@ export function normalizeDomainCatalog(value){
  return value.version===3?splitServicePresets(value):value;
 }
 // The large JSON parse and index construction stay outside the web process.
-export async function prepareDomainCatalog(){
+export async function prepareDomainCatalog({build=buildCatalogIndex}={}){
  const {path,database}=catalogPaths();
  let key;try{key=catalogSignature(path);}catch(error){if(error.code==='ENOENT')return;throw error;}
  if(catalogCache?.path===path && catalogCache.key===key)return;
@@ -93,31 +108,32 @@ export async function prepareDomainCatalog(){
    if(pending.path===path && pending.key===current)throw error;
   }
   finally{if(catalogBuild===pending)catalogBuild=null;}
-  return prepareDomainCatalog();
+  return prepareDomainCatalog({build});
  }
  const value=openMatchingCatalog(database,key);
  if(value){invalidateCatalog();catalogCache={path,key,value};return;}
  const temporary=database+'.'+randomUUID()+'.tmp';
  const task=(async()=>{
   try{
-   await buildCatalogIndex(path,temporary,key);
+   await build(path,temporary,key);
    if(catalogSignature(path)!==key)throw new Error('The domain catalog changed while indexing.');
    invalidateCatalog();renameSync(temporary,database);
-   catalogCache={path,key,value:openCatalogDatabase(database)};
+   catalogCache={path,key,value:openCatalogDatabase(database)};catalogPrepared();
   }finally{rmSync(temporary,{force:true});}
  })();
  const pending={path,key,task};catalogBuild=pending;
  try{await task;}finally{if(catalogBuild===pending)catalogBuild=null;}
 }
-function storedCatalog(){
+function storedCatalog({prepare=true}={}){
  const {path,database}=catalogPaths();
- if(catalogBuild?.path===path)return catalogCache?.path===path?catalogCache.value:null;
+ if(catalogBuild?.path===path){try{return catalogCache?.path===path && catalogCache.key===catalogSignature(path)?catalogCache.value:null;}catch{return null;}}
  try{
   const key=catalogSignature(path);
   if(catalogCache?.path===path && catalogCache.key===key)return catalogCache.value;
   invalidateCatalog();
   let value=openMatchingCatalog(database,key);
   if(!value){
+   if(!prepare || backgroundCatalog){if(backgroundCatalog)requestCatalogPreparation();return null;}
    const temporary=database+'.'+randomUUID()+'.tmp';
    try{
     const result=spawnSync(process.execPath,indexArguments(path,temporary,key),{encoding:'utf8',timeout:300000,maxBuffer:65536});
@@ -146,12 +162,12 @@ function readCatalog(action,fallback){
   const rebuilt=storedCatalog();return rebuilt?action(rebuilt):fallback;
  }
 }
-export function domainListsStatus(){
- const catalog=storedCatalog(),stored=catalog?{...catalog.metadata,presets:catalog.presets}:null;
+export function domainListsStatus({prepare=true}={}){
+ const catalog=storedCatalog({prepare}),stored=catalog?{...catalog.metadata,presets:catalog.presets}:null;
  const available=stored?.version>=3?stored.presets:DOMAIN_PRESETS;
  const counts=new Map(available.map(preset=>[preset.id,stored?preset.count || 0:0]));
  const presets=[...available,...TRACKING_PRESETS.filter(preset=>!available.some(item=>item.id===preset.id))];
- return {loaded:!!stored,partial:!!stored?.partial,repository:stored?.repository || REPOSITORY,branch:METACUBE_BRANCH,ref:stored?.ref || domainListRef(),updatedAt:stored?.updatedAt || null,
+ return {preparation:domainCatalogPreparation(),loaded:!!stored,partial:!!stored?.partial,repository:stored?.repository || REPOSITORY,branch:METACUBE_BRANCH,ref:stored?.ref || domainListRef(),updatedAt:stored?.updatedAt || null,
   presets:presets.map(preset=>({id:preset.id,label:preset.label || DOMAIN_PRESETS.find(item=>item.id===preset.id)?.label || preset.id,kind:preset.kind || 'service',hidden:!!preset.hidden,combined:!!preset.combined,attribute:preset.attribute || null,categories:[preset.id],count:counts.get(preset.id) || 0,available:!!counts.get(preset.id)}))};
 }
 export function searchDomainPresets(query){return readCatalog(catalog=>catalog.search(query),[]);}

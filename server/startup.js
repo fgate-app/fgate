@@ -43,6 +43,7 @@ export async function restoreStartup(stages,{signal,log=startupLogger(),wait=del
 
 export function runtimeStartupStages({store,supervisor,filter,accessPoints,networkEnabled,applyNetwork,applyZapret,applyRoutes,filterPolicy}) {
   return [
+    ...(store.routeGroups?[{name:'route-data',run:()=>{store.routeGroups();return {ok:true};}}]:[]),
     ...(networkEnabled && (store.hasNetworkSettings?.() ?? true)?[
       {name:'network',run:()=>applyNetwork({...store.networkSettings(),staticLeases:store.staticLeases()})},
       {name:'zapret',run:()=>applyZapret({settings:store.zapretSettings()})},

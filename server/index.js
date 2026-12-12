@@ -1,3 +1,5 @@
+import {refreshDomainRouting} from './domain-catalog-routing.js';
+import {routePresetPreparation} from './route-presets.js';
 import publicApiSpec from './public-api.openapi.json' with {type:'json'};
 import {ApiTokens,apiScopes} from './api-tokens.js';
 import {ApiOperations,publicRoute,publicFailure} from './public-api.js';
@@ -79,7 +81,7 @@ import { statusesFor } from './dns-probe.js';
 import { FilterPolicy } from './filter-policy.js';
 import { buildNetworkPlan, listInterfaces, NetworkError, validateNetworkSetup } from './network.js';
 import { moduleCommand, applyLeases, applyNetwork, applyZapret, NetworkHelperError, networkStatus, stopNetwork, systemAction, zapretStatus } from './network-helper.js';
-import { prepareDomainCatalog,searchDomainPresets,domainListSnapshot,restoreDomainListSnapshot,domainListsStatus, domainListDomains, updateDomainLists } from './domain-lists.js';
+import { useBackgroundDomainCatalog,domainCatalogPreparation,searchDomainPresets,domainListSnapshot,restoreDomainListSnapshot,domainListsStatus, domainListDomains, updateDomainLists } from './domain-lists.js';
 export const modules = [
   ['mihomo','TUN и маршрутизация'], ['xray','VLESS / REALITY'], ['outline','Shadowsocks с prefix'], ['zapret','Обход DPI'], ['adguard','Фильтрация DNS'], ['domain-lists','Пресеты доменов'], ['diagnostic-blocklist','Diagnostic domain list'], ['frp','Обратный туннель VPS'],['lantern','Lantern proxy network'],['geph','Geph proxy network']
 ].map(([id,description]) => ({id, description, status:'unknown'}));
@@ -426,7 +428,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
         if(!bytes){res.setHeader('Cache-Control','no-store');res.setHeader('Retry-After','60');return send(503,{error:'Service icon is unavailable.'});}
         res.writeHead(200,{...headers,'Content-Type':{svg:'image/svg+xml',png:'image/png',webp:'image/webp'}[match[3]],'Content-Length':bytes.length,'Content-Security-Policy':"sandbox; default-src 'none'; style-src 'unsafe-inline'"});return res.end(bytes);
       }
-      if(key==='GET /api/domain-lists/search') return send(200,{presets:searchDomainPresets(url.searchParams.get('q'))});
+      if(key==='GET /api/domain-lists/search'){const presets=searchDomainPresets(url.searchParams.get('q'));return send(200,{presets,preparation:domainCatalogPreparation()});}
       if(key==='GET /api/domain-lists') return send(200,domainListsStatus());
       if(key==='POST /api/domain-lists/update') { try { return send(200,await refreshDomainLists()); } catch(error) { return send(502,{error:error.message}); } }
       if(req.method==='GET' && /^\/api\/domain-lists\/[\w!@%-]+$/.test(url.pathname)) { const id=decodeURIComponent(url.pathname.split('/').pop()); const domains=domainListDomains(id); return domains===null ? send(404,{error:"Preset not found."}) : send(200,{id,domains}); }
@@ -818,7 +820,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
         setTimeout(()=>{ systemAction(action).catch(()=>{}); },150);
         return;
       }
-      if(key==='GET /api/dns/engine') return send(200,dnsRuntimeStatus(supervisor,filter));
+      if(key==='GET /api/dns/engine'){const result=dnsRuntimeStatus(supervisor,filter),preparation=routePresetPreparation(store);if(preparation.state==='blocked')result.engine={...result.engine,state:'error',error:'Saved domain preset entries are unavailable.',errorCode:preparation.code};return send(200,{...result,routePreparation:preparation});}
       if(key==='PUT /api/dns' || key==='POST /api/dns/apply')return await inlineChanges.enqueue(async()=>{
         const {status,data}=await applyDnsSettings(store,{supervisor,filter,save:req.method==='PUT',input:body});
         return send(status,data);
@@ -853,12 +855,13 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   server.once('close',()=>{inlineChanges.close();serviceIcons.close();});
   server.once('close',()=>{clearInterval(telegramTimer);telegram.stop();});
   server.telegram=telegram;
+  server.refreshDomainCatalog=()=>inlineChanges.enqueue(async()=>{if(maintenanceBusy || server.maintenancePending)return;return refreshDomainRouting(store,()=>routeChange(()=>{}));});
   server.cleanup=Promise.resolve();
   server.once('close',()=>{server.cleanup=Promise.allSettled([automaticGateways.close(),regionalGateways.close(),accessPoints.close(),gatewayDeployments.close(),gatewaySubscriptions.close()]);});
   return server;
 }
 if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
   const {startRuntime}=await import('./runtime.js');
-  await prepareDomainCatalog().catch(()=>console.error('FreedomGate: domain catalog preparation failed.'));
+  useBackgroundDomainCatalog();
   startRuntime(createServer);
 }

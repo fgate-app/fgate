@@ -6,6 +6,9 @@ import { computed, ref, watch, nextTick, onMounted, onUnmounted, useId } from 'v
 import {popupPlacement,usePopupViewport,usePopupBlur} from '../lib/popup-viewport.js';
 import AppPopupList from './AppPopupList.vue';
 import {useProgressiveList} from '../lib/progressive.js';
+import AppSpinner from './AppSpinner.vue';
+import {usePreferences} from '../preferences.js';
+const {t}=usePreferences();
 import AppTag from './AppTag.vue';
 import AppSelect from './AppSelect.vue';
 
@@ -14,6 +17,7 @@ const props = defineProps({
   modelValue: { type: Array, default: () => [] },
   options: Array,
   suggest:Boolean,
+  loading:Boolean,
   suggestOnFocus:Boolean,
   suggestions:{type:Array,default:()=>[]},
   tagMeta: {type:Array,default:()=>[]},
@@ -31,13 +35,13 @@ const text = ref('');
 const inputElement = ref(),rootElement=ref(),popupView=ref(),focused=ref(false),keyboardChoice=ref(false),active=ref(-1),position=ref({}),teleportTarget=ref('body');
 const listId=useId()+'-suggestions';
 const popup=computed(()=>popupView.value?.element);
-const shown=computed(()=>focused.value && (props.suggestOnFocus || !!text.value.trim()) && !!props.suggestions.length && !props.disabled);
+const shown=computed(()=>focused.value && (props.suggestOnFocus || !!text.value.trim()) && (!!props.suggestions.length || props.loading) && !props.disabled);
 const suggestionRows=computed(()=>props.suggestions);
 const {visible,ensure,onScroll}=useProgressiveList(suggestionRows);
 watch(text,value=>{keyboardChoice.value=false;active.value=-1;emit('search',value);});
-watch(()=>props.suggestions,()=>{keyboardChoice.value=false;active.value=-1;nextTick(place);});
+watch(()=>[props.suggestions,props.loading],()=>{keyboardChoice.value=false;active.value=-1;nextTick(place);});
 watch(shown,()=>nextTick(place));
-function place(){if(shown.value && rootElement.value)position.value=popupPlacement(rootElement.value,Math.max(popup.value?.scrollHeight || 0,props.suggestions.reduce((height,option)=>height+(option.match?64:44),0)));}
+function place(){if(shown.value && rootElement.value)position.value=popupPlacement(rootElement.value,Math.max(popup.value?.scrollHeight || 0,props.suggestions.reduce((height,option)=>height+(option.match?64:44),props.loading?44:0)));}
 usePopupViewport(place);
 const keepPopup=usePopupBlur(()=>popup.value,event=>{if(!shown.value)return;if(event.key==='Escape'){event.preventDefault();event.stopPropagation();}focused.value=false;});
 function focus(){const wasFocused=focused.value;focused.value=true;if(!wasFocused)emit('focus');teleportTarget.value=rootElement.value?.closest('dialog')?.querySelector('[data-popup-host]') || 'body';place();}
@@ -70,7 +74,7 @@ function commit() {
 
 function onKeydown(event) {
   if (props.disabled || event.isComposing) return;
-  if(shown.value && ['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();keyboardChoice.value=true;active.value=(active.value+(event.key==='ArrowDown'?1:-1)+props.suggestions.length)%props.suggestions.length;ensure(active.value);nextTick(()=>document.getElementById(listId+'-'+active.value)?.scrollIntoView({block:'nearest'}));return;}
+  if(shown.value && props.suggestions.length && ['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();keyboardChoice.value=true;active.value=(active.value+(event.key==='ArrowDown'?1:-1)+props.suggestions.length)%props.suggestions.length;ensure(active.value);nextTick(()=>document.getElementById(listId+'-'+active.value)?.scrollIntoView({block:'nearest'}));return;}
   if(shown.value && event.key==='Escape'){event.preventDefault();event.stopPropagation();focused.value=false;return;}
   if(shown.value && event.key==='Enter' && keyboardChoice.value && active.value>=0){event.preventDefault();chooseSuggestion(props.suggestions[active.value]);return;}
   if (event.key === props.separator || event.key === 'Enter') {
@@ -146,11 +150,13 @@ function removeTag(index) {
     <span v-if="$slots.suffix" class="tag-input-suffix" :class="{'suffix-start':suffixAlign==='start'}"><slot name="suffix" /></span>
   </div>
   <AppPopupList :open="shown" ref="popupView" :to="teleportTarget" :style="position" :list-id="listId" :label="label" @scroll="onScroll" @keydown="onKeydown">
+    <li v-if="loading" role="presentation" class="suggestion-loading" data-testid="suggestions-loading"><AppSpinner :label="t('Building list...')" /><span>{{t('Building list...')}}</span></li>
     <li v-for="(option,index) in visible" :id="listId+'-'+index" :key="option.value" role="option" :aria-selected="active===index" :class="{highlighted:active===index}" v-on="optionEvents(option,()=>{active=index;keyboardChoice=false;})"><span class="suggestion-text"><span>{{option.label}}</span><small v-if="option.match" class="suggestion-match">{{option.match}}</small></span><small v-if="option.description" class="suggestion-kind">{{option.description}}</small></li>
   </AppPopupList>
 </template>
 
 <style scoped>
+.suggestion-loading{justify-content:flex-start;cursor:default;color:var(--color-text-secondary)}
 .suggestion-text{display:grid;gap:var(--space-1);min-width:0;overflow-wrap:anywhere}
 .suggestion-match{font-size:var(--font-size-body);color:var(--color-text-secondary)}
 .suggestion-kind{color:var(--color-text-secondary);font-size:var(--font-size-body);flex-shrink:0}

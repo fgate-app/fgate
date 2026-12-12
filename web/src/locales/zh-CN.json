@@ -2866,5 +2866,8 @@
   "Revoke an existing token before creating another.": "请先撤销现有令牌，再创建新令牌。",
   "Creating an API token": "创建 API 令牌",
   "Revoking an API token": "撤销 API 令牌",
-  "No API tokens yet.": "暂无 API 令牌。"
+  "No API tokens yet.": "暂无 API 令牌。",
+  "Search preparation failed. Retry later.": "搜索准备失败，请稍后重试。",
+  "Saved domain preset entries are unavailable.": "保存的域名列表条目不可用。",
+  "Building list...": "正在生成列表..."
 }
