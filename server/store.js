@@ -28,7 +28,7 @@ import { normalizeXrayProfile } from './xray-profile.js';
 import { normalizeZapretStrategy, ZAPRET_PRESETS } from '../shared/zapret.js';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname,resolve } from 'node:path';
 import { isIP } from 'node:net';
 import { randomUUID,randomBytes } from 'node:crypto';
 import { defaultDnsSettings, validateDnsSettings } from './dns-resolvers.js';
@@ -39,6 +39,7 @@ const {normalizeLocalRoute,validDeviceIdentifier}=createRouteValidation(isIP);
 export class Store {
   constructor(path,{stateDir=process.env.FREEDOMGATE_STATE_DIR || (path===':memory:'?null:dirname(path))}={}) {
     if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    this.databasePath=path===':memory:'?null:resolve(path);
     this.db = new DatabaseSync(path);
     this.gephCredentials=new AccessPointRepository(this.db,{stateDir:stateDir || '.data',table:'geph_credentials',present:row=>({id:row.id}),notFound:'Geph key not found.'});
     if(!stateDir)this.gephCredentials.master=randomBytes(32);

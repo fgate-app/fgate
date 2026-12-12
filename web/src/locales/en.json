@@ -2752,5 +2752,9 @@
   "No API tokens yet.": "No API tokens yet.",
   "Search preparation failed. Retry later.": "Search preparation failed. Retry later.",
   "Saved domain preset entries are unavailable.": "Saved domain preset entries are unavailable.",
-  "Building list...": "Building list..."
+  "Building list...": "Building list...",
+  "ruleOverlap.label": "Rule overlap",
+  "ruleOverlap.full": "Earlier rules cover all addresses checked in this rule: {rules}. This rule may never be reached. Matching entries: {examples}.",
+  "ruleOverlap.partial": "Some addresses are handled by earlier rules: {rules}. This rule may not apply to part of its traffic or devices. Matching entries: {examples}.",
+  "ruleOverlap.rulesAndOthers": "{rules} and others"
 }

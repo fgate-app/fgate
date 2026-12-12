@@ -1,3 +1,4 @@
+import {RuleOverlapService} from './rule-overlap-service.js';
 import {refreshDomainRouting} from './domain-catalog-routing.js';
 import {routePresetPreparation} from './route-presets.js';
 import publicApiSpec from './public-api.openapi.json' with {type:'json'};
@@ -113,6 +114,8 @@ export function createServer(store, { supervisor = null, filter = null, interfac
     try{const name=(store.profiles().find(profile=>profile.id===event.profileId)?.name || '').replace(/[\x00-\x1f\x7f]/g,'').slice(0,160);store.recordEvent('system',event.failed?'SYSTEM gateway-http-failed':'SYSTEM gateway-http-restored',event.failed?503:200,`${name} (${event.profileId}) · ${event.endpoint} · ${event.reason}`);}catch{}
   });
   const auth = new Auth(store.db);
+  const ruleOverlaps=new RuleOverlapService(store);
+
   const apiTokens=new ApiTokens(store.db),apiOperations=new ApiOperations(store.db);
   filter?.setSettingsResolver?.(()=>store.adGuardSettings());
   const filterPolicy = new FilterPolicy(store,filter);
@@ -761,9 +764,10 @@ export function createServer(store, { supervisor = null, filter = null, interfac
           return send(200,{...result,apply:inlineChanges.status()});
         }catch(error){return send(400,{error:error.message});}
       }
+      if(key==='GET /api/routes/overlaps')return send(200,ruleOverlaps.status({ready:server.runtimeReady!==false && activeWrites===0 && !['pending','applying','error'].includes(inlineChanges.status().state)}));
       if(key==='GET /api/routes/usage') return send(200,{groups:store.db.prepare('SELECT id,route_id AS routeId FROM route_groups').all(),devices:store.db.prepare('SELECT id,route_id AS routeId FROM device_routes').all()});
       if(key==='GET /api/routes/traffic')return send(200,supervisor?.routeTraffic ? supervisor.routeTraffic() : {available:false,groups:{},devices:{}});
-      if(key==='GET /api/routes') {await filterPolicy.load();return send(200,{groups:store.routeGroups(),subscriptions:store.adGuardSettings()?.subscriptions || [],adguard:{available:filter?.status?.().state==='running' && typeof filter?.configure==='function',protectionEnabled:store.adGuardSettings()?.protectionEnabled ?? filter?.status?.().protectionEnabled ?? true},devices:store.deviceRoutes(),locals:store.localRoutes()});}
+      if(key==='GET /api/routes') {await filterPolicy.load();return send(200,{groups:store.routeGroups(),subscriptions:store.adGuardSettings()?.subscriptions || [],adguard:{available:filter?.status?.().state==='running' && typeof filter?.configure==='function',protectionEnabled:store.adGuardSettings()?.protectionEnabled ?? filter?.status?.().protectionEnabled ?? true},devices:store.deviceRoutes(),locals:store.localRoutes(),overlapRevision:ruleOverlaps.revision()});}
       if(req.method==='POST' && /^\/api\/routes\/groups\/[\w-]+\/move$/.test(url.pathname)) {try {await inlineChanges.change(async()=>{return filterPolicy.mutate(()=>body.targetId!==undefined?store.placeRouteGroup(url.pathname.split('/')[4],body.targetId,body.placement):store.moveRouteGroup(url.pathname.split('/')[4],body.direction));});return send(200,{ok:true,apply:inlineChanges.status()});}catch(error){return send(400,{error:error.message});}}
       if(key==='POST /api/routes/groups') { try { const group=await routeChange(()=>store.addRouteGroup(body)); return send(201,group); } catch(error) { return send(400,{error:error.message}); } }
       if(req.method==='PUT' && /^\/api\/routes\/groups\/[\w-]+$/.test(url.pathname)) { try { const group=await routeChange(()=>store.updateRouteGroup(url.pathname.split('/').pop(),body)); if(!group) return send(404,{error:"Group not found."}); return send(200,group); } catch(error) { return send(400,{error:error.message}); } }
@@ -852,7 +856,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   };
   server.accessPoints=accessPoints;
   server.once('close',()=>{clearInterval(journalTimer);clearInterval(blockedTimer);clearInterval(subscriptionTimer);clearInterval(autoTimer);clearInterval(regionTimer);automaticGateways.close();regionalGateways.close();gatewaySubscriptions.close();blockedJournal.stop();});
-  server.once('close',()=>{inlineChanges.close();serviceIcons.close();});
+  server.once('close',()=>{inlineChanges.close();serviceIcons.close();ruleOverlaps.close();});
   server.once('close',()=>{clearInterval(telegramTimer);telegram.stop();});
   server.telegram=telegram;
   server.refreshDomainCatalog=()=>inlineChanges.enqueue(async()=>{if(maintenanceBusy || server.maintenancePending)return;return refreshDomainRouting(store,()=>routeChange(()=>{}));});

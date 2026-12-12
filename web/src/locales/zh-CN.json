@@ -2869,5 +2869,9 @@
   "No API tokens yet.": "暂无 API 令牌。",
   "Search preparation failed. Retry later.": "搜索准备失败，请稍后重试。",
   "Saved domain preset entries are unavailable.": "保存的域名列表条目不可用。",
-  "Building list...": "正在生成列表..."
+  "Building list...": "正在生成列表...",
+  "ruleOverlap.label": "规则重叠",
+  "ruleOverlap.full": "较早的规则覆盖此规则中所有已检查的地址：{rules}。此规则可能不会被执行。匹配条目：{examples}。",
+  "ruleOverlap.partial": "部分地址已由较早的规则处理：{rules}。此规则可能不适用于部分流量或设备。匹配条目：{examples}。",
+  "ruleOverlap.rulesAndOthers": "{rules} 等"
 }

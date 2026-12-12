@@ -1,5 +1,6 @@
 <script setup>
 import {isGlobalBlock} from '../../../shared/rule-devices.js';
+import AppFieldHelp from '../components/AppFieldHelp.vue';
 import RouteHealth from '../components/RouteHealth.vue';
 import {routeHealth} from '../lib/route-health.js';
 import {formatBinaryBytes as bytes} from '../lib/traffic-format.js';
@@ -51,6 +52,22 @@ const displayName = profile => profile.builtin ? t(profile.name) : profile.name;
 const routeSections = ['Домены и IP', 'Устройства', 'Локальные маршруты'];
 const loading=ref(true);
 const routeGroups = ref([]), deviceRoutes = ref([]), localRoutes = ref([]);
+const overlapWarnings=ref({});let overlapComputedRevision=null,overlapRevision=null,overlapCycle=0,overlapTimer,overlapController;
+function scheduleOverlaps(delay=1000){clearTimeout(overlapTimer);if(active && routeSection.value==='Домены и IP' && Number.isInteger(overlapRevision))overlapTimer=setTimeout(pollOverlaps,delay);}
+async function pollOverlaps(){const cycle=overlapCycle;overlapController=new AbortController();let delay=1000;
+ try{const result=await api('routes/overlaps',{signal:overlapController.signal});if(cycle!==overlapCycle || !active)return;
+  if(result.revision!==overlapRevision){await loadRoutes();return;}
+  if(result.state==='ready'){if(overlapComputedRevision!==result.revision){overlapWarnings.value=result.warnings || {};overlapComputedRevision=result.revision;}}else{overlapWarnings.value={};overlapComputedRevision=null;}if(['ready','unavailable'].includes(result.state))delay=5000;
+ }catch{if(cycle===overlapCycle){overlapWarnings.value={};overlapComputedRevision=null;}delay=5000;}
+ finally{if(cycle===overlapCycle)scheduleOverlaps(delay);}
+}
+const ruleNames=computed(()=>new Map(routeGroups.value.map(row=>[row.id,row.name])));
+const warningFor=group=>Object.hasOwn(overlapWarnings.value,group.id)?overlapWarnings.value[group.id]:null;
+function overlapHelp(group){const warning=warningFor(group);if(!warning)return '';let rules=warning.earlierIds.map(id=>ruleNames.value.get(id)).filter(Boolean).join(', ');if(warning.moreRules)rules=t('ruleOverlap.rulesAndOthers',{rules});return t(warning.kind==='full'?'ruleOverlap.full':'ruleOverlap.partial',{rules,examples:warning.examples.join(', ')});}
+
+watch(routeSection,()=>{overlapController?.abort();overlapCycle++;overlapWarnings.value={};overlapComputedRevision=null;scheduleOverlaps(0);});
+onUnmounted(()=>{clearTimeout(overlapTimer);overlapController?.abort();overlapCycle++;});
+
 const filteredGroups=computed(()=>[...routeGroups.value.filter(isGlobalBlock),...routeGroups.value.filter(group=>!isGlobalBlock(group))].filter(route=>matches(route) && search([route.name,...route.entries,...(route.devices || []),...(route.dnsFilters || []).map(source=>source.url),...(route.dnsRules || [])])));
 const showRuleDevices=computed(()=>routeGroups.value.some(group=>group.devices?.length));
 const filteredDevices=computed(()=>deviceRoutes.value.filter(route=>matches(route) && search([route.name,route.identifier])));
@@ -90,11 +107,12 @@ const groupRouteOptions = computed(() => [...routeOptions.value, {
 }]);
 
 async function loadRoutes() {
+  overlapCycle++;overlapController?.abort();clearTimeout(overlapTimer);overlapWarnings.value={};overlapComputedRevision=null;
   try{
   const data = await api('routes');
   routeGroups.value = data.groups;
   deviceRoutes.value = data.devices;
-  localRoutes.value = data.locals || [];
+  localRoutes.value = data.locals || [];overlapRevision=data.overlapRevision;scheduleOverlaps(0);
   }finally{loading.value=false;}
 }
 
@@ -265,10 +283,10 @@ defineExpose({performEntityAction,createEntity:()=>{if(can('settings:write'))ope
             </thead>
             <tbody>
               <tr v-if="!loading && !filteredGroups.length"><td :colspan="showRuleDevices?6:5" class="table-empty">{{t(filterActive?'Ничего не найдено':'Групп пока нет')}}</td></tr>
-              <tr v-for="group in filteredGroups" :key="group.id" class="route-rule-row" :data-row-key="group.id" :data-row-movable="!group.system && !isGlobalBlock(group)" data-testid="route-group-row" @click="onGroupRow(group,$event)">
+              <tr v-for="group in filteredGroups" :key="group.id" :class="['route-rule-row',{'has-overlap':!!warningFor(group)}]" :data-row-key="group.id" :data-row-movable="!group.system && !isGlobalBlock(group)" data-testid="route-group-row" @click="onGroupRow(group,$event)">
                 <td class="toggle-cell" @click.stop><AppSwitch size="s" :model-value="group.enabled!==false" :label="t('Включено')+': '+ group.name" hide-label :disabled="busy || !can('settings:write')" @update:model-value="toggleRoute('groups',group,$event)" /></td>
                 <td class="name-cell">
-                  <div class="rule-name"><RuleServiceIcon :rule="group"/><strong>{{group.name}}</strong></div>
+                  <div class="rule-name"><RuleServiceIcon :rule="group"/><span class="field-label"><strong>{{group.name}}</strong><AppFieldHelp v-if="warningFor(group)" icon="warning" hover :label="t('ruleOverlap.label')" :text="overlapHelp(group)" data-testid="rule-overlap-warning" /></span></div>
                 </td>
                 <td v-if="showRuleDevices" data-testid="rule-devices"><AppTableValue :value="group.devices?.length?group.devices.join(', '):''" /></td>
                 <td>
@@ -369,6 +387,7 @@ defineExpose({performEntityAction,createEntity:()=>{if(can('settings:write'))ope
 </template>
 
 <style scoped>
+.route-rule-row.has-overlap:not(:hover){background:var(--color-warning-surface)}
 .rule-name{display:flex;align-items:center;gap:var(--space-3);min-width:0}
 .rule-name strong{overflow-wrap:anywhere}
 .route-row-actions{display:flex;justify-content:flex-end;align-items:center;gap:var(--space-2)}

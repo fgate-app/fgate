@@ -2752,5 +2752,9 @@
   "No API tokens yet.": "Токенов API пока нет.",
   "Search preparation failed. Retry later.": "Не удалось подготовить поиск. Повторите позже.",
   "Saved domain preset entries are unavailable.": "Сохранённые записи списка доменов недоступны.",
-  "Building list...": "Построение списка..."
+  "Building list...": "Построение списка...",
+  "ruleOverlap.label": "Перекрытие правил",
+  "ruleOverlap.full": "Более ранние правила перекрывают все проверенные адреса этого правила: {rules}. До него очередь может не дойти. Совпадающие записи: {examples}.",
+  "ruleOverlap.partial": "Часть адресов уже обрабатывают более ранние правила: {rules}. Это правило может не сработать для части трафика или устройств. Совпадающие записи: {examples}.",
+  "ruleOverlap.rulesAndOthers": "{rules} и другие"
 }
