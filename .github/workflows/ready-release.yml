@@ -51,10 +51,12 @@ jobs:
           set -o pipefail
           {
             source_flags=()
-            if python3 scripts/seed-release-build.py --version 0.2.0 --platform '${{ matrix.platform }}' --work "$RUNNER_TEMP/native-seed" --modules "$RUNNER_TEMP/modules";then
-              source_flags+=(--dependency-sources "$RUNNER_TEMP/native-seed/dependency-sources.tar.gz")
-            else
+            if ! python3 scripts/seed-release-build.py --platform '${{ matrix.platform }}' --work "$RUNNER_TEMP/native-seed" --modules "$RUNNER_TEMP/modules";then
               echo 'Previous release cache unavailable; building required native inputs from source.'
+            fi
+            # Keep verified corresponding sources even if only part of the cache was reusable.
+            if [ -s "$RUNNER_TEMP/native-seed/dependency-sources.tar.gz" ];then
+              source_flags+=(--dependency-sources "$RUNNER_TEMP/native-seed/dependency-sources.tar.gz")
             fi
             npm ci --ignore-scripts --no-audit --fund=false
             python3 scripts/fetch-access-modules.py --platform '${{ matrix.platform }}'

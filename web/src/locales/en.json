@@ -2756,5 +2756,18 @@
   "ruleOverlap.label": "Rule overlap",
   "ruleOverlap.full": "Earlier rules cover all addresses checked in this rule: {rules}. This rule may never be reached. Matching entries: {examples}.",
   "ruleOverlap.partial": "Some addresses are handled by earlier rules: {rules}. This rule may not apply to part of its traffic or devices. Matching entries: {examples}.",
-  "ruleOverlap.rulesAndOthers": "{rules} and others"
+  "ruleOverlap.rulesAndOthers": "{rules} and others",
+  "Observe DNS responder": "Observe DNS responder",
+  "DNS responder observation": "DNS responder observation",
+  "Off by default. The Akamai profile sends one UDP and one DoH query for whoami.akamai.net to each selected resolver through this connection. Answers describe recursive egress, not verified resolver identity.": "Off by default. The Akamai profile sends one UDP and one DoH query for whoami.akamai.net to each selected resolver through this connection. Answers describe recursive egress, not verified resolver identity.",
+  "Observation recorded": "Observation recorded",
+  "The DNS responder comparison could not be completed through this connection. This does not establish DNS interception.": "The DNS responder comparison could not be completed through this connection. This does not establish DNS interception.",
+  "The UDP and encrypted DNS queries reported different recursive exit addresses. A router, forwarding service or resolver network may explain this; interception is not proven.": "The UDP and encrypted DNS queries reported different recursive exit addresses. A router, forwarding service or resolver network may explain this; interception is not proven.",
+  "Only some resolver comparisons completed. Completed observations do not verify resolver identity; details are available in the JSON report.": "Only some resolver comparisons completed. Completed observations do not verify resolver identity; details are available in the JSON report.",
+  "The compared DNS queries reported the same recursive exit addresses. This does not verify the resolver identity: an intermediary can copy the answer.": "The compared DNS queries reported the same recursive exit addresses. This does not verify the resolver identity: an intermediary can copy the answer.",
+  "This optional Akamai query reports recursive DNS egress. Anycast and forwarders may change it. No independent gateway was tested; these observations cannot identify an operator or prove blocking.": "This optional Akamai query reports recursive DNS egress. Anycast and forwarders may change it. No independent gateway was tested; these observations cannot identify an operator or prove blocking.",
+  "Compare DNS using an encrypted resolver. Technical observations and path verification are available in the JSON report.": "Compare DNS using an encrypted resolver. Technical observations and path verification are available in the JSON report.",
+  "Invalid DNS identity profile.": "Invalid DNS identity profile.",
+  "DNS identity observation requires DNS checks.": "DNS identity observation requires DNS checks.",
+  "Off": "Off"
 }

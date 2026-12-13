@@ -65,7 +65,7 @@ export function exportDiagnosticReport(report,context={ids:new Map()}) {
       if(observed.chain)observed.chain=observed.chain.map(tag=>tag.startsWith('p-')?(tags.get(tag.replace(/-grp$/,'')) || 'other-gateway'):tag);
     }
   }
-  for(const key of ['uplinkControl','dnsMatrix','sniControl','speedtest','mtu','tlsVersions','http3','pairedTransfer','proxyStrategies','pathComparison'])if(copy[key])copy[key]=exportDiagnosticReport(copy[key],context);
+  for(const key of ['dnsIdentity','uplinkControl','dnsMatrix','sniControl','speedtest','mtu','tlsVersions','http3','pairedTransfer','proxyStrategies','pathComparison'])if(copy[key])copy[key]=exportDiagnosticReport(copy[key],context);
   if(copy.protocols?.attempts)copy.protocols=exportDiagnosticReport(copy.protocols,context);
   if(copy.failureInvestigation)copy.failureInvestigation=exportDiagnosticReport(copy.failureInvestigation,context);
   if(copy.targetReports)copy.targetReports=copy.targetReports.map(target=>exportDiagnosticReport(target,context));

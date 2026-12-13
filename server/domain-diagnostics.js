@@ -114,6 +114,10 @@ export async function diagnoseDomains({domains,local=false,checks,profile,signal
    }
   }
   }
+  if(checks.dnsIdentity && !endpointFailure && services.dnsIdentity){
+   const step={id:'dns-identity',kind:'dns-identity',state:'pending'};steps.push(step);
+   await run(step,signal=>services.dnsIdentity({signal}),value=>{report.dnsIdentity=value;});
+  }
   const allFailed=!local && !['tor','lantern','geph'].includes(profile?.engine) && !endpointFailure && report.attempts.length && report.attempts.every(row=>row.outcome==='failed');
   for(const [field,kind] of [['tlsFingerprints','tls-fingerprints'],['tlsRecords','tls-records']])if(checks[field]){
    if(allFailed && services[field]){
@@ -162,6 +166,7 @@ export async function diagnoseDomains({domains,local=false,checks,profile,signal
 
 // Use the same evidence rules as the final report, rather than probe completion.
 export function diagnosticStepOutcome(kind,value){
+ if(kind==='dns-identity')return value?.outcome==='observed'?'ok':value?.outcome || 'unavailable';
  if(kind==='geph')return value?.outcome || 'unavailable';
  if(kind==='lantern')return value?.outcome || 'unavailable';
  if(kind==='tor')return value?.outcome || 'unavailable';

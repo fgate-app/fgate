@@ -2873,5 +2873,18 @@
   "ruleOverlap.label": "规则重叠",
   "ruleOverlap.full": "较早的规则覆盖此规则中所有已检查的地址：{rules}。此规则可能不会被执行。匹配条目：{examples}。",
   "ruleOverlap.partial": "部分地址已由较早的规则处理：{rules}。此规则可能不适用于部分流量或设备。匹配条目：{examples}。",
-  "ruleOverlap.rulesAndOthers": "{rules} 等"
+  "ruleOverlap.rulesAndOthers": "{rules} 等",
+  "Observe DNS responder": "观察 DNS 解析器",
+  "DNS responder observation": "DNS 解析器观察",
+  "Off by default. The Akamai profile sends one UDP and one DoH query for whoami.akamai.net to each selected resolver through this connection. Answers describe recursive egress, not verified resolver identity.": "默认关闭。Akamai 配置通过此连接向每个选定的解析器发送一次 UDP 和一次 DoH 查询，域名为 whoami.akamai.net。答案表示递归 DNS 出口，不能验证解析器身份。",
+  "Observation recorded": "已记录观察结果",
+  "The DNS responder comparison could not be completed through this connection. This does not establish DNS interception.": "无法通过此连接完成 DNS 响应比较。这不能证明 DNS 被劫持。",
+  "The UDP and encrypted DNS queries reported different recursive exit addresses. A router, forwarding service or resolver network may explain this; interception is not proven.": "UDP 和加密 DNS 查询报告了不同的递归出口地址。这可能由路由器、转发服务或解析器网络造成，不能证明劫持。",
+  "Only some resolver comparisons completed. Completed observations do not verify resolver identity; details are available in the JSON report.": "仅完成了部分解析器比较。已完成的观察不能验证解析器身份，详情见 JSON 报告。",
+  "The compared DNS queries reported the same recursive exit addresses. This does not verify the resolver identity: an intermediary can copy the answer.": "比较的 DNS 查询报告了相同的递归出口地址。这不能验证解析器身份，中间设备可以复制答案。",
+  "This optional Akamai query reports recursive DNS egress. Anycast and forwarders may change it. No independent gateway was tested; these observations cannot identify an operator or prove blocking.": "此可选 Akamai 查询报告递归 DNS 出口。任播和转发器可能使其变化。未测试独立网关，因此这些观察不能识别运营商或证明封锁。",
+  "Compare DNS using an encrypted resolver. Technical observations and path verification are available in the JSON report.": "请使用加密解析器比较 DNS。技术观察和路径验证结果见 JSON 报告。",
+  "Invalid DNS identity profile.": "DNS 身份观察配置无效。",
+  "DNS identity observation requires DNS checks.": "请启用 DNS 检查后再观察解析器。",
+  "Off": "关闭"
 }

@@ -20,10 +20,11 @@ def download_asset(base,asset,path,expected_name):
  if path.stat().st_size!=asset['size'] or checksum!=asset['sha256']:raise ValueError('Release archive checksum mismatch')
 
 def main():
- p=argparse.ArgumentParser();p.add_argument('--install',action='store_true');p.add_argument('--version');p.add_argument('--output',type=pathlib.Path);p.add_argument('--sources-output',type=pathlib.Path);a=p.parse_args()
+ p=argparse.ArgumentParser();p.add_argument('--install',action='store_true');p.add_argument('--platform',choices=['linux-arm64','linux-amd64']);p.add_argument('--version');p.add_argument('--output',type=pathlib.Path);p.add_argument('--sources-output',type=pathlib.Path);a=p.parse_args()
  import platform
  target={'aarch64':'linux-arm64','arm64':'linux-arm64','x86_64':'linux-amd64'}.get(platform.machine())
  if platform.system()!='Linux' or not target:raise ValueError('Prepared installation requires Linux ARM64 or x86-64')
+ if a.platform and a.platform!=target:raise ValueError('Release platform does not match the build host')
  with tempfile.TemporaryDirectory(prefix='freedomgate-release-',dir='/var/tmp') as tmp:
   work=pathlib.Path(tmp)
   if a.version:version=a.version.removeprefix('v')

@@ -66,9 +66,12 @@ function availableIntersection(source,target,atom){
 export function analyzeRuleOverlaps(groups){
  const ordered=[...groups.filter(isGlobalBlock),...groups.filter(group=>!isGlobalBlock(group))].filter(group=>group.enabled!==false && !group.system);
  const compiled=ordered.map(compile),index=new PrefixIndex();for(const group of compiled)for(const record of group.records)index.add(record.atom.key,record);
+ // Specific exceptions above a broader suffix/range are intentional first-match
+ // routing. Warn only when an earlier entry covers a later entry, not merely
+ // because the later catch-all also includes the earlier, narrower destination.
  const warnings=new Map();let limited=false;
  for(let i=0;i<compiled.length;i++){const current=compiled[i],owners=new Set(),examples=new Set();let covered=0,matched=0,moreRules=false;limited ||= current.unsupported>0;
-  for(const record of current.records){let entire=false,hit=false;const candidates=index.matches(record.atom.key,i,64,()=>true,record.atom.kind!=='full');limited ||= !!candidates.truncated;for(const earlier of candidates){const common=intersection(earlier.atom,record.atom);if(!common||!scopesOverlap(earlier.devices,record.devices))continue;
+  for(const record of current.records){let entire=false,hit=false;const candidates=index.matches(record.atom.key,i,64,()=>true,false);limited ||= !!candidates.truncated;for(const earlier of candidates){const common=intersection(earlier.atom,record.atom);if(!common?.covers||!scopesOverlap(earlier.devices,record.devices))continue;
     const available=availableIntersection(earlier,record,common.atom);if(!available)continue;hit=true;if(owners.size<5)owners.add(earlier.groupId);else if(!owners.has(earlier.groupId))moreRules=true;if(examples.size<3)examples.add(common.atom.value.slice(0,160));if(!available.restricted&&common.covers&&scopeCovers(earlier.devices,record.devices))entire=true;
    }if(hit)matched++;if(entire)covered++;
   }

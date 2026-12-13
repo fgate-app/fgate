@@ -12,9 +12,10 @@ def layout(root,platform):
   geph=json.loads((root/'packaging/geph.lock.json').read_text());result['geph']=(geph['version'],root/'server/geph/bin'/platform/geph['version'])
  result['outline']=(outline['bridgeVersion'],root/'server/outline/bin'/platform)
  return result
-def inventory(root,platform,allow_missing=False):
+def inventory(root,platform,allow_missing=False,only=None):
  modules={}
  for id,(version,folder) in layout(root,platform).items():
+  if only is not None and id not in only:continue
   if allow_missing and not folder.exists():continue
   required=TOR_FILES if id=='tor' else ['lantern-headless','manifest.json','COPYING.txt','corresponding-source.tar.gz'] if id=='lantern' else ['geph-client','manifest.json','COPYING.txt','corresponding-source.tar.gz'] if id=='geph' else ['outline-bridge']
   if any(not (folder/name).is_file() for name in required):raise ValueError('Missing release bundle: '+id+' '+platform)

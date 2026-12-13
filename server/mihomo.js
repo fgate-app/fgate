@@ -1,3 +1,4 @@
+import {diagnoseDnsIdentity} from './dns-identity.js';
 import {TRANSIT_DNS_ERROR,dnsErrorDetails} from '../shared/dns-errors.js';
 import {validateTransitDns} from './transit-dns-safety.js';
 import {normalizeTransit,TRANSIT_EXCLUDED_SOURCES} from '../shared/network-transit.js';
@@ -571,6 +572,14 @@ export class MihomoSupervisor {
       report.path.externalConnection={state:'unavailable',reason:'configuration-changed'};
     }
     return report;
+  }
+
+  async diagnoseDnsIdentity(id,{signal,...options}={}){
+    if(this.state!=='running')throw Error('The engine is unavailable.');
+    const endpoint=this.locationEndpoints.get(id),fingerprint=gatewayFingerprint(this._routes.profiles || [],this._routes.configs || [],id);
+    return diagnoseDnsIdentity({...options,id,profiles:this._routes.profiles || [],endpoint,signal,
+      isCurrent:()=>this.state==='running' && this.locationEndpoints.get(id)===endpoint && gatewayFingerprint(this._routes.profiles || [],this._routes.configs || [],id)===fingerprint,
+      observe:context=>observeDiagnostic((path,request)=>this.controller(path,request),context)});
   }
 
   async diagnoseGatewayDns(id,{signal,...options}={}){

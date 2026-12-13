@@ -29,6 +29,9 @@ class ReuseTests(unittest.TestCase):
   (self.target/'server/outline/main.go').write_text('changed');self.assertEqual(set(reuse.reuse(self.source,self.target,'linux-arm64')),{'tor','lantern'})
  def test_changed_tor_lock_does_not_copy_old_tor(self):
   p=self.target/'packaging/tor.lock.json';data=json.loads(p.read_text());data['version']='2';p.write_text(json.dumps(data));self.assertNotIn('tor',reuse.reuse(self.source,self.target,'linux-arm64'))
+ def test_changed_tor_fetch_recipe_rebuilds_only_tor(self):
+  (self.target/'scripts/fetch-tor.py').write_text('changed extraction recipe')
+  self.assertEqual(set(reuse.reuse(self.source,self.target,'linux-arm64')),{'lantern','outline'})
  def test_progress_logging_and_node_only_changes_do_not_rebuild_modules(self):
   p=self.target/'scripts/build-lantern.py';p.write_text(p.read_text()+"\nmodule_stage('lantern','building',35)\n")
   (self.target/'scripts/install_support.py').write_text('new download adapter')
@@ -43,8 +46,26 @@ class ReuseTests(unittest.TestCase):
   env={k:v for k,v in os.environ.items() if not k.startswith('FREEDOMGATE_RESOURCE_')};env['PYTHONPATH']=str(root)
   result=subprocess.run([sys.executable,str(root/'scripts/fetch-modules.py'),'--platform','linux-arm64','--output',str(root/'modules')],env=env,capture_output=True,text=True)
   self.assertEqual(result.returncode,0,result.stderr);self.assertEqual(before,[p.stat().st_mtime_ns for p in [binary,manifest]])
+ def test_frp_cache_copies_only_requested_architecture_and_checks_elf(self):
+  assets={'version':'1','assets':{'linux-arm64':'a'*64,'linux-amd64':'b'*64}}
+  (self.target/'server/access-points/assets.json').write_text(json.dumps(assets))
+  for platform,machine in [('linux-arm64',183),('linux-amd64',62)]:
+   folder=self.source/'server/access-points/bin'/platform;folder.mkdir(parents=True)
+   elf=bytearray(20);elf[:6]=b'\x7fELF\x02\x01';elf[18:20]=machine.to_bytes(2,'little')
+   for name in ['frpc','frps']:(folder/name).write_bytes(elf)
+   (folder/'LICENSE').write_text('license')
+   (folder/'manifest.json').write_text(json.dumps({'version':'1','sha256':assets['assets'][platform],'files':{name:hashlib.sha256((folder/name).read_bytes()).hexdigest() for name in ['frpc','frps','LICENSE']}}))
+  self.assertIn('frp-linux-arm64',reuse.reuse(self.source,self.target,'linux-arm64'))
+  self.assertFalse((self.target/'server/access-points/bin/linux-amd64').exists())
+  shutil.rmtree(self.target/'server/access-points/bin/linux-arm64')
+  folder=self.source/'server/access-points/bin/linux-arm64';(folder/'frpc').write_bytes(b'wrong architecture')
+  manifest=json.loads((folder/'manifest.json').read_text());manifest['files']['frpc']=hashlib.sha256((folder/'frpc').read_bytes()).hexdigest();(folder/'manifest.json').write_text(json.dumps(manifest))
+  self.assertNotIn('frp-linux-arm64',reuse.reuse(self.source,self.target,'linux-arm64'))
  def test_tampered_or_wrong_architecture_cache_is_rejected(self):
-  (self.source/'server/outline/bin/linux-arm64/outline-bridge').write_bytes(b'bad');self.assertEqual(reuse.reuse(self.source,self.target,'linux-arm64'),[]);self.assertEqual(reuse.reuse(self.source,self.target,'linux-amd64'),[])
+  (self.source/'server/outline/bin/linux-arm64/outline-bridge').write_bytes(b'bad')
+  self.assertEqual(set(reuse.reuse(self.source,self.target,'linux-arm64')),{'tor','lantern'})
+  self.assertFalse((self.target/'server/outline/bin/linux-arm64').exists())
+  self.assertEqual(reuse.reuse(self.source,self.target,'linux-amd64'),[])
 
 class IntermediateModuleTests(unittest.TestCase):
  setUp=ReuseTests.setUp

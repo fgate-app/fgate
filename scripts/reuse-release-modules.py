@@ -26,7 +26,9 @@ def fingerprint(root,names):
 
 def reuse(source,target,platform):
     source,target=map(pathlib.Path,(source,target));result=[]
-    try:bundles.verify(source,platform)
+    try:
+        inventory=json.loads((source/'packaging/release-bundles'/(platform+'.json')).read_text())
+        if inventory.get('schema')!=1 or inventory.get('platform')!=platform:return result
     except (ValueError,OSError,KeyError):return result
     inputs={
         'geph':['packaging/geph.lock.json','server/geph/egress.rs','server/geph/COPYING.txt','scripts/build-geph.py','scripts/patch-geph.py'],
@@ -41,10 +43,12 @@ def reuse(source,target,platform):
         old_version,previous=old[name]
         if folder.exists():continue
         try:
+            actual=bundles.inventory(source,platform,only={name})['modules'][name]
+            if inventory['modules'].get(name)!=actual:continue
             if version!=old_version:continue
             if name=='tor':
                 a=json.loads((source/'packaging/tor.lock.json').read_text());b=json.loads((target/'packaging/tor.lock.json').read_text())
-                if a['platforms'][platform]!=b['platforms'][platform]:continue
+                if a['platforms'][platform]!=b['platforms'][platform] or fingerprint(source,['scripts/fetch-tor.py'])!=fingerprint(target,['scripts/fetch-tor.py']):continue
             elif fingerprint(source,names)!=fingerprint(target,names):continue
             if name=='outline':
                 a=json.loads((source/'packaging/modules.lock.json').read_text())['bundledModules'];b=json.loads((target/'packaging/modules.lock.json').read_text())['bundledModules']
@@ -55,8 +59,12 @@ def reuse(source,target,platform):
     assets=json.loads((target/'server/access-points/assets.json').read_text())
     helper=load_module('frp_cache','fetch-access-modules.py')
     for arch,sha in assets['assets'].items():
+        if arch!=platform:continue
         old_folder=source/'server/access-points/bin'/arch;folder=target/'server/access-points/bin'/arch
         if not folder.exists() and helper.valid_cache(old_folder,assets['version'],sha):
+            try:
+                if any(bundles.elf_architecture(old_folder/name)!=platform for name in ['frpc','frps']):continue
+            except (OSError,ValueError):continue
             folder.parent.mkdir(parents=True,exist_ok=True);shutil.copytree(old_folder,folder);public_tree(folder);result.append('frp-'+arch)
     return result
 

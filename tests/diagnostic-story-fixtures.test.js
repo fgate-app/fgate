@@ -23,6 +23,6 @@ test('diagnostic text catalogs exercise every check message from the real summar
 test('all-checks modal has distinct domains and results for every enabled option',()=>{
  const groups=diagnosticGroups(allChecksReport),ids=new Set(groups.flatMap(group=>group.cards.map(card=>card.id.split(':')[0])));
  assert.equal(groups.filter(group=>group.domain).length,3);
- for(const id of ['server','server-resolvers','packets','mtu','tls-fingerprints','tls-records','protocols','speedtest','paired-transfer','blocklist','internet','dns-direct','dns-gateway','sni-direct','sni-gateway','downloads','tls-versions','http3','websites'])assert.ok(ids.has(id),id);
+ for(const id of ['dns-identity','server','server-resolvers','packets','mtu','tls-fingerprints','tls-records','protocols','speedtest','paired-transfer','blocklist','internet','dns-direct','dns-gateway','sni-direct','sni-gateway','downloads','tls-versions','http3','websites'])assert.ok(ids.has(id),id);
  assert.deepEqual(allChecksReport.targetReports.map(row=>new URL(row.attempts[0].url).hostname),allChecksReport.domains);
 });

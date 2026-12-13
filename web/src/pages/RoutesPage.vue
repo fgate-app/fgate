@@ -283,10 +283,10 @@ defineExpose({performEntityAction,createEntity:()=>{if(can('settings:write'))ope
             </thead>
             <tbody>
               <tr v-if="!loading && !filteredGroups.length"><td :colspan="showRuleDevices?6:5" class="table-empty">{{t(filterActive?'Ничего не найдено':'Групп пока нет')}}</td></tr>
-              <tr v-for="group in filteredGroups" :key="group.id" :class="['route-rule-row',{'has-overlap':!!warningFor(group)}]" :data-row-key="group.id" :data-row-movable="!group.system && !isGlobalBlock(group)" data-testid="route-group-row" @click="onGroupRow(group,$event)">
+              <tr v-for="group in filteredGroups" :key="group.id" class="route-rule-row" :data-row-key="group.id" :data-row-movable="!group.system && !isGlobalBlock(group)" data-testid="route-group-row" @click="onGroupRow(group,$event)">
                 <td class="toggle-cell" @click.stop><AppSwitch size="s" :model-value="group.enabled!==false" :label="t('Включено')+': '+ group.name" hide-label :disabled="busy || !can('settings:write')" @update:model-value="toggleRoute('groups',group,$event)" /></td>
                 <td class="name-cell">
-                  <div class="rule-name"><RuleServiceIcon :rule="group"/><span class="field-label"><strong>{{group.name}}</strong><AppFieldHelp v-if="warningFor(group)" icon="warning" hover :label="t('ruleOverlap.label')" :text="overlapHelp(group)" data-testid="rule-overlap-warning" /></span></div>
+                  <div class="rule-name"><RuleServiceIcon :rule="group"/><span class="rule-title"><strong>{{group.name}}</strong><AppFieldHelp v-if="warningFor(group)" icon="warning" hover :label="t('ruleOverlap.label')" :text="overlapHelp(group)" data-testid="rule-overlap-warning" /></span></div>
                 </td>
                 <td v-if="showRuleDevices" data-testid="rule-devices"><AppTableValue :value="group.devices?.length?group.devices.join(', '):''" /></td>
                 <td>
@@ -387,8 +387,8 @@ defineExpose({performEntityAction,createEntity:()=>{if(can('settings:write'))ope
 </template>
 
 <style scoped>
-.route-rule-row.has-overlap:not(:hover){background:var(--color-warning-surface)}
 .rule-name{display:flex;align-items:center;gap:var(--space-3);min-width:0}
+.rule-title{display:inline-flex;align-items:center;gap:var(--space-1);min-width:0}
 .rule-name strong{overflow-wrap:anywhere}
 .route-row-actions{display:flex;justify-content:flex-end;align-items:center;gap:var(--space-2)}
 .route-destination{display:flex;align-items:center;gap:var(--space-2);color:var(--color-text-primary);min-width:0}

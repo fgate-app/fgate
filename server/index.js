@@ -1,3 +1,4 @@
+import {dnsIdentityProfile} from '../shared/dns-identity.js';
 import {RuleOverlapService} from './rule-overlap-service.js';
 import {refreshDomainRouting} from './domain-catalog-routing.js';
 import {routePresetPreparation} from './route-presets.js';
@@ -505,9 +506,10 @@ export function createServer(store, { supervisor = null, filter = null, interfac
         if(!supervisor?.diagnoseGateway)return send(503,{error:'Diagnostics are unavailable.'});
         if(diagnosticRunning)return send(409,{error:'Diagnostics are already running.'});
         if(body.domains!==undefined){
-          let domains,providers,endpointDns,dnsFamily;
+          let domains,providers,endpointDns,dnsFamily,identityProfile;
           try{
             domains=normalizeDiagnosticDomains(body.domains);
+            identityProfile=dnsIdentityProfile(body.dnsIdentityProfile);if(identityProfile && body.dns!==true)throw Error('DNS identity observation requires DNS checks.');
             dnsFamily=body.dnsFamily ?? 4;if(![4,6].includes(dnsFamily))throw Error('Invalid DNS transport family.');
             providers=dnsMatrixProviders(body.dnsProviders).map(row=>row.id);
             const source=body.endpointDnsSource ?? 'doh';
@@ -516,8 +518,8 @@ export function createServer(store, { supervisor = null, filter = null, interfac
           }catch(error){return send(400,{error:error.message});}
           const controller=new AbortController(),abort=()=>controller.abort();
           const streaming=req.headers.accept==='application/x-ndjson';
-          const checks={https:true,tlsRecords:!localDiagnostic && !['tor','lantern','geph'].includes(diagnosticProfile.engine) && body.tlsRecords===true,tlsFingerprints:!localDiagnostic && !['tor','lantern','geph'].includes(diagnosticProfile.engine) && body.tlsFingerprints===true,endpoint:!localDiagnostic && !['tor','lantern','geph'].includes(diagnosticProfile.engine) && body.endpoint===true,uplink:!localDiagnostic && body.uplink===true,dns:body.dns===true,sni:body.sni===true,transfer:body.transfer===true,tlsVersions:body.tlsVersions===true,http3:body.http3===true && !gatewayUsesTcpOnly(store.profiles(),id),mtu:!localDiagnostic && !['tor','lantern','geph'].includes(diagnosticProfile.engine) && body.endpoint===true && body.mtu===true,pairedTransfer:!localDiagnostic && body.pairedTransfer===true,speedtest:body.speedtest===true,protocols:body.protocols===true};
-          const parameters={domains,...(checks.tlsVersions || checks.http3?{protocolDns:{provider:providers[0],family:4}}:{}),...(checks.dns?{dns:{providers,family:dnsFamily}}:{}),...(checks.endpoint?{endpoint:{...endpointDns,providers:[...new Set([endpointDns.provider,...(body.dnsProviders?providers:[])])].slice(0,2),tcpCapture:body.tcpCapture===true}}:{})};
+          const checks={https:true,dnsIdentity:!!identityProfile,tlsRecords:!localDiagnostic && !['tor','lantern','geph'].includes(diagnosticProfile.engine) && body.tlsRecords===true,tlsFingerprints:!localDiagnostic && !['tor','lantern','geph'].includes(diagnosticProfile.engine) && body.tlsFingerprints===true,endpoint:!localDiagnostic && !['tor','lantern','geph'].includes(diagnosticProfile.engine) && body.endpoint===true,uplink:!localDiagnostic && body.uplink===true,dns:body.dns===true,sni:body.sni===true,transfer:body.transfer===true,tlsVersions:body.tlsVersions===true,http3:body.http3===true && !gatewayUsesTcpOnly(store.profiles(),id),mtu:!localDiagnostic && !['tor','lantern','geph'].includes(diagnosticProfile.engine) && body.endpoint===true && body.mtu===true,pairedTransfer:!localDiagnostic && body.pairedTransfer===true,speedtest:body.speedtest===true,protocols:body.protocols===true};
+          const parameters={domains,...(checks.dnsIdentity?{dnsIdentity:{profile:identityProfile.id}}:{}),...(checks.tlsVersions || checks.http3?{protocolDns:{provider:providers[0],family:4}}:{}),...(checks.dns?{dns:{providers,family:dnsFamily}}:{}),...(checks.endpoint?{endpoint:{...endpointDns,providers:[...new Set([endpointDns.provider,...(body.dnsProviders?providers:[])])].slice(0,2),tcpCapture:body.tcpCapture===true}}:{})};
           const startedAt=new Date().toISOString();let environment;
           const identity=()=>{let value;try{value=supervisor.gatewayLocations?.get(diagnosticProfile);}catch{}return {state:value?.status==='ok'?'available':'unavailable',observation:'cached-gateway-location',...(value?.status==='ok'?Object.fromEntries(['ip','country','countryCode','city','provider','asn','source','checkedAt'].map(key=>[key,value[key] ?? null])):{})};};
           const decorate=(report,finishedAt=null)=>diagnosticMetadata(report,{environment,startedAt,finishedAt,checks,parameters:(report.torConnection && report.torConnection.outcome!=='ok' || report.lanternConnection && report.lanternConnection.outcome!=='ok' || report.gephConnection && report.gephConnection.outcome!=='ok')?Object.fromEntries(Object.entries(parameters).filter(([key])=>key!=='domains')):parameters});
@@ -567,6 +569,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
                 tlsRecords:options=>isolatedTls(diagnosticRecords,recordActions,options),
                 strategies:({signal,onProgress,endpoint,domain})=>{const snapshot=store.profileSnapshot(id),initial=proxySnapshotFingerprint(snapshot);return diagnosticStrategies({snapshot,endpoint,domain,signal,onProgress,isCurrent:()=>proxySnapshotFingerprint(store.profileSnapshot(id))===initial});},
                 dnsDirect:(request,options)=>diagnosticDns({...request,providers,family:dnsFamily},options),
+                dnsIdentity:options=>supervisor.diagnoseDnsIdentity(id,{...options,profile:identityProfile?.id,providers,family:dnsFamily}),
                 dnsGateway:options=>supervisor.diagnoseGatewayDns(id,{...options,providers,family:dnsFamily}),
                 sniDirect:(request,options)=>Promise.resolve(diagnosticSni({...request,fakeIpRanges},options)).then(summarizeSni),
                 sniGateway:options=>supervisor.diagnoseGatewaySni(id,{...options,fakeIpRanges}),

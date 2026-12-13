@@ -56,6 +56,7 @@ const protocolCases=[
 const hostingMetadata={loaded:true,fetchedAt:'2026-12-05T13:14:15Z',sha256:'1234567890abcdef'};
 const hostingAddress=(state,extra={})=>({address:'192.0.2.10',state,...extra});
 export const diagnosticCatalogs={
+ dnsIdentity:{id:'dns-identity',variants:['unavailable','same','different','partial'].map(kind=>variant(kind,{dnsIdentity:{outcome:kind==='unavailable'?'unavailable':kind==='partial'?'partial':'observed',comparisons:kind==='unavailable'?[]:[{state:'observed',identityAnswerDiffers:kind==='different'}]}}))},
  hosting:{id:'website-hosting',summarize:report=>[diagnosticHosting(report.cdn)],variants:[
   variant('No server address',{cdn:{metadata:hostingMetadata,addresses:[]}}),
   variant('Cloudflare found',{cdn:{metadata:hostingMetadata,addresses:[hostingAddress('in-source')]}}),
@@ -105,6 +106,7 @@ export function catalogCards(key){
 
 const pick=(key,index=0)=>diagnosticCatalogs[key].variants[index].report;
 export const allChecksReport={
+ ...pick('dnsIdentity',2),
  gatewayKind:'proxy',domains:['example.com','example.org','example.net'],attempts:[good,failed,{url:'https://example.net/',outcome:'unavailable'}],
  egressIdentity:{ip:'192.0.2.42',country:'Netherlands',city:'Amsterdam',provider:'Example network',asn:'AS64496'},
  endpointControl:{port:443,bootstrap:{state:'ok',resolvers:[{provider:'demo',attempts:[{...dnsGood,pathVerified:true}]}]},results:[{address:'192.0.2.10',state:'ok',attempts:[{tcpCapture:captureCases[2]}]}]},

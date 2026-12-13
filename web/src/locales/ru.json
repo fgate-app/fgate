@@ -2756,5 +2756,18 @@
   "ruleOverlap.label": "Перекрытие правил",
   "ruleOverlap.full": "Более ранние правила перекрывают все проверенные адреса этого правила: {rules}. До него очередь может не дойти. Совпадающие записи: {examples}.",
   "ruleOverlap.partial": "Часть адресов уже обрабатывают более ранние правила: {rules}. Это правило может не сработать для части трафика или устройств. Совпадающие записи: {examples}.",
-  "ruleOverlap.rulesAndOthers": "{rules} и другие"
+  "ruleOverlap.rulesAndOthers": "{rules} и другие",
+  "Observe DNS responder": "Наблюдение за DNS-резолвером",
+  "DNS responder observation": "Наблюдение за DNS-резолвером",
+  "Off by default. The Akamai profile sends one UDP and one DoH query for whoami.akamai.net to each selected resolver through this connection. Answers describe recursive egress, not verified resolver identity.": "По умолчанию выключено. Профиль Akamai отправляет каждому выбранному резолверу по одному UDP- и DoH-запросу whoami.akamai.net через это подключение. Ответы показывают выход рекурсивного DNS, но не подтверждают личность резолвера.",
+  "Observation recorded": "Наблюдение сохранено",
+  "The DNS responder comparison could not be completed through this connection. This does not establish DNS interception.": "Сравнить ответы DNS через это подключение не удалось. Это не доказывает перехват DNS.",
+  "The UDP and encrypted DNS queries reported different recursive exit addresses. A router, forwarding service or resolver network may explain this; interception is not proven.": "UDP-запрос и защищённый DNS-запрос показали разные адреса выхода DNS. Причиной может быть роутер, пересылка запросов или устройство сети резолвера. Перехват не доказан.",
+  "Only some resolver comparisons completed. Completed observations do not verify resolver identity; details are available in the JSON report.": "Завершилась только часть сравнений. По этим наблюдениям нельзя подтвердить, что ответил именно выбранный DNS-сервер. Подробности есть в JSON-отчёте.",
+  "The compared DNS queries reported the same recursive exit addresses. This does not verify the resolver identity: an intermediary can copy the answer.": "Сравниваемые DNS-запросы показали одинаковые адреса выхода. Это не подтверждает, что ответил именно выбранный DNS-сервер: посредник может повторить такой ответ.",
+  "This optional Akamai query reports recursive DNS egress. Anycast and forwarders may change it. No independent gateway was tested; these observations cannot identify an operator or prove blocking.": "Дополнительный тест Akamai показывает, с каких адресов DNS-сервис отправляет запросы дальше. Они могут меняться из-за пересылки запросов и устройства сети. Независимое подключение не проверялось: эти данные не позволяют определить оператора или доказать блокировку.",
+  "Compare DNS using an encrypted resolver. Technical observations and path verification are available in the JSON report.": "Сравните работу DNS через защищённый резолвер. Технические наблюдения и проверка пути доступны в JSON-отчёте.",
+  "Invalid DNS identity profile.": "Неверный профиль наблюдения DNS.",
+  "DNS identity observation requires DNS checks.": "Для наблюдения за DNS включите проверку резолверов.",
+  "Off": "Выключено"
 }
