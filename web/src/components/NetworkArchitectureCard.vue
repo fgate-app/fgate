@@ -1,7 +1,7 @@
 <script setup>
 import {computed,onBeforeUnmount,onMounted,ref,useId,watch,nextTick} from 'vue';
 import {mdiWifi,mdiEthernet,mdiLaptop,mdiCellphone,mdiTelevision,mdiMinus,mdiPlus,mdiFitToScreenOutline} from '@mdi/js';
-import AppDataCard from './AppDataCard.vue';
+import NetworkArchitectureFrame from './NetworkArchitectureFrame.vue';
 import AppButton from './AppButton.vue';
 import AppIcon from './AppIcon.vue';
 import AppSelect from './AppSelect.vue';
@@ -12,7 +12,7 @@ import ProtocolIcon from './ProtocolIcon.vue';
 import {readNetworkMapView,writeNetworkMapView} from '../lib/network-map-view.js';
 import {formatNetworkRate} from '../lib/network-traffic.js';
 import {usePreferences} from '../preferences.js';
-const props=defineProps({graph:{type:Object,required:true},nodeActions:Function,actionsBusy:Boolean,createActions:{type:Array,default:()=>[]}});
+const props=defineProps({fullPage:Boolean,graph:{type:Object,required:true},nodeActions:Function,actionsBusy:Boolean,createActions:{type:Array,default:()=>[]}});
 const emit=defineEmits(['node-action','create']);
 const {t,locale}=usePreferences();
 const mapMenu=ref(),menuActions=ref([]),menuNode=ref(null);let menuRequest=0;
@@ -83,9 +83,11 @@ function flag(code){return [...code].map(letter=>String.fromCodePoint(letter.cha
 function fit(){
  closeMapMenu();
  if(!viewport.value)return;
- const {width,height}=viewport.value.getBoundingClientRect();
- scale.value=Math.min((width-32)/canvasWidth.value,(height-32)/canvasHeight.value,1);
- offset.value={x:(width-canvasWidth.value*scale.value)/2,y:(height-canvasHeight.value*scale.value)/2};
+ const bounds=viewport.value.getBoundingClientRect(),{width,height}=bounds;
+ const overlays=props.fullPage?[viewport.value.closest('main')?.querySelector(':scope>header')]:[];
+ const top=Math.max(16,...overlays.filter(Boolean).map(element=>element.getBoundingClientRect().bottom-bounds.top+16));
+ scale.value=Math.min((width-32)/canvasWidth.value,(height-top-16)/canvasHeight.value,1);
+ offset.value={x:(width-canvasWidth.value*scale.value)/2,y:top+(height-top-16-canvasHeight.value*scale.value)/2};
 }
 function zoom(factor,point){
  closeMapMenu();
@@ -178,7 +180,7 @@ watch(()=>props.graph.nodes,nodes=>{if(selected.value&&!nodes.some(node=>node.id
 onBeforeUnmount(()=>{menuRequest++;resizeObserver?.disconnect();clearTimeout(viewSaveTimer);persistView();window.removeEventListener('pagehide',persistView);});
 </script>
 <template>
- <AppDataCard class="architecture-card" :title="t('architecture.title')">
+ <NetworkArchitectureFrame class="architecture-card" :full-page="fullPage" :class="{'is-full-page':fullPage}" :title="t('architecture.title')">
   <template #title><AppIcon name="network" class="architecture-title-icon"/><h3>{{t('architecture.title')}}</h3></template>
   <template #actions>
    <div class="architecture-search"><AppSelect data-testid="architecture-search" :model-value="searchQuery" :options="searchOptions" editable :min-search-length="1" :disabled="graph.loading" size="s" :label="t('architecture.search')" :placeholder="t('architecture.search')" @update:model-value="searchText" @select="searchChoose"/></div>
@@ -246,7 +248,7 @@ onBeforeUnmount(()=>{menuRequest++;resizeObserver?.disconnect();clearTimeout(vie
    <span class="architecture-control-divider"/>
    <AppButton variant="secondary" size="s" icon-only :aria-label="t('architecture.fit')" :title="t('architecture.fit')" @click="fit"><svg viewBox="0 0 24 24" class="app-icon"><path :d="mdiFitToScreenOutline" fill="currentColor"/></svg></AppButton>
   </div>
- </AppDataCard>
+ </NetworkArchitectureFrame>
 </template>
 <style scoped>
 .architecture-card{--architecture-neutral-wire:color-mix(in srgb,var(--color-border) 65%,transparent);position:relative;overflow:hidden;min-width:0}
@@ -257,6 +259,8 @@ onBeforeUnmount(()=>{menuRequest++;resizeObserver?.disconnect();clearTimeout(vie
 
 
 .architecture-viewport{position:relative;height:760px;overflow:hidden;touch-action:none;cursor:grab;background-color:var(--color-page);background-image:radial-gradient(var(--color-border) .8px,transparent .8px);background-size:20px 20px;outline:none}
+.architecture-card.is-full-page{position:absolute;inset:0}
+.architecture-card.is-full-page .architecture-viewport{height:100%}
 .architecture-loading{position:absolute;inset:0;z-index:5;display:grid;place-items:center;pointer-events:none}
 .architecture-loading :deep(.app-spinner){width:var(--space-8);height:var(--space-8)}
 .architecture-empty{position:absolute;inset:0;display:grid;place-content:center;color:var(--color-text-muted);font-size:var(--font-size-body)}

@@ -20,7 +20,7 @@ export const Incident={args:{graph:networkArchitectureDemo()}};
 export const Healthy={args:{graph:networkArchitectureDemo('healthy')}};
 export const Mobile={...Incident,globals:{viewport:{value:'mobile1',isRotated:false}}};
 export const InOverview={render:()=>({
- components:{NetworkArchitectureCard,OverviewDashboard},
- setup(){const snapshot=currentNetworkSnapshot();return {graph:currentNetworkArchitecture(),metrics:{traffic:{uploadRate:1800000,downloadRate:33200000,uploadTotal:1280000000,downloadTotal:24200000000,connections:142},counts:{gateways:snapshot.profiles.length,devices:snapshot.clients.filter(client=>!client.remote&&client.online===true).length,accessPoints:new Set(snapshot.clients.map(client=>client.accessPointId).filter(Boolean)).size}},samples:Array.from({length:40},(_,i)=>({time:Date.now()-(39-i)*5000,download:23000000+Math.sin(i*.3)*8000000,upload:1500000+Math.sin(i*.4)*500000,cpu:12+Math.sin(i*.2)*5,memory:36+Math.sin(i*.1)*2}))};},
- template:'<OverviewDashboard :architecture-graph="graph" :metrics="metrics" :samples="samples"/>',
+ components:{OverviewDashboard},
+ setup(){const snapshot=currentNetworkSnapshot();return {metrics:{traffic:{uploadRate:1800000,downloadRate:33200000,uploadTotal:1280000000,downloadTotal:24200000000,connections:142},counts:{gateways:snapshot.profiles.length,devices:snapshot.clients.filter(client=>!client.remote&&client.online===true).length,accessPoints:new Set(snapshot.clients.map(client=>client.accessPointId).filter(Boolean)).size}},samples:Array.from({length:40},(_,i)=>({time:Date.now()-(39-i)*5000,download:23000000+Math.sin(i*.3)*8000000,upload:1500000+Math.sin(i*.4)*500000,cpu:12+Math.sin(i*.2)*5,memory:36+Math.sin(i*.1)*2}))};},
+ template:'<OverviewDashboard :metrics="metrics" :samples="samples"/>',
 })};

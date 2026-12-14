@@ -8,15 +8,19 @@ export function buildNetworkArchitectureLayout(data,options={}){
  const modules=moduleOrder.map(id=>byId.get('module:'+id)).filter(Boolean);
  const filter=byId.get('module:adguard'),frp=byId.get('module:frp');
  const protocolFor=node=>{const profile=(data.profiles || []).find(profile=>'gateway:'+profile.id===node.id);return ['direct','tor','lantern','geph','zapret'].includes(profile?.engine)?profile.engine:profile?.protocol || 'other';};
- // Preserve the same source/target order across this band. All exits served by
- // one module stay adjacent; mixed connection groups follow individual exits.
+ // Enabled exits come first; module order stays stable within each section.
  const ranks=new Map(modules.map((module,index)=>[module.id,index]));
  const exitRank=node=>{
   const source=base.edges.find(edge=>edge.target===node.id&&ranks.has(edge.source))?.source;
   return ranks.get(source) ?? modules.length;
  };
- const exits=base.nodes.filter(node=>node.kind==='gateway').sort((a,b)=>exitRank(a)-exitRank(b));
- const connectionGroups=base.nodes.filter(node=>node.kind==='gatewayGroup').map(node=>({...node,icon:'public'}));
+ const enabledFirst=(a,b)=>Number(a.state==='disabled')-Number(b.state==='disabled');
+ const exits=base.nodes.filter(node=>node.kind==='gateway').sort((a,b)=>enabledFirst(a,b)||exitRank(a)-exitRank(b));
+ const blockedRules=new Set(['groups','devices'].flatMap(kind=>(data.rules?.[kind] || []).filter(row=>row.routeId==='block').map(row=>'rule:'+kind+':'+row.id)));
+ const rules=base.nodes.filter(node=>node.kind==='rule');
+ const ruleRank=node=>node.state==='disabled'?2:blockedRules.has(node.id)?1:0;
+ const displayRules=rules.sort((a,b)=>ruleRank(a)-ruleRank(b));
+ const connectionGroups=base.nodes.filter(node=>node.kind==='gatewayGroup').sort(enabledFirst).map(node=>({...node,icon:'public'}));
 
  // World-coordinate equivalent of space-4 between separate module cards.
  const standaloneGap=16,modulesY=126+(filter?94+standaloneGap:0),frpY=modulesY+modules.length*94+standaloneGap;
@@ -30,7 +34,7 @@ export function buildNetworkArchitectureLayout(data,options={}){
   {key:'architecture.modules',x:moduleX,nodes:[...modules,...(frp?[frp]:[])]},
   {key:'architecture.gateways',x:gatewayX,nodes:exits},
   {key:'architecture.connectionGroup',x:groupX,nodes:connectionGroups},
-  {key:'architecture.rules',x:ruleX,nodes:base.nodes.filter(node=>node.kind==='rule')},
+  {key:'architecture.rules',x:ruleX,nodes:displayRules},
   {key:'architecture.clients',x:clientX,nodes:base.nodes.filter(node=>node.kind==='device')},
  ];
  const nodes=categories.flatMap(category=>category.nodes.map((node,index)=>({

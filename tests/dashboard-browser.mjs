@@ -7,7 +7,7 @@ try{
  await page.goto('http://127.0.0.1:18879/',{waitUntil:'networkidle'});await page.getByLabel('Username').fill('admin');await page.getByLabel('Password',{exact:true}).fill('test password 12345');await page.getByRole('button',{name:'Create administrator'}).click();
  await page.getByTestId('overview-dashboard').waitFor();
  const deviceCount=page.locator('.overview-counts .stat-card').filter({hasText:'Connected devices'}).locator('b');await expect(deviceCount).toHaveText('2');await page.getByTestId('top-proxy').getByText('Test proxy',{exact:true}).waitFor();assert.equal(await page.locator('aside nav').getByRole('button',{name:'System dashboard',exact:true}).count(),0);
- assert.equal(await page.locator('.overview-metrics').count(),0);assert.equal(await page.locator('.overview-dashboard > :first-child').evaluate(node=>node.classList.contains('architecture-card')),true);assert.equal(await page.locator('.overview-counts .stat-card').count(),3);assert.equal(await page.locator('.overview-dashboard .dashboard-chart svg').count(),4);
+ assert.equal(await page.locator('.overview-metrics').count(),0);assert.equal(await page.locator('.overview-dashboard .architecture-card').count(),0);assert.equal(await page.locator('.overview-counts .stat-card').count(),3);assert.equal(await page.locator('.overview-dashboard .dashboard-chart svg').count(),4);
  assert.equal(await page.locator('.overview-charts .data-card-title>.app-icon').count(),5);assert.equal(new Set(await page.locator('.overview-chart-icon path').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('d')))).size,5);
  async function alignedTitles(){
   const offsets=await page.locator('.overview-charts .data-card-title').evaluateAll(nodes=>nodes.map(el=>{const icon=el.querySelector('svg').getBoundingClientRect(),title=el.querySelector('h3').getBoundingClientRect();return Math.abs(icon.y+icon.height/2-title.y-title.height/2);}));
@@ -34,5 +34,5 @@ try{
  await page.locator('aside nav').getByRole('button',{name:'Overview',exact:true}).click();await page.getByTestId('overview-dashboard').waitFor();assert.equal(reads,stopped+1,'overview reuses the existing samples');
  assert.ok(await page.locator('.overview-dashboard .dashboard-line').evaluateAll(paths=>paths.every(path=>path.getBBox().x>=0)),'returning after a long pause drops samples outside the chart window');
  await page.goto('http://127.0.0.1:18879/system',{waitUntil:'networkidle'});await page.getByTestId('overview-dashboard').waitFor();assert.equal(new URL(page.url()).pathname,'/overview');
- assert.deepEqual(errors,[]);console.log('Dashboard: map first, four charts and top proxy, counts, live samples, mobile, shared polling and legacy system redirect passed.');
+ assert.deepEqual(errors,[]);console.log('Dashboard: cards only, four charts and top proxy, counts, live samples, mobile, shared polling and legacy system redirect passed.');
 }finally{await browser?.close();child.kill();await new Promise(r=>child.once('exit',r));rmSync(folder,{recursive:true,force:true});}

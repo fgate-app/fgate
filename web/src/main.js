@@ -8,3 +8,5 @@ createApp(App).mount('#app');
 registerPwa();
 
 import './mobile.css';
+
+import './architecture-page.css';

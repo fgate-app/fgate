@@ -6,14 +6,11 @@ import AdGuardStatisticsCards from './AdGuardStatisticsCards.vue';
 import DashboardChart from './DashboardChart.vue';
 import TrafficChart from './TrafficChart.vue';
 import TopProxyCard from './TopProxyCard.vue';
-import NetworkArchitectureCard from './NetworkArchitectureCard.vue';
-const emit=defineEmits(['node-action','create']);
-defineProps({nodeActions:Function,actionsBusy:Boolean,createActions:Array,metrics:Object,samples:{type:Array,default:()=>[]},architectureGraph:{type:Object,default:()=>({nodes:[],edges:[],loading:true})}});const {t,locale}=usePreferences();
+defineProps({metrics:Object,samples:{type:Array,default:()=>[]}});const {t,locale}=usePreferences();
 const count=value=>Number.isFinite(value)?new Intl.NumberFormat(locale.value).format(value):'—';
 </script>
 <template>
  <div class="overview-dashboard" data-testid="overview-dashboard">
-  <NetworkArchitectureCard :graph="architectureGraph" :create-actions="createActions" @create="emit('create',$event)" :node-actions="nodeActions" :actions-busy="actionsBusy" @node-action="emit('node-action',$event)"/>
   <div class="overview-charts">
    <DashboardChartCard :title="t('Трафик')" icon="traffic" class="overview-traffic">
     <TrafficChart :samples="samples"/>

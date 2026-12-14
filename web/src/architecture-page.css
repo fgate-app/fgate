@@ -1,0 +1,13 @@
+.shell:has(>main.architecture-page)>aside{z-index:20}
+/* Full-page canvas keeps the standard heading coordinates and sidebar geometry. */
+.shell>main.architecture-page{--architecture-page-block:var(--space-7);--architecture-page-inline:var(--space-12);position:relative;max-width:none;height:100dvh;padding:0;overflow:hidden}
+.shell>main.architecture-page>header{position:absolute;z-index:11;inset-block-start:var(--architecture-page-block);inset-inline-start:var(--architecture-page-inline);inset-inline-end:var(--architecture-page-inline);margin:0;pointer-events:none}
+.architecture-page>header .page-heading{pointer-events:auto}
+.architecture-page>.alert{position:absolute;z-index:13;inset-inline:var(--architecture-page-inline);inset-block-start:var(--space-12)}
+@media(max-width:900px){
+ .shell:has(>main.architecture-page){height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+ .shell:has(>main.architecture-page)>.mobile-topbar{flex:none}
+ .shell>main.architecture-page,.shell.sidebar-collapsed>main.architecture-page{--architecture-page-block:var(--space-4);--architecture-page-inline:var(--space-4);padding:0;height:auto;flex:1;min-height:0}
+}
+
+@media(max-width:1100px){.shell>main.architecture-page>header{flex-direction:column;align-items:flex-start;gap:var(--space-4)}}

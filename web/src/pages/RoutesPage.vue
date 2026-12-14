@@ -1,8 +1,9 @@
 <script setup>
 import {isGlobalBlock} from '../../../shared/rule-devices.js';
-import AppFieldHelp from '../components/AppFieldHelp.vue';
 import RouteHealth from '../components/RouteHealth.vue';
-import {routeHealth} from '../lib/route-health.js';
+import ConnectionWarning from '../components/ConnectionWarning.vue';
+import {routeWarning,warningEnabled} from '../lib/connection-warnings.js';
+import {routeAssessment} from '../lib/route-health.js';
 import {formatBinaryBytes as bytes} from '../lib/traffic-format.js';
 import AppTableValue from '../components/AppTableValue.vue';
 import AppSwitch from '../components/AppSwitch.vue';
@@ -61,6 +62,7 @@ async function pollOverlaps(){const cycle=overlapCycle;overlapController=new Abo
  }catch{if(cycle===overlapCycle){overlapWarnings.value={};overlapComputedRevision=null;}delay=5000;}
  finally{if(cycle===overlapCycle)scheduleOverlaps(delay);}
 }
+const routeAssessments=computed(()=>new Map([...new Set([...routeGroups.value,...deviceRoutes.value].filter(warningEnabled).map(row=>row.routeId))].map(id=>{const assessment=routeAssessment(id,props.profiles,props.connectionGroups,props.telemetry),notice=routeWarning(id,props.profiles,props.connectionGroups,props.telemetry,assessment);return [id,{...assessment,notices:notice?[notice]:[]}];})));
 const ruleNames=computed(()=>new Map(routeGroups.value.map(row=>[row.id,row.name])));
 const warningFor=group=>Object.hasOwn(overlapWarnings.value,group.id)?overlapWarnings.value[group.id]:null;
 function overlapHelp(group){const warning=warningFor(group);if(!warning)return '';let rules=warning.earlierIds.map(id=>ruleNames.value.get(id)).filter(Boolean).join(', ');if(warning.moreRules)rules=t('ruleOverlap.rulesAndOthers',{rules});return t(warning.kind==='full'?'ruleOverlap.full':'ruleOverlap.partial',{rules,examples:warning.examples.join(', ')});}
@@ -286,11 +288,11 @@ defineExpose({performEntityAction,createEntity:()=>{if(can('settings:write'))ope
               <tr v-for="group in filteredGroups" :key="group.id" class="route-rule-row" :data-row-key="group.id" :data-row-movable="!group.system && !isGlobalBlock(group)" data-testid="route-group-row" @click="onGroupRow(group,$event)">
                 <td class="toggle-cell" @click.stop><AppSwitch size="s" :model-value="group.enabled!==false" :label="t('Включено')+': '+ group.name" hide-label :disabled="busy || !can('settings:write')" @update:model-value="toggleRoute('groups',group,$event)" /></td>
                 <td class="name-cell">
-                  <div class="rule-name"><RuleServiceIcon :rule="group"/><span class="rule-title"><strong>{{group.name}}</strong><AppFieldHelp v-if="warningFor(group)" icon="warning" hover :label="t('ruleOverlap.label')" :text="overlapHelp(group)" data-testid="rule-overlap-warning" /></span></div>
+                  <div class="rule-name"><RuleServiceIcon :rule="group"/><span class="rule-title"><strong>{{group.name}}</strong><ConnectionWarning v-if="warningEnabled(group)" :notices="routeAssessments.get(group.routeId)?.notices || []" :text="overlapHelp(group)" :test-id="warningFor(group)?'rule-overlap-warning':'connection-warning'" /></span></div>
                 </td>
                 <td v-if="showRuleDevices" data-testid="rule-devices"><AppTableValue :value="group.devices?.length?group.devices.join(', '):''" /></td>
                 <td>
-                  <div class="route-destination" data-testid="route-label"><RouteHealth :state="routeHealth(group.routeId,profiles,connectionGroups,telemetry)" /><AppTableValue :value="routeLabel(group.routeId)" /></div>
+                  <div class="route-destination" data-testid="route-label"><RouteHealth :state="routeAssessments.get(group.routeId)?.state" /><AppTableValue :value="routeLabel(group.routeId)" /></div>
                   <small v-if="usesZapret(group.routeId)" class="route-strategy" data-testid="group-zapret-strategy"><AppTableValue :value="groupStrategyLabel(group)" /></small>
                 </td>
                 <td data-testid="route-traffic"><span class="table-traffic-value" :title="routeTraffic('groups',group)"><AppTableValue :value="routeTraffic('groups',group)" /></span></td>
@@ -330,11 +332,11 @@ defineExpose({performEntityAction,createEntity:()=>{if(can('settings:write'))ope
               <tr v-for="device in filteredDevices" :key="device.id" data-testid="route-device-row" @click="onDeviceRow(device,$event)">
                 <td class="toggle-cell" @click.stop><AppSwitch size="s" :model-value="device.enabled!==false" :label="t('Включено')+': '+ device.name" hide-label :disabled="busy || !can('settings:write')" @update:model-value="toggleRoute('devices',device,$event)" /></td>
                 <td class="name-cell">
-                  <strong>{{device.name}}</strong>
+                  <span class="rule-title"><strong>{{device.name}}</strong><ConnectionWarning v-if="warningEnabled(device)" :notices="routeAssessments.get(device.routeId)?.notices || []" /></span>
                 </td>
                 <td>{{device.identifier}}</td>
                 <td>
-                  <div class="route-destination" data-testid="route-label"><RouteHealth :state="routeHealth(device.routeId,profiles,connectionGroups,telemetry)" /><AppTableValue :value="routeLabel(device.routeId)" /></div>
+                  <div class="route-destination" data-testid="route-label"><RouteHealth :state="routeAssessments.get(device.routeId)?.state" /><AppTableValue :value="routeLabel(device.routeId)" /></div>
                   <small v-if="usesZapret(device.routeId)" class="route-strategy"><AppTableValue :value="groupStrategyLabel(device)" /></small>
                 </td>
                 <td data-testid="route-traffic"><span class="table-traffic-value" :title="routeTraffic('devices',device)"><AppTableValue :value="routeTraffic('devices',device)" /></span></td>

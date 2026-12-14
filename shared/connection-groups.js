@@ -35,3 +35,6 @@ export function connectionGroupLocalExit(groups,profiles,id){
  const members=expandConnectionGroup(groups,id),engines=members.map(member=>profiles.find(p=>p.id===member)?.engine);
  return engines.length && engines.every(engine=>['direct','zapret'].includes(engine))?(engines.includes('zapret')?'zapret':'direct'):null;
 }
+
+// Policy identity for read-only membership snapshots; runtime members are deliberately excluded.
+export const groupMembershipKey=group=>JSON.stringify([group.kind || 'manual',group.enabled!==false,group.members || [],group.autoSettings || null,group.regionSettings || null]);

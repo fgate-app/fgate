@@ -1,4 +1,6 @@
 <script setup>
+import ConnectionWarning from '../components/ConnectionWarning.vue';
+import {groupWarnings} from '../lib/connection-warnings.js';
 import AppTag from '../components/AppTag.vue';
 import {isAutoGroup} from '../../../shared/auto-group.js';
 import AppSwitch from '../components/AppSwitch.vue';
@@ -15,7 +17,7 @@ import AppRowMenu from '../components/AppRowMenu.vue';
 import ConnectionGroupDialog from '../components/ConnectionGroupDialog.vue';
 import {isInteractive} from '../lib/interactions.js';
 import {usePreferences} from '../preferences.js';
-const props=defineProps(['groups','profiles','telemetry','api','run','can','askConfirm','busy','routeCount','loading']);
+const props=defineProps(['groups','profiles','telemetry','api','run','can','askConfirm','busy','routeCount','routeUsage','loading']);
 const emit=defineEmits(['changed','routes']);
 const {t}=usePreferences();
 const editor=ref({open:false,group:null,kind:'manual'});
@@ -34,6 +36,7 @@ function save(payload){props.run(async()=>{
  emit('changed');editor.value.open=false;
 });}
 const filterOpen=ref(false),filter=ref({query:''});
+const notices=computed(()=>new Map(props.groups.map(group=>[group.id,groupWarnings(group,props.profiles,props.groups,props.telemetry,{routes:props.routeUsage})])));
 const filteredGroups=computed(()=>props.groups.filter(group=>[group.name,...members(group).map(name)].join(' ').toLocaleLowerCase().includes(filter.value.query.trim().toLocaleLowerCase())));
 defineExpose({createEntity:()=>{if(props.can('profiles:write'))open(null);},performEntityAction:(id,value)=>{const group=props.groups.find(row=>row.id===id);if(group&&actions(group).some(action=>action.value===value&&!action.disabled))return select(group,value);}});
 </script>
@@ -45,7 +48,7 @@ defineExpose({createEntity:()=>{if(props.can('profiles:write'))open(null);},perf
       <thead><tr><th class="toggle-col" :aria-label="t('Включено')"></th><th>{{t('Название')}}</th><th class="gateway-members-col">{{t('Подключения')}}</th><th>{{t('Активное подключение')}}</th><th>{{t('Пинг')}}</th><th>{{t('Маршруты')}}</th><th class="actions-col filter-column-head"><AppGridFilterToggle :open="filterOpen" :active="!!filter.query" data-testid="toggle-gateway-group-filter" @toggle="filterOpen=!filterOpen" /></th></tr></thead>
       <tbody>
         <tr v-for="group in filteredGroups" :key="group.id" data-testid="connection-group-row" @click="!isInteractive($event) && can('profiles:write') && open(group)">
-          <td class="toggle-cell" @click.stop><AppSwitch size="s" :model-value="group.enabled!==false" :label="t('Включено')+': '+group.name" hide-label :disabled="busy || !can('profiles:write')" @update:model-value="toggle(group,$event)" /></td><td>{{group.name}}<span v-if="group.kind==='region'" class="group-type">{{t('Regional gateway group')}}</span></td><td><AppTableList :items="members(group).map(name)" /></td><td><AppTableValue  :value="telemetry?.groups?.[group.id]?.balanced?t('Multiple gateways'):name(telemetry?.groups?.[group.id]?.selectedId)" /><AppTag v-if="telemetry?.groups?.[group.id]?.controlCheck?.state==='error'" :label="t('Control check failed')" :title="t(telemetry.groups[group.id].controlCheck.reason==='control-request-failed'?'The control URL did not respond. Other websites may still be reachable.':'The gateway path was unavailable before the control check.')" size="s" /><AppTag v-if="telemetry?.groups?.[group.id]?.fallbackActive" :label="t('Reserve active')" size="s" /></td><td><ProxyLatency :history-key="'group:'+group.id" :metric="telemetry?.groups?.[group.id]" /></td>
+          <td class="toggle-cell" @click.stop><AppSwitch size="s" :model-value="group.enabled!==false" :label="t('Включено')+': '+group.name" hide-label :disabled="busy || !can('profiles:write')" @update:model-value="toggle(group,$event)" /></td><td><span class="group-title"><strong>{{group.name}}</strong><ConnectionWarning :notices="notices.get(group.id) || []" /></span><span v-if="group.kind==='region'" class="group-type">{{t('Regional gateway group')}}</span></td><td><AppTableList :items="members(group).map(name)" /></td><td><AppTableValue  :value="telemetry?.groups?.[group.id]?.balanced?t('Multiple gateways'):name(telemetry?.groups?.[group.id]?.selectedId)" /><AppTag v-if="telemetry?.groups?.[group.id]?.controlCheck?.state==='error'" :label="t('Control check failed')" :title="t(telemetry.groups[group.id].controlCheck.reason==='control-request-failed'?'The control URL did not respond. Other websites may still be reachable.':'The gateway path was unavailable before the control check.')" size="s" /><AppTag v-if="telemetry?.groups?.[group.id]?.fallbackActive" :label="t('Reserve active')" size="s" /></td><td><ProxyLatency :history-key="'group:'+group.id" :metric="telemetry?.groups?.[group.id]" /></td>
           <td data-testid="connection-group-route-count">{{routeCount?.(group.id) ?? 0}}</td><td class="actions-cell"><AppRowMenu v-if="actions(group).length" :actions="actions(group)" :label="t('Действия')" :disabled="busy" @select="select(group,$event)" /></td>
         </tr>
         <tr v-if="!filteredGroups.length"><td colspan="7" class="table-empty">{{t(filter.query?'Ничего не найдено':'Групп пока нет')}}</td></tr>
@@ -56,6 +59,7 @@ defineExpose({createEntity:()=>{if(props.can('profiles:write'))open(null);},perf
 </template>
 
 <style scoped>
+.group-title{display:inline-flex;align-items:center;gap:var(--space-1)}
 .group-type{display:block;font-weight:normal;color:var(--color-text-secondary)}
 .gateway-members-col{width:35%}
 </style>

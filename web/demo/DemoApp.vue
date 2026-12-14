@@ -15,6 +15,7 @@ import AppTabBar from '../src/components/AppTabBar.vue';
 import AppTab from '../src/components/AppTab.vue';
 import AppToast from '../src/components/AppToast.vue';
 import ConfirmDialog from '../src/components/ConfirmDialog.vue';
+import NetworkArchitectureCard from '../src/components/NetworkArchitectureCard.vue';
 import OverviewDashboard from '../src/components/OverviewDashboard.vue';
 import TrafficChart from '../src/components/TrafficChart.vue';
 import GatewaysPage from '../src/pages/GatewaysPage.vue';
@@ -28,8 +29,8 @@ import {notify} from '../src/lib/toasts.js';
 const {t,locale,theme,languageOptions}=usePreferences();
 const text=(en,ru)=>locale.value==='ru'?ru:en;
 const store=createDemoStore(localStorage),revision=ref(0),busy=ref(false),mobile=ref(false);
-const pages=['Обзор','Подключения','Клиенты','Маршруты','Журнал'];
-const paths={'Обзор':'overview','Подключения':'gateways','Клиенты':'devices','Маршруты':'rules','Журнал':'connections'};
+const pages=['Обзор','Архитектура сети','Подключения','Клиенты','Маршруты','Журнал'];
+const paths={'Обзор':'overview','Архитектура сети':'architecture','Подключения':'gateways','Клиенты':'devices','Маршруты':'rules','Журнал':'connections'};
 const page=ref('Обзор'),section=ref('gateways'),routeSection=ref('Домены и IP');
 function restore(){const [p,s]=location.hash.slice(1).split('/');page.value=pages.find(key=>paths[key]===p)||'Обзор';section.value=['groups','subscriptions'].includes(s)?s:'gateways';}
 restore();window.addEventListener('hashchange',restore);watch([page,section],()=>{location.hash=paths[page.value]+(page.value==='Подключения'&&section.value!=='gateways'?'/'+section.value:'');mobile.value=false;});
@@ -58,12 +59,13 @@ const modeLabel=computed(()=>text('Interactive demo · Changes stay in this brow
 <div class="shell demo-shell" :class="{'demo-menu-open':mobile}">
  <aside><a class="brand" href="#overview" @click="page='Обзор'"><BrandLogo/><span class="brand-wordmark">FreedomGate</span></a><AppNavigation :pages="pages" v-model="page"/><div class="aside-bottom"><TrafficChart compact :samples="samples"/><div class="form-section demo-preferences"><AppSelect v-model="locale" :label="t('Язык')" :options="languageOptions"/><AppSelect v-model="theme" :label="t('Тема')" :options="[{value:'dark',label:t('Тёмная')},{value:'light',label:t('Светлая')}]"/><AppButton variant="secondary" @click="reset">{{text('Reset demo','Сбросить демо')}}</AppButton></div></div></aside>
  <header class="mobile-topbar"><AppButton variant="blanc" icon-only :aria-label="t('Открыть меню')" @click="mobile=!mobile"><AppIcon name="menu"/></AppButton><a class="mobile-brand" href="#overview">FreedomGate Demo</a><AppButton variant="blanc" @click="locale=locale==='ru'?'en':'ru'">{{locale==='ru'?'EN':'RU'}}</AppButton></header>
- <main><header><div class="page-heading"><h1>{{t(page)}}</h1></div></header><div class="demo-notice" role="note">{{modeLabel}}</div>
- <OverviewDashboard v-if="page==='Обзор'" :metrics="metrics" :samples="samples" :architecture-graph="graph" :create-actions="architectureCreateActions({t,can})" :node-actions="()=>[]" @create="create"/>
+ <main :class="{'architecture-page':page==='Архитектура сети'}"><header><div class="page-heading"><h1>{{t(page)}}</h1></div><div v-if="page==='Архитектура сети'" id="architecture-page-actions" /></header><div class="demo-notice" role="note">{{modeLabel}}</div>
+ <OverviewDashboard v-if="page==='Обзор'" :metrics="metrics" :samples="samples" />
+ <NetworkArchitectureCard v-if="page==='Архитектура сети'" full-page :graph="graph" :create-actions="architectureCreateActions({t,can})" :node-actions="()=>[]" @create="create" />
  <template v-if="page==='Подключения'"><AppTabBar class="settings-tabs" v-model="section" :label="t('Подключения')" id="demo-gateways"><AppTab value="gateways">{{t('Подключения')}}</AppTab><AppTab value="subscriptions">{{t('Подписки')}}</AppTab><AppTab value="groups">{{t('Группы')}}</AppTab></AppTabBar>
  <GatewaysPage v-if="section==='gateways'" v-model:filter="filter" v-model:filter-open="filterOpen" :profiles="profiles" :busy="busy" :can="p=>p==='profiles:write'" :telemetry="telemetry" :api="api" :route-count="count" :actions="actions" :display-name="name" :exit-type="p=>p.engine==='direct'?t('прямой выход'):p.protocol.toUpperCase()" @add="editing=null;editor=true" @subscription="section='subscriptions';subscriptions.add()" @row="row" @toggle="(p,enabled)=>run(()=>api('profiles/'+p.id,{method:'PUT',body:JSON.stringify({enabled})}))" @action="gatewayAction"/>
  <ConnectionGroupsPage v-if="section==='groups'" ref="groupPage" :groups="groups" :profiles="profiles" :telemetry="telemetry" :api="api" :run="run" :can="can" :ask-confirm="askConfirm" :busy="busy" :route-count="count" @changed="refresh" @routes="id=>{routeFilter={connection:id,query:''};page='Маршруты'}"/>
- <GatewaySubscriptions ref="subscriptions" :api="api" :revision="revision" :active="section==='subscriptions'" @changed="refresh" @created="section='subscriptions'"/>
+ <GatewaySubscriptions ref="subscriptions" :api="api" :revision="profiles" :telemetry="telemetry" :active="section==='subscriptions'" @changed="refresh" @created="section='subscriptions'"/>
  </template>
  <RoutesPage v-if="page==='Маршруты'" ref="routePage" v-model="routeSection" v-model:filter="routeFilter" :api="api" :run="run" :can="can" :ask-confirm="askConfirm" :profiles="profiles" :connection-groups="groups" :telemetry="telemetry" :busy="busy"/>
  <ClientsSection v-if="page==='Клиенты'" v-model="clientFilter" :api="api" :run="run" :can="can" :busy="busy" @journal="c=>{journalFilter.client=c.ip;page='Журнал'}"/>

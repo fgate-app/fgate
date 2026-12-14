@@ -9,3 +9,5 @@ const lang=new URLSearchParams(location.search).get('lang');
 if(['en','ru'].includes(lang)){usePreferences().locale.value=lang;history.replaceState(null,'',location.pathname+location.hash);}
 configureInputViewport();
 createApp(DemoApp).mount('#app');
+
+import '../src/architecture-page.css';

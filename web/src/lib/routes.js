@@ -1,4 +1,4 @@
-export const pagePaths={'Обзор':'/overview','Подключения':'/connections','Клиенты':'/clients','Точки доступа':'/access-points','Журнал':'/journal'};
+export const pagePaths={'Обзор':'/overview','Архитектура сети':'/architecture','Подключения':'/connections','Клиенты':'/clients','Точки доступа':'/access-points','Журнал':'/journal'};
 export const routePaths={'Домены и IP':'domains','Устройства':'devices','Локальные маршруты':'local'};
 export const settingsPaths={'API':'api','Telegram':'telegram','Система':'system','Сеть':'network','Интерфейс':'interface','DNS':'dns','Модули и интеграции':'modules','Пользователи':'users','Поддержка SSH':'ssh','Логи':'logs','Аккаунт':'account'};
 export function locationFor(page,routeSection,settingsSection,connectionSection,clientSection){

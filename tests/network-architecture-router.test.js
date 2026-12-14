@@ -38,12 +38,12 @@ test('Tor, Lantern and zapret remain separate modules and gateways with their or
  }
  const ids=new Set([...graph.nodes.map(node=>node.id),...graph.nodeGroups.map(group=>group.id),...(graph.anchors || []).map(anchor=>anchor.id)]);for(const edge of graph.edges){assert.notEqual(edge.source,edge.target);assert.ok(ids.has(edge.source)&&ids.has(edge.target));}
 });
-test('exit order follows module rows so source-to-exit curves never cross',()=>{
+test('exit order follows module rows within enabled and disabled sections',()=>{
  const graph=currentNetworkArchitecture(),map=new Map(graph.nodes.map(node=>[node.id,node]));
  const links=graph.edges.filter(edge=>map.get(edge.source)?.kind==='module'&&map.get(edge.target)?.kind==='gateway').sort((a,b)=>map.get(a.target).y-map.get(b.target).y);
  assert.equal(links.length,8);
- for(let i=1;i<links.length;i++)assert.ok(map.get(links[i-1].source).y<=map.get(links[i].source).y,'exit ordering matches source ordering');
- const engines=links.map(edge=>edge.source);assert.deepEqual(engines,['module:tor','module:lantern','module:outline','module:outline','module:xray','module:xray','module:mihomo','module:zapret']);
+ for(const disabled of [false,true]){const section=links.filter(edge=>(map.get(edge.target).state==='disabled')===disabled);for(let i=1;i<section.length;i++)assert.ok(map.get(section[i-1].source).y<=map.get(section[i].source).y,'exit ordering matches source ordering within the section');}
+ const engines=links.map(edge=>edge.source);assert.deepEqual(engines,['module:outline','module:outline','module:xray','module:mihomo','module:zapret','module:tor','module:lantern','module:xray']);
  const exits=graph.nodes.filter(node=>node.kind==='gateway'),groups=graph.nodes.filter(node=>node.kind==='gatewayGroup');
  assert.ok(groups.every(group=>group.x>Math.max(...exits.map(node=>node.x))&&group.x<Math.min(...graph.nodes.filter(node=>node.kind==='rule').map(node=>node.x))));
  assert.ok(groups.every(group=>group.icon==='public'));

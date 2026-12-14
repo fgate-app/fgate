@@ -1,4 +1,5 @@
 <script setup>
+import {mergeGroupMembership} from './lib/group-membership.js';
 import {adguardState} from './lib/adguard-state.js';
 import SectionHelp from './components/SectionHelp.vue';
 import TrafficChart from './components/TrafficChart.vue';
@@ -33,6 +34,7 @@ import ApiPage from './pages/ApiPage.vue';
 import AppSelect from './components/AppSelect.vue';
 import AppSwitch from './components/AppSwitch.vue';
 import BrandLogo from './components/BrandLogo.vue';
+import NetworkArchitectureCard from './components/NetworkArchitectureCard.vue';
 import OverviewDashboard from './components/OverviewDashboard.vue';
 import {useNetworkArchitecture} from './composables/useNetworkArchitecture.js';
 import ResolverTable from './components/ResolverTable.vue';
@@ -93,7 +95,8 @@ const subscriptionManager=ref(),subscriptionCount=ref(0);
 function subscriptionCountChanged(count){subscriptionCount.value=count;if(!count && connectionSection.value==='Подписки')connectionSection.value='Подключения';}
 const connectionSection = ref('Подключения'), connectionGroups = ref([]);
 const connectionTelemetry=useConnectionTelemetry((...args)=>api(...args),()=>['Подключения','Маршруты'].includes(page.value) && auth.value?.user?.id);
-async function loadConnectionGroups(){try{connectionGroups.value=await api('connection-groups');}finally{tableLoading.value.groups=false;}}
+watch(connectionTelemetry,value=>{connectionGroups.value=mergeGroupMembership(connectionGroups.value,value);});
+async function loadConnectionGroups(){try{connectionGroups.value=mergeGroupMembership(await api('connection-groups'),connectionTelemetry.value);}finally{tableLoading.value.groups=false;}}
 async function loadUsers(){try{users.value=await api('users');}finally{tableLoading.value.users=false;}}
 
 
@@ -109,8 +112,8 @@ const confirmDialog = ref({
   action: null
 });
 
-const routeFilter=ref({connection:'',query:''}), routeUsage=ref({groups:[],devices:[]});
-async function loadRouteUsage(){routeUsage.value=await api('routes/usage');}
+const routeFilter=ref({connection:'',query:''}), routeUsage=ref({groups:[],devices:[]}),routeUsageReady=ref(false);
+async function loadRouteUsage(){routeUsageReady.value=false;routeUsage.value=await api('routes/usage');routeUsageReady.value=true;}
 const connectionRouteCount=id=>countConnectionRoutes(routeUsage.value,id,connectionGroups.value);
 function showConnectionRoutes(id){routeSection.value=routeUsage.value.groups.some(route=>routeUsesConnection(route,id,connectionGroups.value))?'Домены и IP':routeUsage.value.devices.some(route=>routeUsesConnection(route,id,connectionGroups.value))?'Устройства':'Домены и IP';routeFilter.value={connection:id,query:''};page.value='Маршруты';}
 watch(()=>page.value==='Подключения' && !!auth.value?.user,active=>{if(active)run(loadRouteUsage);});
@@ -127,10 +130,10 @@ const roleNames = {
 
 const can = permission => auth.value?.permissions?.includes(permission);
 watch(()=>[auth.value?.user?.role,connectionSection.value],([role,section])=>{if(role && section==='Подписки' && !can('profiles:write'))connectionSection.value='Подключения';});
-const {graph:architectureGraph,refresh:refreshArchitecture}=useNetworkArchitecture((...args)=>api(...args),()=>page.value==='Обзор'?auth.value?.user?.id:null);
+const {graph:architectureGraph,refresh:refreshArchitecture}=useNetworkArchitecture((...args)=>api(...args),()=>page.value==='Архитектура сети'?auth.value?.user?.id:null);
 const {metrics,samples:metricSamples}=useDashboardMetrics((...args)=>api(...args),()=>auth.value?.user?.id);
 
-const pages = ['Обзор', 'Точки доступа', 'Подключения', 'Маршруты', 'Клиенты', 'Журнал', 'Настройки'];
+const pages = ['Обзор', 'Архитектура сети', 'Подключения', 'Маршруты', 'Клиенты', 'Точки доступа', 'Журнал', 'Настройки'];
 const journalFilter=ref({client:'',query:'',status:'',network:'',route:''});
 function showGatewayJournal(profile){journalFilter.value={client:'',query:'',status:'',network:'',route:profile.engine==='direct'?'DIRECT':`p-${profile.id.slice(0,8)}-grp`};page.value='Журнал';}
 const clientFilter=ref({query:'',status:'',address:'',accessPoint:''});
@@ -937,24 +940,26 @@ onMounted(() => run(loadAuth));
       <UserMenu compact :user="auth.user" :role-label="t(roleNames[auth.user.role])" :disabled="busy" :can-system="can('settings:write')" @logout="logout" @system="systemDialog=true" />
     </header>
     <MobileNavigation :samples="metricSamples" :open="mobileNavigationOpen" :pages="pages" :page="page" :user="auth.user" :role-label="t(roleNames[auth.user.role])" :can-system="can('settings:write')" :disabled="busy" @close="mobileNavigationOpen=false" @navigate="navigateMobile" @logout="logout" @system="systemDialog=true" />
-    <main>
+    <main :class="{'architecture-page':page==='Архитектура сети'}">
       <header>
         <div class="page-heading">
           <h1>{{t(page)}}</h1><SectionHelp :key="page" :page="page" />
         </div>
+        <div v-if="page==='Архитектура сети'" id="architecture-page-actions" />
       </header>
       <div v-if="notice" role="status" class="alert">{{t(notice)}}</div>
       <AppTabBar v-if="page==='Настройки'" id="settings-tabs" class="settings-tabs" v-model="settingsSection" :label="t('Разделы настроек')" @update:model-value="notice='';error=''">
         <AppTab v-for="section in settingsSections" :key="section" :value="section" controls="settings-content">{{t(section)}}</AppTab>
       </AppTabBar>
-      <OverviewDashboard v-if="page==='Обзор'" :metrics="metrics" :samples="metricSamples" :architecture-graph="architectureGraph" :create-actions="mapCreateActions" @create="onArchitectureCreate" :node-actions="architectureActions" :actions-busy="busy" @node-action="onArchitectureAction" />
+      <OverviewDashboard v-if="page==='Обзор'" :metrics="metrics" :samples="metricSamples" />
+      <NetworkArchitectureCard v-if="page==='Архитектура сети'" full-page :graph="architectureGraph" :create-actions="mapCreateActions" @create="onArchitectureCreate" :node-actions="architectureActions" :actions-busy="busy" @node-action="onArchitectureAction" />
       <template v-if="page==='Подключения'">
         <AppTabBar id="connection-tabs" class="settings-tabs" v-model="connectionSection" :label="t('Подключения')">
           <AppTab value="Подключения">{{t('Подключения')}}</AppTab><AppTab v-if="subscriptionCount>0 && can('profiles:write')" value="Подписки">{{t('Подписки')}}</AppTab><AppTab value="Группы">{{t('Группы')}}</AppTab>
         </AppTabBar>
-        <ConnectionGroupsPage ref="mapGroupsPage" :loading="tableLoading.groups" v-if="connectionSection==='Группы'" :groups="connectionGroups" :profiles="profiles" :telemetry="connectionTelemetry" :api="api" :run="run" :can="can" :ask-confirm="askConfirm" :busy="busy" :route-count="connectionRouteCount" @routes="showConnectionRoutes" @changed="loadConnectionGroups" />
-        <GatewaysPage v-else-if="connectionSection==='Подключения'" @subscription="subscriptionManager.add()" :api="api" @changed="async()=>{profiles=await api('profiles')}" v-model:filter="gatewayFilter" v-model:filter-open="gatewayFilterOpen" :profiles="profiles" :loading="tableLoading.profiles" :busy="busy" :can="can" :telemetry="connectionTelemetry" :route-count="connectionRouteCount" :actions="exitActions" :display-name="displayName" :exit-type="exitType" @add="mapExitInitialType='';editingExit=null;exitDialog=true" @deploy="gatewayDeployDialog=true" @row="onExitRow" @toggle="toggleExit" @action="onExitAction" />
-        <GatewaySubscriptions v-if="can('profiles:write')" ref="subscriptionManager" :api="api" :revision="profiles" :active="connectionSection==='Подписки'" @count="subscriptionCountChanged" @created="connectionSection='Подписки'" @changed="async()=>{profiles=await api('profiles')}" />
+        <ConnectionGroupsPage ref="mapGroupsPage" :loading="tableLoading.groups" v-if="connectionSection==='Группы'" :groups="connectionGroups" :profiles="profiles" :telemetry="connectionTelemetry" :api="api" :run="run" :can="can" :ask-confirm="askConfirm" :busy="busy" :route-count="connectionRouteCount" :route-usage="routeUsageReady && !tableLoading.groups?routeUsage:null" @routes="showConnectionRoutes" @changed="loadConnectionGroups" />
+        <GatewaysPage v-else-if="connectionSection==='Подключения'" @subscription="subscriptionManager.add()" :api="api" @changed="async()=>{profiles=await api('profiles')}" v-model:filter="gatewayFilter" v-model:filter-open="gatewayFilterOpen" :profiles="profiles" :loading="tableLoading.profiles" :busy="busy" :can="can" :telemetry="connectionTelemetry" :route-count="connectionRouteCount" :groups="connectionGroups" :route-usage="routeUsageReady && !tableLoading.groups?routeUsage:null" :actions="exitActions" :display-name="displayName" :exit-type="exitType" @add="mapExitInitialType='';editingExit=null;exitDialog=true" @deploy="gatewayDeployDialog=true" @row="onExitRow" @toggle="toggleExit" @action="onExitAction" />
+        <GatewaySubscriptions v-if="can('profiles:write')" ref="subscriptionManager" :api="api" :revision="profiles" :telemetry="connectionTelemetry" :active="connectionSection==='Подписки'" @count="subscriptionCountChanged" @created="connectionSection='Подписки'" @changed="async()=>{profiles=await api('profiles')}" />
         <TorGatewayDialog :open="torGatewayDialog" :profile="editingExit" :api="api" @close="torGatewayDialog=false" @saved="async()=>{profiles=await api('profiles')}" />
         <GatewayDeployDialog :open="gatewayDeployDialog" :api="api" @close="gatewayDeployDialog=false" @created="async()=>{profiles=await api('profiles')}" />
         <ExitDialog :initial-type="mapExitInitialType" :profiles="profiles" :load-config="id=>api('profiles/'+id+'/config')" :open="exitDialog" :profile="editingExit" :disabled="busy" @close="exitDialog=false" @add="addExit" />

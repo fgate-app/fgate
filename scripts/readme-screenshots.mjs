@@ -42,7 +42,7 @@ try{
  await page.route('**/api/service-icons/**',route=>{const id=new URL(route.request().url()).pathname.split('/').pop().replace(/\.svg$/,''),icon=icons[id];return icon?route.fulfill({contentType:'image/svg+xml',body:icon.svg.replace('<svg ',`<svg fill="#${icon.hex}" `)}):route.fulfill({status:404,body:''});});
  await page.route('**/api/dashboard/architecture',async route=>{const response=await route.fetch(),data=await response.json();data.clients=clients;await route.fulfill({json:data});});
  await page.goto(base);await page.getByLabel('Username').fill('demo');await page.getByLabel('Password',{exact:true}).fill('Local screenshot fixture only 12345');await page.getByRole('button',{name:'Create administrator'}).click();await page.getByTestId('overview-dashboard').waitFor();
- await page.evaluate(locale=>{localStorage.setItem('fg.locale',locale);localStorage.setItem('fg.theme','dark');},locale);await page.reload({waitUntil:'networkidle'});await page.locator('.architecture-node').first().waitFor();
+ await page.evaluate(locale=>{localStorage.setItem('fg.locale',locale);localStorage.setItem('fg.theme','dark');},locale);await page.goto(base+'/architecture',{waitUntil:'networkidle'});await page.locator('.architecture-node').first().waitFor();
  await page.getByRole('button',{name:label('Fit graph','Показать всю схему'),exact:true}).click();await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(500);
  await page.screenshot({path:join(output,`network-map-${locale}.png`),animations:'disabled'});
  await page.goto(base+'/connections',{waitUntil:'networkidle'});await expect(page.getByTestId('exit-row').filter({hasText:label('Berlin','Берлин')})).toContainText('203.0.113.10');

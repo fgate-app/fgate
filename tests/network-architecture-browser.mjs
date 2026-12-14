@@ -5,7 +5,7 @@ try {
  const page=await browser.newPage({viewport:{width:1600,height:1080}}),errors=[];
  await page.addInitScript(()=>{try{localStorage.removeItem('freedomgate.network-map.view');}catch{}});
  page.on('pageerror',error=>errors.push(error.message));
- const url=(story='incident',theme='dark',locale='en')=>`http://127.0.0.1:6006/iframe.html?id=overview-network-architecture--${story}&viewMode=story&globals=theme:${theme};locale:${locale}`;
+ const url=(story='incident',theme='dark',locale='en')=>`${process.env.FREEDOMGATE_STORYBOOK_URL || 'http://127.0.0.1:6006'}/iframe.html?id=overview-network-architecture--${story}&viewMode=story&globals=theme:${theme};locale:${locale}`;
  for(const theme of ['light','dark']){
   await page.goto(url('incident',theme,'ru'));
   await page.locator('[data-architecture-node="berlin"]').waitFor();
@@ -43,14 +43,12 @@ try {
  await page.goto(url('healthy','dark','zh-CN'));await page.locator('[data-architecture-node="berlin"]').waitFor();
  assert.equal(await page.locator('.architecture-node.error,.architecture-node.blocked').count(),0);
  assert.match(await page.locator('[data-architecture-node="berlin"]').innerText(),/德国/);
- await page.goto(url('in-overview','light','en'));await page.locator('[data-testid="overview-dashboard"]').waitFor();assert.equal(await page.locator('.architecture-card').count(),1);
+ await page.goto(url('in-overview','light','en'));await page.locator('[data-testid="overview-dashboard"]').waitFor();assert.equal(await page.locator('.architecture-card').count(),0);
  assert.equal(await page.locator('.overview-metrics').count(),0);
- assert.equal(await page.locator('.overview-dashboard > :first-child').evaluate(el=>el.classList.contains('architecture-card')),true,'architecture is the first row');
- const architectureBox=await page.locator('.architecture-card').boundingBox(),chartsBox=await page.locator('.overview-charts').boundingBox();
- assert.ok(chartsBox.y>=architectureBox.y+architectureBox.height,'charts follow the map');
+ assert.equal(await page.locator('.overview-dashboard > :first-child').evaluate(el=>el.classList.contains('overview-charts')),true,'dashboard contains cards only');
  await page.screenshot({path:'/tmp/fg-architecture-overview.png',fullPage:true});
  await page.setViewportSize({width:390,height:844});
- assert.equal(await page.locator('.overview-dashboard > :first-child').evaluate(el=>el.classList.contains('architecture-card')),true,'mobile order');
+ assert.equal(await page.locator('.overview-dashboard .architecture-card').count(),0,'mobile dashboard contains no map');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'overview mobile overflow');
  await page.screenshot({path:'/tmp/fg-architecture-overview-mobile.png',fullPage:true});
  await page.setViewportSize({width:1600,height:1080});
