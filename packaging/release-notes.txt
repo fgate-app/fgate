@@ -1,16 +1,15 @@
-FreedomGate 0.2.3 — Alpha
+FreedomGate 0.2.4 — Alpha
 
 Alpha software: FreedomGate is under active development. Some features may not work as expected, connections may be unstable, and behavior can change. Back up your configuration and retain a way to restore your previous connection.
 
-Changes in 0.2.3:
-- Configure gateway group selection: fastest, first available, manual or connection balancing, with optional group-specific health checks.
-- Improve gateway diagnostics, including isolated TLS fingerprint and TLS record-splitting experiments, clearer reports and confirmed Cloudflare hosting matches.
-- Fix concurrent gateway changes and restore gateways when deleting or applying their configuration fails.
-- Improve regional group editing with a text preview of selected countries and regions.
-- Separate executable modules and data libraries; each table checks only its own updates.
-- Show disabled AdGuard protection correctly and refresh its status immediately after saving.
-- Harden updates from legacy installations and improve form help, switch labels and navigation.
+Changes in 0.2.4:
+- Add a public API with scoped access tokens managed in Settings → API. Configuration exports exclude tokens; restoring a configuration revokes them.
+- Prepare the domain preset search catalog in the background so saved routing rules and the interface do not wait for the search index. Show progress while suggestions are being prepared.
+- Warn when an earlier routing rule shadows a later rule, without changing routing or highlighting intentional broad fallback rules.
+- Keep the selected DNS mode stable when Tor, Lantern or Geph is enabled, and serialize DNS configuration changes.
+- Add optional DNS responder observation to gateway diagnostics. Results distinguish observations from evidence of interception; the additional requests are disabled by default.
+- Automatically reuse compatible modules from the latest verified signed release when preparing new installation kits. Changed components are handled independently.
 
-Prepared Linux ARM64 and x86-64 installation kits include the web interface, Node.js and pinned bundled modules. Releases verify an Ed25519-signed inventory. Nightly builds use a pinned main commit and compile changed modules when needed. Existing saved source preferences remain compatible.
+Prepared Linux ARM64 and x86-64 installation kits include the web interface, Node.js and pinned bundled modules. Releases verify an Ed25519-signed inventory. Nightly builds use a pinned main commit and compile changed modules when needed. Existing saved source preferences remain compatible. Bundled module versions have not been raised for this release.
 
 No user configurations, passwords or account keys are included. See README for supported systems, installation, network setup and recovery.
