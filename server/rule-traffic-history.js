@@ -72,3 +72,11 @@ export class RuleTrafficHistory {
   return {available:this.available,startedAt:this.startedAt,sampledAt:this.sampledAt,retentionDays:31,buckets};
  }
 }
+
+// Present only current forwarding rules. Apply the same allowlist to metadata
+// and history, including cached/pending bytes from rules changed to Block.
+export function readRuleTraffic(db,history,bounds){
+ const rules=[...db.prepare("SELECT 'groups:'||id AS id,name FROM route_groups WHERE route_id IS NOT 'block' ORDER BY position,created_at").all(),...db.prepare("SELECT 'devices:'||id AS id,CASE WHEN name='' THEN identifier ELSE name END AS name FROM device_routes WHERE route_id IS NOT 'block' ORDER BY created_at").all()];
+ const allowed=new Set(rules.map(rule=>rule.id)),data=history.read(bounds);
+ return {...data,rules,buckets:data.buckets.map(bucket=>({...bucket,values:Object.fromEntries(Object.entries(bucket.values).filter(([id])=>allowed.has(id)))}))};
+}

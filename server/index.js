@@ -1,4 +1,4 @@
-import {RuleTrafficHistory,validateTrafficBounds} from './rule-traffic-history.js';
+import {RuleTrafficHistory,validateTrafficBounds,readRuleTraffic} from './rule-traffic-history.js';
 import {dnsIdentityProfile} from '../shared/dns-identity.js';
 import {RuleOverlapService} from './rule-overlap-service.js';
 import {refreshDomainRouting} from './domain-catalog-routing.js';
@@ -371,8 +371,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
       if(key==='GET /api/support/ssh')return send(200,await sshStatus());
       if(key==='GET /api/dashboard/rule-traffic'){
         let bounds;try{bounds=validateTrafficBounds(url.searchParams.get('bounds'));}catch(error){return send(400,{error:error.message});}
-        const rules=[...store.db.prepare("SELECT 'groups:'||id AS id,name FROM route_groups ORDER BY position,created_at").all(),...store.db.prepare("SELECT 'devices:'||id AS id,CASE WHEN name='' THEN identifier ELSE name END AS name FROM device_routes ORDER BY created_at").all()];
-        return send(200,{...trafficHistory.read(bounds),rules});
+        return send(200,readRuleTraffic(store.db,trafficHistory,bounds));
       }
       if(key==='GET /api/dashboard/architecture'){
         return send(200,await collectNetworkArchitecture({store,supervisor,filter,interfaces,connectionGroups:()=>automaticGateways.groups(),networkTraffic:collectNetworkTraffic,

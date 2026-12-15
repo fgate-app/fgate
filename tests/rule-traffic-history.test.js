@@ -1,5 +1,5 @@
 import {mkdtempSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';
-import test from 'node:test';import assert from 'node:assert/strict';import {DatabaseSync} from 'node:sqlite';import {RuleTrafficHistory,validateTrafficBounds} from '../server/rule-traffic-history.js';import {ruleTrafficBounds} from '../web/src/lib/rule-traffic-periods.js';import {Auth} from '../server/auth.js';import {Store} from '../server/store.js';import {ConfigurationBackups} from '../server/configuration-backup.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {DatabaseSync} from 'node:sqlite';import {RuleTrafficHistory,validateTrafficBounds,readRuleTraffic} from '../server/rule-traffic-history.js';import {ruleTrafficBounds} from '../web/src/lib/rule-traffic-periods.js';import {Auth} from '../server/auth.js';import {Store} from '../server/store.js';import {ConfigurationBackups} from '../server/configuration-backup.js';
 const base=Date.UTC(2026,11,15),grain=900000;
 const snapshot=(bytes,extra={})=>({available:true,startedAt:'engine-a',groups:{alpha:{upload:bytes,download:bytes*2}},devices:{},...extra});
 test('rule history observes deltas once, skips lifetime baseline, new processes and reset counters, and survives restart',()=>{
@@ -22,4 +22,24 @@ test('per-user card preferences normalize old data and survive portable backups 
 
 test('a failed disk flush retains pending bytes without replaying them on the next sample',()=>{
  const db=new DatabaseSync(':memory:');try{const history=new RuleTrafficHistory(db,{now:()=>base,flushMs:0});history.observe(snapshot(0));db.exec("CREATE TRIGGER history_failure BEFORE INSERT ON rule_traffic_history BEGIN SELECT RAISE(ABORT,'fixture'); END");assert.throws(()=>history.observe(snapshot(10)),/fixture/);db.exec('DROP TRIGGER history_failure');history.observe(snapshot(20));assert.equal(history.read([base,base+3600000]).buckets[0].values['groups:alpha'],60);history.flush();assert.equal(history.read([base,base+3600000]).buckets[0].values['groups:alpha'],60);}finally{db.close();}
+});
+
+test('traffic presentation excludes blocking rules and their cached or pending bytes, including route changes',()=>{
+ const store=new Store(':memory:'),history=new RuleTrafficHistory(store.db,{now:()=>base});
+ try{
+  const insert=store.db.prepare('INSERT INTO route_groups(id,name,entries,route_id,created_at,devices,enabled) VALUES(?,?,?,?,?,?,?)');
+  insert.run('forward','Allowed','[]',null,'2026-12-15','[]',1);
+  insert.run('block','Global block','[]','block','2026-12-15','[]',1);
+  insert.run('scoped','Device block','[]','block','2026-12-15','["192.0.2.1"]',1);
+  insert.run('disabled','Disabled block','[]','block','2026-12-15','[]',0);
+  store.db.prepare('INSERT INTO device_routes(id,name,identifier,route_id,created_at) VALUES(?,?,?,?,?)').run('device','Device','192.0.2.2',null,'2026-12-15');
+  const values={forward:{upload:100,download:200},block:{upload:5000,download:5000},scoped:{upload:6000,download:6000},disabled:{upload:7000,download:7000}};
+  history.observe({available:true,groups:{},devices:{}});history.observe({available:true,groups:values,devices:{device:{upload:20,download:30}}});
+  const bounds=[base,base+3600000],check=()=>{const data=readRuleTraffic(store.db,history,bounds);assert.deepEqual(data.rules.map(row=>row.id),['groups:forward','devices:device']);assert.deepEqual(data.buckets[0].values,{'groups:forward':300,'devices:device':50});};
+  check();history.flush();check();
+  store.db.prepare("UPDATE route_groups SET route_id='block' WHERE id='forward'").run();
+  let data=readRuleTraffic(store.db,history,bounds);assert.deepEqual(data.rules.map(row=>row.id),['devices:device']);assert.deepEqual(data.buckets[0].values,{'devices:device':50});
+  store.db.prepare("UPDATE device_routes SET route_id='block' WHERE id='device'").run();data=readRuleTraffic(store.db,history,bounds);assert.deepEqual(data.rules,[]);assert.deepEqual(data.buckets[0].values,{});
+  assert.equal(history.read(bounds).buckets[0].values['groups:forward'],300,'presentation does not mutate historical or cached data');
+ }finally{store.close();}
 });
