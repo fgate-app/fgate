@@ -1,4 +1,6 @@
 <script setup>
+import {sectionAllowed,sectionForPage} from '../../shared/section-access.js';
+import UserAccessDialog from './components/UserAccessDialog.vue';
 import {mergeGroupMembership} from './lib/group-membership.js';
 import {adguardState} from './lib/adguard-state.js';
 import SectionHelp from './components/SectionHelp.vue';
@@ -85,7 +87,7 @@ function toggleSidebar(){
  sidebarMotionTimer=setTimeout(()=>{sidebarAnimating.value=false;},280);
 }
 onUnmounted(()=>clearTimeout(sidebarMotionTimer));
-const page = ref('Обзор'), status = ref(null), profiles = ref([]), settings = ref(null), error = ref(''), notice = ref(''), busy = ref(false);
+const page = ref('Обзор'), status = ref(null), profiles = ref([]), error = ref(''), notice = ref(''), busy = ref(false);
 const gatewayFilterOpen=ref(false),gatewayFilter=ref({query:'',status:'',type:''});
 
 const tableLoading=ref({profiles:true,groups:true,users:true,modules:true});
@@ -95,7 +97,7 @@ const auth = ref(null), users = ref([]), login = ref(''), password = ref(''), us
 const subscriptionManager=ref(),subscriptionCount=ref(0);
 function subscriptionCountChanged(count){subscriptionCount.value=count;if(!count && connectionSection.value==='Подписки')connectionSection.value='Подключения';}
 const connectionSection = ref('Подключения'), connectionGroups = ref([]);
-const connectionTelemetry=useConnectionTelemetry((...args)=>api(...args),()=>['Подключения','Маршруты'].includes(page.value) && auth.value?.user?.id);
+const connectionTelemetry=useConnectionTelemetry((...args)=>api(...args),()=>['Подключения','Маршруты'].includes(page.value) && canView('gateways') && auth.value?.user?.id);
 watch(connectionTelemetry,value=>{connectionGroups.value=mergeGroupMembership(connectionGroups.value,value);});
 async function loadConnectionGroups(){try{connectionGroups.value=mergeGroupMembership(await api('connection-groups'),connectionTelemetry.value);}finally{tableLoading.value.groups=false;}}
 async function loadUsers(){try{users.value=await api('users');}finally{tableLoading.value.users=false;}}
@@ -117,24 +119,29 @@ const routeFilter=ref({connection:'',query:''}), routeUsage=ref({groups:[],devic
 async function loadRouteUsage(){routeUsageReady.value=false;routeUsage.value=await api('routes/usage');routeUsageReady.value=true;}
 const connectionRouteCount=id=>countConnectionRoutes(routeUsage.value,id,connectionGroups.value);
 function showConnectionRoutes(id){routeSection.value=routeUsage.value.groups.some(route=>routeUsesConnection(route,id,connectionGroups.value))?'Домены и IP':routeUsage.value.devices.some(route=>routeUsesConnection(route,id,connectionGroups.value))?'Устройства':'Домены и IP';routeFilter.value={connection:id,query:''};page.value='Маршруты';}
-watch(()=>page.value==='Подключения' && !!auth.value?.user,active=>{if(active)run(loadRouteUsage);});
+watch(()=>page.value==='Подключения' && !!auth.value?.user && canView('rules'),active=>{if(active)run(loadRouteUsage);});
 const editingExit = ref(null),mapExitInitialType=ref('');
 const mapRoutesPage=ref(),mapClientsPage=ref(),mapGroupsPage=ref(),architectureContext=ref(null),pendingMapUpdate=ref(null);
 const zapretDialog = ref(false);
 const zapretSettings = ref(null);
 
+const accessUser=ref(null);
+const sectionContext=ref({profiles:[],groups:[],clients:[],accessPoints:[]});
 const roleNames = {
   admin: 'Администратор',
   operator: 'Оператор',
   viewer: 'Наблюдатель'
 };
 
-const can = permission => auth.value?.permissions?.includes(permission);
+const canView=id=>sectionAllowed(auth.value?.user,id);
+const canFor=(section,permission)=>!!auth.value?.permissions?.includes(permission) && sectionAllowed(auth.value?.user,section,'edit');
+const can=permission=>canFor(permission==='users:write'?'settings':sectionForPage(page.value)||'settings',permission);
+const canSettings=permission=>canFor('settings',permission);
 watch(()=>[auth.value?.user?.role,connectionSection.value],([role,section])=>{if(role && section==='Подписки' && !can('profiles:write'))connectionSection.value='Подключения';});
 const {graph:architectureGraph,refresh:refreshArchitecture}=useNetworkArchitecture((...args)=>api(...args),()=>page.value==='Архитектура сети'?auth.value?.user?.id:null);
-const {metrics,samples:metricSamples}=useDashboardMetrics((...args)=>api(...args),()=>auth.value?.user?.id);
+const {metrics,samples:metricSamples}=useDashboardMetrics((...args)=>api(...args),()=>canView('overview')?auth.value?.user?.id:null);
 
-const pages = ['Обзор', 'Архитектура сети', 'Подключения', 'Маршруты', 'Клиенты', 'Точки доступа', 'Журнал', 'Настройки'];
+const pages = computed(()=>['Обзор', 'Архитектура сети', 'Подключения', 'Маршруты', 'Клиенты', 'Точки доступа', 'Журнал', 'Настройки'].filter(value=>canView(sectionForPage(value))));
 const journalFilter=ref({client:'',query:'',status:'',network:'',route:''});
 function showGatewayJournal(profile){journalFilter.value={client:'',query:'',status:'',network:'',route:profile.engine==='direct'?'DIRECT':`p-${profile.id.slice(0,8)}-grp`};page.value='Журнал';}
 const clientFilter=ref({query:'',status:'',address:'',accessPoint:''});
@@ -258,7 +265,7 @@ function updateUser(user, patch) {
 }
 
 const inlineApplyState=ref(null);
-const api = createApiClient({
+const rawApi = createApiClient({
   translate:t,
   onResponse:data=>{if(data?.apply)inlineApplyState.value=data.apply;},
   getSession: () => auth.value,
@@ -271,8 +278,19 @@ const api = createApiClient({
 
     profiles.value = [];
     users.value = [];
+    sectionContext.value={profiles:[],groups:[],clients:[],accessPoints:[]};
   }
 });
+
+async function api(path,options={}){
+ if(auth.value?.user && (!options.method || options.method==='GET')){
+  if(path==='profiles'&&!canView('gateways'))return sectionContext.value.profiles;
+  if(path==='connection-groups'&&!canView('gateways'))return sectionContext.value.groups;
+  if(path==='clients'&&!canView('clients'))return {clients:sectionContext.value.clients};
+  if(path==='access-points'&&!canView('access-points'))return sectionContext.value.accessPoints;
+ }
+ return rawApi(path,options);
+}
 
 useInlineChanges(api,inlineApplyState,()=>auth.value?.user);
 
@@ -292,15 +310,16 @@ async function run(action) {
 }
 
 async function refresh() {
+  sectionContext.value=await api('section-context');
   await Promise.all([
     (async()=>{status.value=await api('status');})(),
     (async()=>{try{profiles.value=await api('profiles');}finally{tableLoading.value.profiles=false;}})(),
-    (async()=>{settings.value=await api('settings');})(),
-    loadZapret(),loadConnectionGroups(),loadRouteUsage(),loadUsers()
+    loadZapret(),loadConnectionGroups(),...(canView('rules')?[loadRouteUsage()]:[]),...(canView('settings')?[loadUsers()]:[])
   ]);
 }
 
 async function loadZapret() {
+  if(!canView('settings')&&!canView('gateways'))return;
   try {
     zapretSettings.value = await api('zapret');
   } catch {}
@@ -387,7 +406,7 @@ const passwordDialog = ref({
 });
 
 function userActions(user) {
-  const actions = [];
+  const actions = can('users:write')?[{value:'access',label:t('access.title')}]:[];
 
   if (can('users:write')) actions.push({
     value: 'toggle',
@@ -403,6 +422,7 @@ function userActions(user) {
 }
 
 function onUserAction(user, value) {
+  if(value==='access'){accessUser.value=user;return;}
   if (value === 'toggle') {
     updateUser(user, {
       disabled: !user.disabled
@@ -505,9 +525,12 @@ const moduleManagement=reactive(useModuleManagement({
  userId:()=>auth.value?.user?.id
 }));
 
-watch(()=>auth.value?.user?.id,()=>{architectureContext.value=null;pendingMapUpdate.value=null;});
+watch(()=>auth.value?.user?.id,()=>{architectureContext.value=null;pendingMapUpdate.value=null;accessUser.value=null;sectionContext.value={profiles:[],groups:[],clients:[],accessPoints:[]};},{flush:'sync'});
 async function architectureActions(node){
  const identity=auth.value?.user?.id;
+ const target=({port:'settings',module:'settings',filter:'settings',gateway:'gateways',gatewayGroup:'gateways',rule:'rules',device:'clients'})[node.kind];
+ if(!target || !canView(target) || !sectionAllowed(auth.value?.user,'architecture','edit'))return [];
+ const can=permission=>canFor(target,permission);
  const done=(kind,entity,actions,extra={})=>{if(identity!==auth.value?.user?.id)return [];architectureContext.value={kind,entity,nodeId:node.id,...extra};return actions;};
  try{
   if(node.kind==='port')return done('network',null,[{value:'configure',label:t('Настроить')}]);
@@ -518,7 +541,7 @@ async function architectureActions(node){
   }
   if(node.kind==='gateway'){
    profiles.value=await api('profiles');const row=profiles.value.find(row=>'gateway:'+row.id===node.id);
-   if(row)return done('gateway',row,[...exitActions(row),...architectureToggleActions(row,{t,can,kind:'gateway'})]);
+   if(row)return done('gateway',row,[...sharedGatewayActions(row,{t,can}),...architectureToggleActions(row,{t,can,kind:'gateway'})]);
   }
   if(node.kind==='gatewayGroup'){
    await loadConnectionGroups();const row=connectionGroups.value.find(row=>'group:'+row.id===node.id);
@@ -537,7 +560,7 @@ async function architectureActions(node){
   notify(t('architecture.itemUnavailable'),'error');return [];
  }catch(error){if(identity===auth.value?.user?.id)notify(t(error.message),'error');return [];}
 }
-const mapCreateActions=computed(()=>architectureCreateActions({t,can}));
+const mapCreateActions=computed(()=>sectionAllowed(auth.value?.user,'architecture','edit')?architectureCreateActions({t,can:permission=>canFor(permission==='profiles:write'?'gateways':'rules',permission)}):[]);
 async function onArchitectureCreate(value){
  if(busy.value||!mapCreateActions.value.some(action=>action.value===value))return;
  if(value==='gateway'){connectionSection.value='Подключения';page.value='Подключения';mapExitInitialType.value='';editingExit.value=null;await nextTick();exitDialog.value=true;}
@@ -862,6 +885,8 @@ watch(() => auth.value?.user?.id || null, id => {
 onUnmounted(() => clearInterval(engineTimer));
 useBrowserRoutes(page, routeSection, settingsSection, connectionSection,routeFilter,clientSection,journalFilter,clientFilter);
 
+watch([page,()=>auth.value?.user],()=>{if(auth.value?.user && !pages.value.includes(page.value))page.value=pages.value[0] || 'access.none';},{flush:'sync'});
+
 watch([page, settingsSection, () => auth.value?.user], () => {
   if (auth.value?.user && page.value === 'Настройки' && !settingsSections.value.includes(settingsSection.value))
     settingsSection.value = 'Система';
@@ -911,7 +936,7 @@ onMounted(() => run(loadAuth));
     </section>
   </div>
   <div v-else class="shell" :class="{'sidebar-collapsed':sidebarCollapsed,'sidebar-animating':sidebarAnimating}">
-    <div v-if="bannerState" class="engine-banner" :class="'is-'+bannerState" role="alert">
+    <div v-if="canView('settings') && bannerState" class="engine-banner" :class="'is-'+bannerState" role="alert">
       <AppIcon name="warning" />
       <div class="engine-banner-text">
         <strong>{{bannerTitle}}</strong>
@@ -932,15 +957,15 @@ onMounted(() => run(loadAuth));
       <AppNavigation :pages="pages" v-model="page" @update:model-value="notice='';error=''" />
       <div class="aside-bottom">
         <TrafficChart compact :samples="metricSamples" data-testid="sidebar-traffic" />
-        <UserMenu :user="auth.user" :role-label="t(roleNames[auth.user.role])" :disabled="busy" :can-system="can('settings:write')" @logout="logout" @system="systemDialog=true" />
+        <UserMenu :user="auth.user" :role-label="t(auth.user.isOwner?'access.owner':roleNames[auth.user.role])" :disabled="busy" :can-system="canSettings('settings:write')" @logout="logout" @system="systemDialog=true" />
       </div>
     </aside>
     <header class="mobile-topbar">
       <AppButton variant="blanc" icon-only data-testid="mobile-navigation-toggle" :aria-label="t('Открыть меню')" :aria-expanded="mobileNavigationOpen" @click="mobileNavigationOpen=true"><AppIcon name="menu" /></AppButton>
       <a class="mobile-brand" href="/overview" aria-label="FreedomGate" @click.prevent="page='Обзор'"><BrandLogo /><span>FreedomGate</span></a>
-      <UserMenu compact :user="auth.user" :role-label="t(roleNames[auth.user.role])" :disabled="busy" :can-system="can('settings:write')" @logout="logout" @system="systemDialog=true" />
+      <UserMenu compact :user="auth.user" :role-label="t(auth.user.isOwner?'access.owner':roleNames[auth.user.role])" :disabled="busy" :can-system="canSettings('settings:write')" @logout="logout" @system="systemDialog=true" />
     </header>
-    <MobileNavigation :samples="metricSamples" :open="mobileNavigationOpen" :pages="pages" :page="page" :user="auth.user" :role-label="t(roleNames[auth.user.role])" :can-system="can('settings:write')" :disabled="busy" @close="mobileNavigationOpen=false" @navigate="navigateMobile" @logout="logout" @system="systemDialog=true" />
+    <MobileNavigation :samples="metricSamples" :open="mobileNavigationOpen" :pages="pages" :page="page" :user="auth.user" :role-label="t(auth.user.isOwner?'access.owner':roleNames[auth.user.role])" :can-system="canSettings('settings:write')" :disabled="busy" @close="mobileNavigationOpen=false" @navigate="navigateMobile" @logout="logout" @system="systemDialog=true" />
     <main :class="{'architecture-page':page==='Архитектура сети'}">
       <header>
         <div class="page-heading">
@@ -952,6 +977,7 @@ onMounted(() => run(loadAuth));
       <AppTabBar v-if="page==='Настройки'" id="settings-tabs" class="settings-tabs" v-model="settingsSection" :label="t('Разделы настроек')" @update:model-value="notice='';error=''">
         <AppTab v-for="section in settingsSections" :key="section" :value="section" controls="settings-content">{{t(section)}}</AppTab>
       </AppTabBar>
+      <div v-if="page==='access.none'" class="empty">{{t('access.noSections')}}</div>
       <OverviewDashboard v-if="page==='Обзор'" :metrics="metrics" :samples="metricSamples"><template #traffic-details><OverviewRuleTraffic :api="api" :user-id="auth.user.id" /></template></OverviewDashboard>
       <NetworkArchitectureCard v-if="page==='Архитектура сети'" full-page :graph="architectureGraph" :create-actions="mapCreateActions" @create="onArchitectureCreate" :node-actions="architectureActions" :actions-busy="busy" @node-action="onArchitectureAction" />
       <template v-if="page==='Подключения'">
@@ -1098,7 +1124,8 @@ onMounted(() => run(loadAuth));
           </section>
         </template>
         <template v-if="page==='Настройки' && settingsSection==='Пользователи'">
-          <UsersPage :users="users" :current-user="auth.user" :role-names="roleNames" :actions="userActions" :can="can" :loading="tableLoading.users" :busy="busy" @add="userDialog=true" @row="onUserRow" @action="onUserAction" @update-role="(user,role)=>updateUser(user,{role})" />
+          <UsersPage :users="users" :current-user="auth.user" :role-names="roleNames" :actions="userActions" :can="can" :loading="tableLoading.users" :busy="busy" @add="userDialog=true" @row="onUserRow" @action="onUserAction" />
+          <UserAccessDialog :open="!!accessUser" :user="accessUser" :api="api" @close="accessUser=null" @saved="loadAuth" />
           <UserDialog :open="userDialog" :disabled="busy" @close="userDialog=false" @add="addUser" />
           <PasswordDialog :open="passwordDialog.open" :disabled="busy" :user="passwordDialog.user" :self="passwordDialog.self" @close="passwordDialog.open=false" @save="savePassword" />
         </template>

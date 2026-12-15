@@ -2844,9 +2844,21 @@
   "chart.shade.medium": "Medium",
   "chart.shade.high": "Dense",
   "overview.traffic.help": "Traffic observed by the system, grouped by the rule that handled each connection. Very short connections may not be counted.",
-  "overview.traffic.since": "Collecting since {date}",
   "overview.traffic.unavailable": "Collection is temporarily unavailable. Previously saved data is shown.",
   "Traffic history could not be loaded.": "Traffic history could not be loaded.",
   "Invalid traffic card settings.": "Invalid traffic card settings.",
-  "overview.traffic.other": "Other"
+  "overview.traffic.other": "Other",
+  "access.title": "Role and access",
+  "access.section": "Section",
+  "access.view": "View",
+  "access.edit": "Edit",
+  "access.viewSection": "View: {section}",
+  "access.editSection": "Edit: {section}",
+  "access.noSections": "No sections are available for this account.",
+  "access.none": "Access restricted",
+  "Invalid section permissions.": "Invalid section permissions.",
+  "access.owner": "Owner",
+  "The system owner always has full access.": "The system owner always has full access.",
+  "System ownership cannot be changed.": "System ownership cannot be changed.",
+  "Invalid system owner in configuration.": "Invalid system owner in configuration."
 }

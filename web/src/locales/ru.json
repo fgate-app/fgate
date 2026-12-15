@@ -2844,9 +2844,21 @@
   "chart.shade.medium": "Средний",
   "chart.shade.high": "Плотный",
   "overview.traffic.help": "Трафик, замеченный системой, сгруппирован по сработавшим правилам. Очень короткие соединения могут не попасть в статистику.",
-  "overview.traffic.since": "Сбор данных с {date}",
   "overview.traffic.unavailable": "Сбор временно недоступен. Показаны ранее сохранённые данные.",
   "Traffic history could not be loaded.": "Не удалось загрузить статистику трафика.",
   "Invalid traffic card settings.": "Некорректные настройки карточки трафика.",
-  "overview.traffic.other": "Другое"
+  "overview.traffic.other": "Другое",
+  "access.title": "Роль и доступ",
+  "access.section": "Раздел",
+  "access.view": "Просмотр",
+  "access.edit": "Редактирование",
+  "access.viewSection": "Просмотр: {section}",
+  "access.editSection": "Редактирование: {section}",
+  "access.noSections": "Для этой учётной записи нет доступных разделов.",
+  "access.none": "Доступ ограничен",
+  "Invalid section permissions.": "Недопустимые права доступа к разделам.",
+  "access.owner": "Владелец",
+  "The system owner always has full access.": "Владелец системы всегда имеет полный доступ.",
+  "System ownership cannot be changed.": "Нельзя изменить владельца системы.",
+  "Invalid system owner in configuration.": "Некорректные данные владельца в конфигурации."
 }

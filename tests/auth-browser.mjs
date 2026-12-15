@@ -100,7 +100,7 @@ try{
      for(let i=0;i<await page.locator('aside nav button').count();i++){
        await navigate(page,i);
        if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('Overflow '+JSON.stringify({locale,theme,width,i}));
-       if(locale==='en' && /[А-Яа-я]/.test(await page.locator('main').evaluate(el=>{const clone=el.cloneNode(true);clone.querySelectorAll('select,.architecture-node-name').forEach(n=>n.remove());return clone.textContent;})))throw Error('Untranslated Russian content on page '+i);
+       if(locale==='en' && /[А-Яа-я]/.test(await page.locator('main').evaluate(el=>{const clone=el.cloneNode(true);clone.querySelectorAll('select,.architecture-node-name').forEach(n=>n.remove());return clone.textContent;})))throw Error('Untranslated Russian content on page '+i+': '+JSON.stringify((await page.locator('main').textContent()).match(/.{0,60}[А-Яа-я].{0,60}/g)));
      }
      await navigate(page,/^(Правила|Rules)$/);
      for(let section=0;section<3;section++){

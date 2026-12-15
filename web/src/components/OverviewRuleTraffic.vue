@@ -7,5 +7,5 @@ const {preferences,ready,history,periods,loading,error,save}=useRuleTraffic((...
 async function period(value){try{await save({period:value});}catch(failure){if(failure.name!=='AbortError')reportError(failure.message);}}
 </script>
 <template>
- <RuleTrafficCard :rules="history?.rules || []" :periods="periods" :model-value="preferences.period" :hidden-rule-ids="preferences.hiddenRuleIds" :persist-visibility="ids=>save({hiddenRuleIds:ids})" :disabled="!ready" :loading="loading" :error="error" :started-at="history?.startedAt" :available="history?.available" @update:model-value="period" />
+ <RuleTrafficCard :rules="history?.rules || []" :periods="periods" :model-value="preferences.period" :hidden-rule-ids="preferences.hiddenRuleIds" :persist-visibility="ids=>save({hiddenRuleIds:ids})" :disabled="!ready" :loading="loading" :error="error" :available="history?.available" @update:model-value="period" />
 </template>

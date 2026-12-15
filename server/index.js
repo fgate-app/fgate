@@ -1,3 +1,5 @@
+import {sectionAllowed} from '../shared/section-access.js';
+import {requestAllowed} from './section-access.js';
 import {RuleTrafficHistory,validateTrafficBounds,readRuleTraffic} from './rule-traffic-history.js';
 import {dnsIdentityProfile} from '../shared/dns-identity.js';
 import {RuleOverlapService} from './rule-overlap-service.js';
@@ -240,7 +242,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
       const body=await readJsonBody(req);
       const cookie=(value,age)=>res.setHeader('Set-Cookie',`fg_session=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}${process.env.FREEDOMGATE_SECURE_COOKIE==='1'?'; Secure':''}`);
       if(key==='GET /api/health'){const engine=supervisor?.status(),dns=filter?.status();return send(200,{ready:server.runtimeReady!==false && engine?.state!=='error' && engine?.xray?.state!=='error' && dns?.state!=='error'});}
-      if(key==='GET /api/auth/session') return send(200,{setupRequired:auth.needsSetup(),user:session?{id:session.id,username:session.username,role:session.role}:null,csrf:session?.csrf || null,permissions:session?roles[session.role]:[]});
+      if(key==='GET /api/auth/session') return send(200,{setupRequired:auth.needsSetup(),user:session?{id:session.id,username:session.username,role:session.role,isOwner:session.isOwner,sectionAccess:session.sectionAccess}:null,csrf:session?.csrf || null,permissions:session?roles[session.role]:[]});
       if(['POST /api/auth/setup','POST /api/auth/login'].includes(key)) {
         if(!req.headers['content-type']?.startsWith('application/json')) return send(415,{error:"The request must use application/json."});
         if(key==='POST /api/auth/setup') await auth.create(body,true);
@@ -251,6 +253,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
       }
       if(url.pathname.startsWith('/api/')) {
         if(!session) return send(401,{error:"Please sign in."});
+        if(!requestAllowed(session,url.pathname,req.method))return send(403,{error:'Insufficient permissions.'});
         if(!['GET','HEAD'].includes(req.method)) {
           if(!publicUser && req.headers['x-csrf-token']!==session.csrf) return send(403,{error:"Invalid security token. Refresh the page."});
           let permission='settings:write';
@@ -361,8 +364,9 @@ export function createServer(store, { supervisor = null, filter = null, interfac
       }
       if(key==='POST /api/auth/logout') { auth.logout(token);cookie('',0);return send(200,{ok:true}); }
       if(key==='PUT /api/auth/password') {await auth.changePassword(session.id,body);cookie('',0);return send(200,{ok:true});}
-      if(url.pathname==='/api/users' && req.method!=='GET' && !roles[session?.role]?.includes('users:write')) return send(403,{error:"Insufficient permissions."});
-      if(key==='GET /api/users') return send(200,roles[session.role].includes('users:write')?auth.users():auth.users().filter(user=>user.id===session.id));
+      if(url.pathname.startsWith('/api/users') && req.method!=='GET' && !roles[session?.role]?.includes('users:write')) return send(403,{error:"Insufficient permissions."});
+      if(key==='GET /api/users') return send(200,roles[session.role].includes('users:write') && sectionAllowed(session,'settings','edit')?auth.users():auth.users().filter(user=>user.id===session.id));
+      if(req.method==='GET' && /^\/api\/users\/[a-f0-9]{32}$/.test(url.pathname)){if(session.role!=='admin'||!sectionAllowed(session,'settings','edit'))return send(403,{error:'Insufficient permissions.'});const user=auth.users().find(row=>row.id===url.pathname.split('/').pop());return user?send(200,user):send(404,{error:'User not found.'});}
       if(key==='POST /api/users') return send(201,await auth.create(body));
       if(req.method==='PUT' && /^\/api\/users\/[a-f0-9]{32}$/.test(url.pathname)) return send(200,auth.update(url.pathname.split('/').pop(),body));
       if(req.method==='PUT' && /^\/api\/users\/[a-f0-9]{32}\/password$/.test(url.pathname)) { await auth.setPassword(url.pathname.split('/')[3],body); return send(200,{ok:true}); }
@@ -416,6 +420,16 @@ export function createServer(store, { supervisor = null, filter = null, interfac
         return send(req.method==='POST'?202:200,result);
       }
       if(key==='GET /api/system') return send(200,{...await collectMetrics(),modules,moduleVersions:installedModuleVersions(moduleVersions)});
+      if(key==='GET /api/section-context'){
+        // References for route/client selectors, not connection credentials or configuration.
+        const references=['architecture','rules','connections','settings'].some(id=>sectionAllowed(session,id));
+        return send(200,references?{
+          profiles:store.profiles().map(({id,name,protocol,engine,enabled,builtin})=>({id,name,protocol,engine,enabled,builtin})),
+          groups:automaticGateways.groups().map(({id,name,enabled,members,resolvedMembers,kind,builtin})=>({id,name,enabled,members,resolvedMembers,kind,builtin})),
+          clients:sectionAllowed(session,'rules')||sectionAllowed(session,'connections')?(await localClients({includeTraffic:false})).map(({id,name,hostname,ip,mac,staticIp,online})=>({id,name,hostname,ip,mac,staticIp,online})):[],
+          accessPoints:[]
+        }:{profiles:[],groups:[],clients:[],accessPoints:[]});
+      }
       if(key==='GET /api/status') return send(200,{version:'0.1.0', mode:'development', networkActive:false, modules, moduleVersions:installedModuleVersions(moduleVersions)});
       if(key==='GET /api/connection-journal'){
         const data=await connectionJournal.poll();const client=url.searchParams.get('client');

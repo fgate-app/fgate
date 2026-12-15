@@ -16,7 +16,7 @@ import {ruleTrafficSeries,ruleTrafficValue} from '../lib/rule-traffic-series.js'
 import {chartSeriesOrder} from '../lib/chart-palette.js';
 import {usePreferences} from '../preferences.js';
 
-const props=defineProps({rules:{type:Array,default:()=>[]},periods:{type:Object,default:()=>({})},modelValue:{type:String,default:'day',validator:value=>['day','week','month'].includes(value)},timeZone:String,hiddenRuleIds:Array,persistVisibility:Function,loading:Boolean,disabled:Boolean,error:String,startedAt:Number,available:{type:Boolean,default:undefined}});
+const props=defineProps({rules:{type:Array,default:()=>[]},periods:{type:Object,default:()=>({})},modelValue:{type:String,default:'day',validator:value=>['day','week','month'].includes(value)},timeZone:String,hiddenRuleIds:Array,persistVisibility:Function,loading:Boolean,disabled:Boolean,error:String,available:{type:Boolean,default:undefined}});
 const emit=defineEmits(['update:modelValue']);
 const {t,locale}=usePreferences(),{reportError}=useFormFeedback();
 const saving=ref(false);
@@ -109,7 +109,7 @@ watch([selected,width,locale],async()=>{await nextTick();if(!active.value || !to
   <div ref="root" :id="panelId" class="rule-traffic-body" role="tabpanel" :aria-labelledby="tabsId+'-tab-'+modelValue">
    <div class="rule-traffic-summary">
     <div><strong data-testid="rule-traffic-total">{{bytes(visibleTotal)}}</strong></div>
-    <div class="rule-traffic-range"><span>{{range}}</span><small v-if="startedAt">{{t('overview.traffic.since',{date:date(startedAt,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})})}}</small><small>{{t(modelValue==='day'?'overview.traffic.hourly':'overview.traffic.daily')}}</small></div>
+    <div class="rule-traffic-range"><span>{{range}}</span><small>{{t(modelValue==='day'?'overview.traffic.hourly':'overview.traffic.daily')}}</small></div>
    </div>
    <div v-if="error || available===false" class="rule-traffic-caption" role="status">{{t(error || 'overview.traffic.unavailable')}}</div>
    <div ref="chart" class="rule-traffic-chart">

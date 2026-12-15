@@ -1,3 +1,4 @@
+import {storedSectionAccess} from '../shared/section-access.js';
 import {API_TOKEN_MAX_DAYS,API_TOKEN_SCOPES} from '../shared/api-tokens.js';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {hashToken,AuthError,roles} from './auth.js';
@@ -21,7 +22,8 @@ export class ApiTokens {
  revoke(user,id){return this.db.prepare('DELETE FROM api_tokens WHERE id=? AND user_id=?').run(id,user.id).changes>0;}
  authenticate(header){
   const token=/^Bearer (fg_api_[A-Za-z0-9_-]{43})$/i.exec(header||'')?.[1];if(!token)return null;
-  const row=this.db.prepare('SELECT t.id AS tokenId,t.scopes,u.id,u.username,u.role FROM api_tokens t JOIN users u ON u.id=t.user_id WHERE t.hash=? AND t.expires_at>? AND u.disabled=0').get(hashToken(token),Date.now());if(!row)return null;
+  const row=this.db.prepare('SELECT t.id AS tokenId,t.scopes,u.id,u.username,u.role,u.section_access,u.is_owner FROM api_tokens t JOIN users u ON u.id=t.user_id WHERE t.hash=? AND t.expires_at>? AND u.disabled=0').get(hashToken(token),Date.now());if(!row)return null;
+  row.isOwner=row.is_owner===1;delete row.is_owner;row.sectionAccess=storedSectionAccess(row.role,row.section_access,row.isOwner);delete row.section_access;
   row.scopes=JSON.parse(row.scopes).filter(scope=>apiScopes(row.role).includes(scope));
   this.db.prepare('UPDATE api_tokens SET last_used_at=? WHERE id=? AND (last_used_at IS NULL OR last_used_at<?)').run(Date.now(),row.tokenId,Date.now()-60000);
   return row;

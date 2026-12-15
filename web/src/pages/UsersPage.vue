@@ -3,11 +3,10 @@ import AppDataCard from '../components/AppDataCard.vue';
 import AppTable from '../components/AppTable.vue';
 import AppButton from '../components/AppButton.vue';
 import AppIcon from '../components/AppIcon.vue';
-import AppSelect from '../components/AppSelect.vue';
 import AppRowMenu from '../components/AppRowMenu.vue';
 import {usePreferences} from '../preferences.js';
 defineProps({users:Array,currentUser:Object,roleNames:Object,actions:Function,can:Function,loading:Boolean,busy:Boolean});
-defineEmits(['add','row','action','update-role']);
+defineEmits(['add','row','action']);
 const {t}=usePreferences();
 </script>
 <template>
@@ -31,11 +30,11 @@ const {t}=usePreferences();
                 <tbody>
                   <tr v-for="u in users" :key="u.id" data-testid="user-row" @click="$emit('row',u,$event)">
                     <td>
-                      <strong>{{u.username}}</strong>
-                      <small v-if="u.id===currentUser.id">{{t('вы')}}</small>
+                      <span class="user-name"><strong>{{u.username}}</strong>
+                      <small v-if="u.id===currentUser.id">{{t('вы')}}</small></span>
                     </td>
                     <td>
-                      <AppSelect :label="t('Роль')+' '+u.username" :model-value="u.role" :disabled="busy || !can('users:write')" :options="Object.entries(roleNames).map(([value,label])=>({value,label:t(label)}))" @update:model-value="$emit('update-role',u,$event)" />
+                      {{t(u.isOwner?'access.owner':roleNames[u.role])}}
                     </td>
                     <td class="actions-cell">
                       <AppRowMenu :actions="actions(u)" :label="t('Действия')" :disabled="busy" @select="$emit('action',u,$event)" />
@@ -46,3 +45,8 @@ const {t}=usePreferences();
             </div>
           </AppDataCard>
 </template>
+
+<style scoped>
+.user-name{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1)}
+.user-name small{font-weight:normal;color:var(--color-text-secondary)}
+</style>

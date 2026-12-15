@@ -2961,9 +2961,21 @@
   "chart.shade.medium": "中",
   "chart.shade.high": "深",
   "overview.traffic.help": "按处理连接的规则汇总系统观测到的流量。持续时间很短的连接可能不会被统计。",
-  "overview.traffic.since": "自 {date} 开始统计",
   "overview.traffic.unavailable": "暂时无法收集数据。显示的是此前保存的数据。",
   "Traffic history could not be loaded.": "无法加载流量统计。",
   "Invalid traffic card settings.": "流量卡片设置无效。",
-  "overview.traffic.other": "其他"
+  "overview.traffic.other": "其他",
+  "access.title": "角色与访问权限",
+  "access.section": "页面",
+  "access.view": "查看",
+  "access.edit": "编辑",
+  "access.viewSection": "查看：{section}",
+  "access.editSection": "编辑：{section}",
+  "access.noSections": "此账户没有可访问的页面。",
+  "access.none": "访问受限",
+  "Invalid section permissions.": "页面访问权限无效。",
+  "access.owner": "所有者",
+  "The system owner always has full access.": "系统所有者始终拥有完整访问权限。",
+  "System ownership cannot be changed.": "无法更改系统所有者。",
+  "Invalid system owner in configuration.": "配置中的系统所有者信息无效。"
 }

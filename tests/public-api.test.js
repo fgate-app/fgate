@@ -77,17 +77,17 @@ test('OpenAPI covers every public operation and resolves component schemas',()=>
  const visit=value=>{if(!value || typeof value!=='object')return;if(value.$ref){const parts=value.$ref.slice(2).split('/');let target=spec;for(const part of parts)target=target?.[part];assert.ok(target,value.$ref);}for(const child of Object.values(value))visit(child);};visit(spec);
 });
 
-test('token persistence across database reopen, dynamic owner permissions and invalid scopes',async()=>{
+test('token persistence across database reopen, dynamic token-holder permissions and invalid scopes',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'fg-api-restart-')),path=join(dir,'state.sqlite');let store=new Store(path);
  try{
-  const auth=new Auth(store.db),owner=await auth.create({username:'owner',password},true);await auth.create({username:'otheradmin',password,role:'admin'});
-  const tokens=new ApiTokens(store.db),input={name:'Restart test',scopes:['read','rules:write'],expiresAt:new Date(Date.now()+86400000).toISOString()},created=tokens.create(owner,input);
-  store.close();store=new Store(path);const resumed=new ApiTokens(store.db);assert.equal(resumed.authenticate('bearer '+created.token).id,owner.id);assert.equal(resumed.list(owner).length,1);
-  const current=new Auth(store.db);current.update(owner.id,{role:'viewer'});assert.deepEqual(resumed.authenticate('Bearer '+created.token).scopes,['read']);current.update(owner.id,{disabled:true});assert.equal(resumed.authenticate('Bearer '+created.token),null);
+  const auth=new Auth(store.db);await auth.create({username:'systemowner',password},true);const holder=await auth.create({username:'tokenholder',password,role:'admin'});await auth.create({username:'otheradmin',password,role:'admin'});
+  const tokens=new ApiTokens(store.db),input={name:'Restart test',scopes:['read','rules:write'],expiresAt:new Date(Date.now()+86400000).toISOString()},created=tokens.create(holder,input);
+  store.close();store=new Store(path);const resumed=new ApiTokens(store.db);assert.equal(resumed.authenticate('bearer '+created.token).id,holder.id);assert.equal(resumed.list(holder).length,1);
+  const current=new Auth(store.db);current.update(holder.id,{role:'viewer'});assert.deepEqual(resumed.authenticate('Bearer '+created.token).scopes,['read']);current.update(holder.id,{disabled:true});assert.equal(resumed.authenticate('Bearer '+created.token),null);
   for(const role of ['unknown','__proto__','constructor'])assert.deepEqual(apiScopes(role),[]);
-  for(const scopes of [[],['users:write'],['read','users:write'],null])assert.throws(()=>resumed.create({id:owner.id,role:'viewer'},{...input,scopes}),{status:403});
-  for(const name of ['', ' ', 'x'.repeat(81)])assert.throws(()=>resumed.create({id:owner.id,role:'admin'},{...input,name}),{status:400});
-  assert.throws(()=>resumed.create({id:owner.id,role:'admin'},{...input,expiresAt:new Date(Date.now()+366*86400000).toISOString()}),{status:400});
+  for(const scopes of [[],['users:write'],['read','users:write'],null])assert.throws(()=>resumed.create({id:holder.id,role:'viewer'},{...input,scopes}),{status:403});
+  for(const name of ['', ' ', 'x'.repeat(81)])assert.throws(()=>resumed.create({id:holder.id,role:'admin'},{...input,name}),{status:400});
+  assert.throws(()=>resumed.create({id:holder.id,role:'admin'},{...input,expiresAt:new Date(Date.now()+366*86400000).toISOString()}),{status:400});
  }finally{store.close();rmSync(dir,{recursive:true,force:true});}
 });
 test('operation expiry is enforced on reads even when no further mutations occur',()=>{

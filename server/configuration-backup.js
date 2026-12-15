@@ -1,3 +1,4 @@
+import {validateSectionAccess,fullAdministrator} from '../shared/section-access.js';
 import {trafficHistoryTables} from './rule-traffic-history.js';
 import {validateTrafficPreferences} from '../shared/traffic-preferences.js';
 import {validateTransit} from '../shared/network-transit.js';
@@ -53,13 +54,14 @@ export async function decryptConfiguration(file,secret){
  catch{throw fail('The encryption secret is incorrect or the configuration file is damaged.');}finally{key.fill(0);plain?.fill(0);}
 }
 const existsTable=(db,table)=>!!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table);
+const ownerAccessRows=rows=>rows.map(row=>row.is_owner===1?{...row,section_access:'{}'}:row);
 const readTables=(db,tables)=>Object.fromEntries(tables.map(table=>[table,existsTable(db,table)?db.prepare(`SELECT * FROM ${table}`).all().map(row=>({...row})):[]]));
 export class ConfigurationBackups{
  constructor(store,{stateDir=process.env.FREEDOMGATE_STATE_DIR||dirname(process.env.FREEDOMGATE_DB||'.data/freedomgate.sqlite')}={}){this.store=store;this.stateDir=stateDir;this.folder=join(stateDir,'configuration-backups');}
  repository(table){return new AccessPointRepository(this.store.db,{stateDir:this.stateDir,table,present:value=>value});}
  networkSnapshot(){return readTables(this.store.db,['network_settings','static_leases']);}
  capture(){
-  const tables=readTables(this.store.db,TABLES);
+  const tables=readTables(this.store.db,TABLES);tables.users=ownerAccessRows(tables.users);
   const repositories=Object.fromEntries(SECRET_TABLES.map(table=>[table,existsTable(this.store.db,table)?this.repository(table).all():[]]));
   const files={};for(const file of FILES){try{const path=join(this.stateDir,file);if(!lstatSync(path).isFile())throw fail('Invalid configuration state.',500);if(lstatSync(path).size>BACKUP_LIMIT)throw fail('Configuration file is too large.',413);files[file]=readFileSync(path).toString('base64');}catch(error){if(error.code!=='ENOENT')throw error;}}
   if(files[UPDATE_SOURCE_FILE]===undefined)files[UPDATE_SOURCE_FILE]=Buffer.from(JSON.stringify({channel:'release'})).toString('base64');
@@ -98,12 +100,17 @@ export class ConfigurationBackups{
     const refs=JSON.parse(row.domain_presets || '[]');
     if(!Array.isArray(refs)||refs.length>64||readRoutePresets(row.domain_presets).length!==refs.length||new Set(refs.map(ref=>ref.id)).size!==refs.length)throw fail('Invalid configuration file.');
    }
+   snapshot.tables.users=ownerAccessRows(snapshot.tables.users);
    for(const row of snapshot.tables.users){if(row.dashboard_preferences!==undefined && row.dashboard_preferences!=='{}')validateTrafficPreferences(JSON.parse(row.dashboard_preferences));}
-   for(const row of snapshot.tables.users)if(!['admin','operator','viewer'].includes(row.role)||! /^[a-f0-9]{32}:[a-f0-9]{128}$/.test(row.password_hash))throw fail('Invalid configuration file.');
+   const ownershipRows=snapshot.tables.users.filter(row=>Object.hasOwn(row,'is_owner'));
+   if(ownershipRows.length && (ownershipRows.length!==snapshot.tables.users.length || ownershipRows.some(row=>![0,1].includes(row.is_owner)) || ownershipRows.filter(row=>row.is_owner===1).length!==1 || ownershipRows.some(row=>row.is_owner===1 && row.role!=='admin')))throw fail('Invalid system owner in configuration.');
+   for(const row of snapshot.tables.users)if(row.section_access!==undefined)validateSectionAccess(row.role,JSON.parse(row.section_access));
+   for(const row of snapshot.tables.users)if(!/^[a-f0-9]{32}$/.test(row.id)||!['admin','operator','viewer'].includes(row.role)||! /^[a-f0-9]{32}:[a-f0-9]{128}$/.test(row.password_hash))throw fail('Invalid configuration file.');
    const gatewayMap=new Map(snapshot.tables.profiles.map(row=>[row.id,row.gateway_id]));
    for(const id of gatewayMap.keys()){const visited=new Set();let current=id;while(current){if(visited.has(current))throw fail('Invalid gateway references in configuration.');visited.add(current);current=gatewayMap.get(current);}}
    this.writeTables(temp.db,snapshot.tables);
-   if(!factory&&!temp.db.prepare("SELECT 1 FROM users WHERE role='admin' AND disabled=0").get())throw fail('The configuration must contain an active administrator.');
+   const normalizedUsers=new Auth(temp.db).users(),ownerId=normalizedUsers.find(user=>user.isOwner)?.id;for(const row of snapshot.tables.users)row.is_owner=Number(row.id===ownerId);
+   if(!factory&&(!ownerId || !normalizedUsers.some(fullAdministrator)))throw fail('The configuration must contain an active administrator.');
    const ids=new Set(snapshot.tables.profiles.map(r=>r.id)),groups=new Set(snapshot.tables.connection_groups.map(r=>r.id));
    for(const row of snapshot.tables.network_settings){const transit=validateTransit(JSON.parse(row.value).transit,{checkInterfaces:false});if(transit.enabled && !ids.has(transit.routeId) && !groups.has(transit.routeId))throw fail('Invalid transit gateway reference.');}
    if([...groups].some(id=>ids.has(id)))throw fail('Invalid gateway references in configuration.');

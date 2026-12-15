@@ -1,4 +1,6 @@
 <script setup>
+import SectionAccessTable from './SectionAccessTable.vue';
+import {defaultSectionAccess} from '../../../shared/section-access.js';
 import AppPasswordInput from './AppPasswordInput.vue';
 import {validUsername,validPassword} from '../../../shared/account-validation.js';
 import {useFormFeedback} from '../composables/useFormFeedback.js';
@@ -17,6 +19,8 @@ const { t } = usePreferences();
 const username = ref('');
 const password = ref('');
 const role = ref('viewer');
+const access=ref(defaultSectionAccess('viewer'));
+function changeRole(value){role.value=value;access.value=defaultSectionAccess(value);}
 
 const roles = computed(() => [
   { value: 'admin', label: t('Администратор') },
@@ -31,6 +35,7 @@ watch(
     username.value = '';
     password.value = '';
     role.value = 'viewer';
+    access.value=defaultSectionAccess('viewer');
   },
 );
 
@@ -41,13 +46,13 @@ function submit() {
     [validUsername(name),"Username: 3–40 Latin letters, digits, or _ . -"],
     [validPassword(password.value),"Password must be 12–256 characters."]
   ]))return;
-  emit('add', { username: name, password: password.value, role: role.value });
+  emit('add', { username: name, password: password.value, role: role.value,sectionAccess:access.value });
 }
 
 </script>
 
 <template>
-  <AppDialog :form-state="[username,password,role]" :open="open" :title="t('Новый пользователь')" @close="emit('close')">
+  <AppDialog :form-state="[username,password,role,access]" :open="open" :title="t('Новый пользователь')" @close="emit('close')">
     <div class="dialog-body">
       <div class="form-section">
         <label>
@@ -60,8 +65,9 @@ function submit() {
         </label>
         <label>
           {{ t('Роль') }}
-          <AppSelect v-model="role" :label="t('Роль')" :options="roles" :disabled="disabled" />
+          <AppSelect :model-value="role" @update:model-value="changeRole" :label="t('Роль')" :options="roles" :disabled="disabled" />
         </label>
+        <SectionAccessTable v-model="access" :role="role" :disabled="disabled" />
       </div>
     </div>
     <template #footer>

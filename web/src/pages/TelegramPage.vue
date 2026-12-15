@@ -73,7 +73,7 @@ onMounted(async()=>{await load();if(!closed)timer=setInterval(load,5000);});onUn
    <p v-if="error" class="alert" role="alert">{{error}}</p>
    <div class="telegram-actions"><AppButton type="submit" :disabled="busy">{{t('Сохранить')}}</AppButton><AppButton type="button" variant="secondary" :disabled="busy || !hasToken || dirty || !settings.enabled" @click="test">{{t('Send test notification')}}</AppButton></div>
   </form>
-  <p v-else class="telegram-form" role="status">{{error || t('Загрузка')}}</p>
+  <p v-else class="telegram-form" role="status">{{error || t('Загрузка…')}}</p>
  </AppDataCard>
 </template>
 <style scoped>
