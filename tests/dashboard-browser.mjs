@@ -8,7 +8,7 @@ try{
  await page.getByTestId('overview-dashboard').waitFor();
  const deviceCount=page.locator('.overview-counts .stat-card').filter({hasText:'Connected devices'}).locator('b');await expect(deviceCount).toHaveText('2');await page.getByTestId('top-proxy').getByText('Test proxy',{exact:true}).waitFor();assert.equal(await page.locator('aside nav').getByRole('button',{name:'System dashboard',exact:true}).count(),0);
  assert.equal(await page.locator('.overview-metrics').count(),0);assert.equal(await page.locator('.overview-dashboard .architecture-card').count(),0);assert.equal(await page.locator('.overview-counts .stat-card').count(),3);assert.equal(await page.locator('.overview-dashboard .dashboard-chart svg').count(),4);
- assert.equal(await page.locator('.overview-charts .data-card-title>.app-icon').count(),5);assert.equal(new Set(await page.locator('.overview-chart-icon path').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('d')))).size,5);
+ assert.equal(await page.locator('.overview-charts .data-card-title>.app-icon').count(),6);assert.equal(new Set(await page.locator('.overview-chart-icon path').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('d')))).size,5);
  async function alignedTitles(){
   const offsets=await page.locator('.overview-charts .data-card-title').evaluateAll(nodes=>nodes.map(el=>{const icon=el.querySelector('svg').getBoundingClientRect(),title=el.querySelector('h3').getBoundingClientRect();return Math.abs(icon.y+icon.height/2-title.y-title.height/2);}));
   assert.ok(offsets.every(offset=>offset<.5),'chart icons are vertically centered with their headings: '+offsets.join(', '));

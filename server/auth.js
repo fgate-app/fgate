@@ -1,3 +1,4 @@
+import {normalizeTrafficPreferences,validateTrafficPreferences} from '../shared/traffic-preferences.js';
 import {validUsername,validPassword} from '../shared/account-validation.js';
 import { randomBytes, scrypt as scryptCallback, timingSafeEqual, createHash } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -16,9 +17,12 @@ export class Auth {
   constructor(db) {
     this.db = db;
     db.exec(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL, disabled INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, csrf TEXT NOT NULL, expires INTEGER NOT NULL);`);
+    if(!db.prepare('PRAGMA table_info(users)').all().some(column=>column.name==='dashboard_preferences'))db.exec("ALTER TABLE users ADD COLUMN dashboard_preferences TEXT NOT NULL DEFAULT '{}'");
     this.dummy = passwordHash(randomBytes(32).toString('hex'));
     this.attempts = new Map();
   }
+  dashboardPreferences(id){let value;try{value=JSON.parse(this.db.prepare('SELECT dashboard_preferences FROM users WHERE id=?').get(id)?.dashboard_preferences || '{}');}catch{}return normalizeTrafficPreferences(value);}
+  saveDashboardPreferences(id,value){let normalized;try{normalized=validateTrafficPreferences(value);}catch{throw new AuthError(400,'Invalid traffic card settings.');}this.db.prepare('UPDATE users SET dashboard_preferences=? WHERE id=?').run(JSON.stringify(normalized),id);return normalized;}
   needsSetup() { return this.db.prepare('SELECT count(*) AS n FROM users').get().n === 0; }
   users() { return this.db.prepare('SELECT id,username,role,disabled FROM users ORDER BY username').all().map(u=>({...u,disabled:!!u.disabled})); }
   async create(input, setup=false) {

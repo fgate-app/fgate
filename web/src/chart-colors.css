@@ -1,18 +1,88 @@
-/* Opaque visualization colors. Soft/subtle colors are solid fills, not alpha
-   overlays. Use base/strong for strokes and markers, not the soft fills. */
+/* Categorical graph accents and translucent fills. Blue accents are preserved.
+   Base colors are opaque; low/medium/high fills use theme-specific alpha.
+   Light: ~15/75/85%. Dark: ~25/75/90%. The -fill alias retains low for areas.
+   Legacy strong/soft/subtle tokens stay opaque for existing UI consumers. */
 :root,[data-chart-theme="dark"]{
-  --chart-blue:#60a5fa;--chart-blue-strong:#93c5fd;--chart-blue-soft:#1e3a5f;--chart-blue-subtle:#16243a;
-  --chart-teal:#14b8a6;--chart-teal-strong:#5eead4;--chart-teal-soft:#154a46;--chart-teal-subtle:#142d2c;
-  --chart-violet:#a855f7;--chart-violet-strong:#d8b4fe;--chart-violet-soft:#492566;--chart-violet-subtle:#2a1d3b;
-  --chart-amber:#fbbf24;--chart-amber-strong:#fde68a;--chart-amber-soft:#59421a;--chart-amber-subtle:#302818;
-  --chart-rose:#fb7185;--chart-rose-strong:#fda4af;--chart-rose-soft:#5b2737;--chart-rose-subtle:#321e28;
-  --chart-lime:#a3e635;--chart-lime-strong:#d9f99d;--chart-lime-soft:#35491d;--chart-lime-subtle:#242d19;
+  --chart-fill-opacity:.25;
+  --chart-blue:#60a5fa;--chart-blue-fill-low:#60a5fa40;--chart-blue-fill-medium:#60a5fabf;--chart-blue-fill-high:#60a5fae6;--chart-blue-fill:var(--chart-blue-fill-low);
+  --chart-emerald:#34d399;--chart-emerald-fill-low:#34d39940;--chart-emerald-fill-medium:#34d399bf;--chart-emerald-fill-high:#34d399e6;--chart-emerald-fill:var(--chart-emerald-fill-low);
+  --chart-amber:#fbbf24;--chart-amber-fill-low:#fbbf2440;--chart-amber-fill-medium:#fbbf24bf;--chart-amber-fill-high:#fbbf24e6;--chart-amber-fill:var(--chart-amber-fill-low);
+  --chart-red:#f87171;--chart-red-fill-low:#f8717140;--chart-red-fill-medium:#f87171bf;--chart-red-fill-high:#f87171e6;--chart-red-fill:var(--chart-red-fill-low);
+  --chart-violet:#a78bfa;--chart-violet-fill-low:#a78bfa40;--chart-violet-fill-medium:#a78bfabf;--chart-violet-fill-high:#a78bfae6;--chart-violet-fill:var(--chart-violet-fill-low);
+  --chart-cyan:#22d3ee;--chart-cyan-fill-low:#22d3ee40;--chart-cyan-fill-medium:#22d3eebf;--chart-cyan-fill-high:#22d3eee6;--chart-cyan-fill:var(--chart-cyan-fill-low);
+  --chart-rose:#fb7185;--chart-rose-fill-low:#fb718540;--chart-rose-fill-medium:#fb7185bf;--chart-rose-fill-high:#fb7185e6;--chart-rose-fill:var(--chart-rose-fill-low);
+  --chart-orange:#fb923c;--chart-orange-fill-low:#fb923c40;--chart-orange-fill-medium:#fb923cbf;--chart-orange-fill-high:#fb923ce6;--chart-orange-fill:var(--chart-orange-fill-low);
+  --chart-indigo:#818cf8;--chart-indigo-fill-low:#818cf840;--chart-indigo-fill-medium:#818cf8bf;--chart-indigo-fill-high:#818cf8e6;--chart-indigo-fill:var(--chart-indigo-fill-low);
+  --chart-teal:#2dd4bf;--chart-teal-fill-low:#2dd4bf40;--chart-teal-fill-medium:#2dd4bfbf;--chart-teal-fill-high:#2dd4bfe6;--chart-teal-fill:var(--chart-teal-fill-low);
+  --chart-lime:#a3e635;--chart-lime-fill-low:#a3e63540;--chart-lime-fill-medium:#a3e635bf;--chart-lime-fill-high:#a3e635e6;--chart-lime-fill:var(--chart-lime-fill-low);
+  --chart-fuchsia:#e879f9;--chart-fuchsia-fill-low:#e879f940;--chart-fuchsia-fill-medium:#e879f9bf;--chart-fuchsia-fill-high:#e879f9e6;--chart-fuchsia-fill:var(--chart-fuchsia-fill-low);
+  --chart-sky:#38bdf8;--chart-sky-fill-low:#38bdf840;--chart-sky-fill-medium:#38bdf8bf;--chart-sky-fill-high:#38bdf8e6;--chart-sky-fill:var(--chart-sky-fill-low);
+  --chart-pink:#f472b6;--chart-pink-fill-low:#f472b640;--chart-pink-fill-medium:#f472b6bf;--chart-pink-fill-high:#f472b6e6;--chart-pink-fill:var(--chart-pink-fill-low);
+  --chart-purple:#c084fc;--chart-purple-fill-low:#c084fc40;--chart-purple-fill-medium:#c084fcbf;--chart-purple-fill-high:#c084fce6;--chart-purple-fill:var(--chart-purple-fill-low);
+  --chart-yellow:#facc15;--chart-yellow-fill-low:#facc1540;--chart-yellow-fill-medium:#facc15bf;--chart-yellow-fill-high:#facc15e6;--chart-yellow-fill:var(--chart-yellow-fill-low);
+  --chart-green:#4ade80;--chart-green-fill-low:#4ade8040;--chart-green-fill-medium:#4ade80bf;--chart-green-fill-high:#4ade80e6;--chart-green-fill:var(--chart-green-fill-low);
+  --chart-crimson:#f43f5e;--chart-crimson-fill-low:#f43f5e40;--chart-crimson-fill-medium:#f43f5ebf;--chart-crimson-fill-high:#f43f5ee6;--chart-crimson-fill:var(--chart-crimson-fill-low);
+  --chart-cobalt:#3b82f6;--chart-cobalt-fill-low:#3b82f640;--chart-cobalt-fill-medium:#3b82f6bf;--chart-cobalt-fill-high:#3b82f6e6;--chart-cobalt-fill:var(--chart-cobalt-fill-low);
+  --chart-graphite:#94a3b8;--chart-graphite-fill-low:#94a3b840;--chart-graphite-fill-medium:#94a3b8bf;--chart-graphite-fill-high:#94a3b8e6;--chart-graphite-fill:var(--chart-graphite-fill-low);
+  /* Opaque compatibility shades; graph areas use -fill. */
+  --chart-blue-strong:#93c5fd;
+  --chart-blue-soft:#1e3a5f;
+  --chart-blue-subtle:#16243a;
+  --chart-teal-strong:#5eead4;
+  --chart-teal-soft:#154a46;
+  --chart-teal-subtle:#142d2c;
+  --chart-violet-strong:#d8b4fe;
+  --chart-violet-soft:#492566;
+  --chart-violet-subtle:#2a1d3b;
+  --chart-amber-strong:#fde68a;
+  --chart-amber-soft:#59421a;
+  --chart-amber-subtle:#302818;
+  --chart-rose-strong:#fda4af;
+  --chart-rose-soft:#5b2737;
+  --chart-rose-subtle:#321e28;
+  --chart-lime-strong:#d9f99d;
+  --chart-lime-soft:#35491d;
+  --chart-lime-subtle:#242d19;
 }
 :root[data-theme="light"],[data-chart-theme="light"]{
-  --chart-blue:#2563eb;--chart-blue-strong:#1d4ed8;--chart-blue-soft:#bfdbfe;--chart-blue-subtle:#eff6ff;
-  --chart-teal:#0d9488;--chart-teal-strong:#0f766e;--chart-teal-soft:#99f6e4;--chart-teal-subtle:#f0fdfa;
-  --chart-violet:#8b4cf5;--chart-violet-strong:#7c3aed;--chart-violet-soft:#ddd6fe;--chart-violet-subtle:#f5f3ff;
-  --chart-amber:#b45309;--chart-amber-strong:#92400e;--chart-amber-soft:#fde68a;--chart-amber-subtle:#fffbeb;
-  --chart-rose:#be185d;--chart-rose-strong:#9d174d;--chart-rose-soft:#fecdd3;--chart-rose-subtle:#fff1f2;
-  --chart-lime:#4d7c0f;--chart-lime-strong:#3f6212;--chart-lime-soft:#d9f99d;--chart-lime-subtle:#f7fee7;
+  --chart-fill-opacity:.15;
+  --chart-blue:#2563eb;--chart-blue-fill-low:#2563eb26;--chart-blue-fill-medium:#2563ebbf;--chart-blue-fill-high:#2563ebd9;--chart-blue-fill:var(--chart-blue-fill-low);
+  --chart-emerald:#10b981;--chart-emerald-fill-low:#10b98126;--chart-emerald-fill-medium:#10b981bf;--chart-emerald-fill-high:#10b981d9;--chart-emerald-fill:var(--chart-emerald-fill-low);
+  --chart-amber:#f59e0b;--chart-amber-fill-low:#f59e0b26;--chart-amber-fill-medium:#f59e0bbf;--chart-amber-fill-high:#f59e0bd9;--chart-amber-fill:var(--chart-amber-fill-low);
+  --chart-red:#ef4444;--chart-red-fill-low:#ef444426;--chart-red-fill-medium:#ef4444bf;--chart-red-fill-high:#ef4444d9;--chart-red-fill:var(--chart-red-fill-low);
+  --chart-violet:#8b5cf6;--chart-violet-fill-low:#8b5cf626;--chart-violet-fill-medium:#8b5cf6bf;--chart-violet-fill-high:#8b5cf6d9;--chart-violet-fill:var(--chart-violet-fill-low);
+  --chart-cyan:#06b6d4;--chart-cyan-fill-low:#06b6d426;--chart-cyan-fill-medium:#06b6d4bf;--chart-cyan-fill-high:#06b6d4d9;--chart-cyan-fill:var(--chart-cyan-fill-low);
+  --chart-rose:#f43f5e;--chart-rose-fill-low:#f43f5e26;--chart-rose-fill-medium:#f43f5ebf;--chart-rose-fill-high:#f43f5ed9;--chart-rose-fill:var(--chart-rose-fill-low);
+  --chart-orange:#f97316;--chart-orange-fill-low:#f9731626;--chart-orange-fill-medium:#f97316bf;--chart-orange-fill-high:#f97316d9;--chart-orange-fill:var(--chart-orange-fill-low);
+  --chart-indigo:#6366f1;--chart-indigo-fill-low:#6366f126;--chart-indigo-fill-medium:#6366f1bf;--chart-indigo-fill-high:#6366f1d9;--chart-indigo-fill:var(--chart-indigo-fill-low);
+  --chart-teal:#14b8a6;--chart-teal-fill-low:#14b8a626;--chart-teal-fill-medium:#14b8a6bf;--chart-teal-fill-high:#14b8a6d9;--chart-teal-fill:var(--chart-teal-fill-low);
+  --chart-lime:#84cc16;--chart-lime-fill-low:#84cc1626;--chart-lime-fill-medium:#84cc16bf;--chart-lime-fill-high:#84cc16d9;--chart-lime-fill:var(--chart-lime-fill-low);
+  --chart-fuchsia:#d946ef;--chart-fuchsia-fill-low:#d946ef26;--chart-fuchsia-fill-medium:#d946efbf;--chart-fuchsia-fill-high:#d946efd9;--chart-fuchsia-fill:var(--chart-fuchsia-fill-low);
+  --chart-sky:#0ea5e9;--chart-sky-fill-low:#0ea5e926;--chart-sky-fill-medium:#0ea5e9bf;--chart-sky-fill-high:#0ea5e9d9;--chart-sky-fill:var(--chart-sky-fill-low);
+  --chart-pink:#ec4899;--chart-pink-fill-low:#ec489926;--chart-pink-fill-medium:#ec4899bf;--chart-pink-fill-high:#ec4899d9;--chart-pink-fill:var(--chart-pink-fill-low);
+  --chart-purple:#a855f7;--chart-purple-fill-low:#a855f726;--chart-purple-fill-medium:#a855f7bf;--chart-purple-fill-high:#a855f7d9;--chart-purple-fill:var(--chart-purple-fill-low);
+  --chart-yellow:#eab308;--chart-yellow-fill-low:#eab30826;--chart-yellow-fill-medium:#eab308bf;--chart-yellow-fill-high:#eab308d9;--chart-yellow-fill:var(--chart-yellow-fill-low);
+  --chart-green:#22c55e;--chart-green-fill-low:#22c55e26;--chart-green-fill-medium:#22c55ebf;--chart-green-fill-high:#22c55ed9;--chart-green-fill:var(--chart-green-fill-low);
+  --chart-crimson:#e11d48;--chart-crimson-fill-low:#e11d4826;--chart-crimson-fill-medium:#e11d48bf;--chart-crimson-fill-high:#e11d48d9;--chart-crimson-fill:var(--chart-crimson-fill-low);
+  --chart-cobalt:#1d4ed8;--chart-cobalt-fill-low:#1d4ed826;--chart-cobalt-fill-medium:#1d4ed8bf;--chart-cobalt-fill-high:#1d4ed8d9;--chart-cobalt-fill:var(--chart-cobalt-fill-low);
+  --chart-graphite:#64748b;--chart-graphite-fill-low:#64748b26;--chart-graphite-fill-medium:#64748bbf;--chart-graphite-fill-high:#64748bd9;--chart-graphite-fill:var(--chart-graphite-fill-low);
+  /* Opaque compatibility shades; graph areas use -fill. */
+  --chart-blue-strong:#1d4ed8;
+  --chart-blue-soft:#bfdbfe;
+  --chart-blue-subtle:#eff6ff;
+  --chart-teal-strong:#0f766e;
+  --chart-teal-soft:#99f6e4;
+  --chart-teal-subtle:#f0fdfa;
+  --chart-violet-strong:#7c3aed;
+  --chart-violet-soft:#ddd6fe;
+  --chart-violet-subtle:#f5f3ff;
+  --chart-amber-strong:#d97706;
+  --chart-amber-soft:#fde68a;
+  --chart-amber-subtle:#fffbeb;
+  --chart-rose-strong:#9d174d;
+  --chart-rose-soft:#fecdd3;
+  --chart-rose-subtle:#fff1f2;
+  --chart-lime-strong:#3f6212;
+  --chart-lime-soft:#d9f99d;
+  --chart-lime-subtle:#f7fee7;
 }

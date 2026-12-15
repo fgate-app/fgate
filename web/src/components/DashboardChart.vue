@@ -58,7 +58,7 @@ function key(event){
  </div>
 </template>
 <style scoped>
-.dashboard-area.series-primary,.dashboard-area.series-secondary{stroke:none;fill-opacity:.12}.dashboard-area.series-primary{fill:var(--color-primary)}.dashboard-area.series-secondary{fill:var(--color-border-accent)}
+.dashboard-area.series-primary,.dashboard-area.series-secondary{stroke:none;fill-opacity:var(--chart-fill-opacity)}.dashboard-area.series-primary{fill:var(--color-primary)}.dashboard-area.series-secondary{fill:var(--color-border-accent);opacity:1}
 .dashboard-chart.is-compact svg{height:calc(var(--space-12) + var(--space-4));overflow:hidden}
 .dashboard-chart{min-width:0;position:relative}.dashboard-chart svg{display:block;width:100%;height:180px;overflow:visible}.dashboard-chart svg:focus{outline:none}.dashboard-chart text{fill:var(--color-text-secondary);font-size:var(--font-size-chart-label)}.dashboard-grid{stroke:var(--color-divider);stroke-width:1}.dashboard-line{fill:none;stroke-width:2;vector-effect:non-scaling-stroke}.series-primary{stroke:var(--color-primary);background:var(--color-primary)}.series-secondary{stroke:var(--color-border-accent);background:var(--color-border-accent);opacity:.6}.dashboard-legend{display:flex;gap:var(--space-4);justify-content:center;color:var(--color-text-secondary);font-size:var(--font-size-body)}.dashboard-legend span{display:flex;align-items:center;gap:var(--space-2)}.dashboard-legend i{width:var(--space-3);height:var(--space-1);border-radius:var(--radius-pill)}
 .dashboard-cursor{stroke:var(--color-text-secondary);stroke-width:1;stroke-dasharray:3 3}

@@ -16,6 +16,7 @@ const count=value=>Number.isFinite(value)?new Intl.NumberFormat(locale.value).fo
     <TrafficChart :samples="samples"/>
    </DashboardChartCard>
    <TopProxyCard :traffic="metrics?.traffic"/>
+   <div v-if="$slots['traffic-details']" class="overview-traffic-details"><slot name="traffic-details" /></div>
    <DashboardChartCard :title="t('Загрузка CPU')" icon="cpu">
     <DashboardChart :samples="samples" :label="t('Загрузка CPU')" :series="[{key:'cpu',color:'primary'}]" percent dynamic/>
    </DashboardChartCard>
@@ -36,7 +37,8 @@ const count=value=>Number.isFinite(value)?new Intl.NumberFormat(locale.value).fo
 .overview-counts{margin:0;display:grid;gap:var(--card-gap);min-width:0}
 .overview-counts{grid-template-columns:repeat(3,minmax(0,1fr))}
 .overview-charts{grid-template-columns:repeat(2,minmax(0,1fr))}
-.overview-dns{grid-column:1/-1}
+.overview-dns,.overview-traffic-details{grid-column:1/-1}
+.overview-traffic-details{display:grid;gap:var(--card-gap);min-width:0}
 
 .overview-dashboard :deep(.stat-card b){font-variant-numeric:tabular-nums;overflow-wrap:anywhere;font-weight:500;font-size:var(--font-size-metric)}
 .overview-dashboard :deep(.stat-card small:empty){display:none}

@@ -1,6 +1,7 @@
 <script setup>
 import {computed,nextTick,onMounted,ref,watch} from 'vue';
 import {area,curveMonotoneX,line,scaleLinear} from 'd3';
+import {chartPalette,chartSeriesOrder} from '../lib/chart-palette.js';
 import ProxyLatency from '../components/ProxyLatency.vue';
 import {usePreferences} from '../preferences.js';
 
@@ -8,8 +9,8 @@ const props=defineProps({compare:Boolean,mode:{type:String,default:'all'}});
 const {t,theme}=usePreferences();
 const root=ref(),values=ref({});
 const themes=computed(()=>props.compare?['light','dark']:[theme.value]);
-const colors=[{key:'blue',name:'Синий'},{key:'teal',name:'Бирюзовый'},{key:'violet',name:'Фиолетовый'},{key:'amber',name:'Янтарный'},{key:'rose',name:'Розовый'},{key:'lime',name:'Лаймовый'}];
-const shades=[{key:'',name:'chart.shade.base'},{key:'-strong',name:'chart.shade.strong'},{key:'-soft',name:'chart.shade.soft'},{key:'-subtle',name:'chart.shade.subtle'}];
+const colors=chartPalette;
+const shades=[{key:'',name:'chart.shade.base'},{key:'-fill-low',name:'chart.shade.low'},{key:'-fill-medium',name:'chart.shade.medium'},{key:'-fill-high',name:'chart.shade.high'}];
 const token=(color,shade='')=>'--chart-'+color+shade;
 async function readValues(){
  await nextTick();if(!root.value)return;
@@ -28,20 +29,21 @@ function contrast(color,mode) {
  return ((Math.max(first,second)+.05)/(Math.min(first,second)+.05)).toFixed(1)+':1';
 }
 const x=scaleLinear().domain([0,23]).range([12,548]),y=scaleLinear().domain([0,100]).range([168,12]);
-const series=colors.slice(0,3).map((color,index)=>{
+const series=chartSeriesOrder.slice(0,4).map((key,index)=>{
+ const color=colors.find(item=>item.key===key);
  const samples=Array.from({length:24},(_,i)=>({x:i,y:23+index*24+Math.sin(i/2.8+index)*9+Math.cos(i/1.5)*3}));
- return {...color,dash:['','8 4','2 4'][index],path:line().x(d=>x(d.x)).y(d=>y(d.y)).curve(curveMonotoneX)(samples),end:samples.at(-1)};
+ return {...color,shape:['circle','square','diamond','triangle'][index],dash:['','8 4','2 4','10 3 2 3'][index],path:line().x(d=>x(d.x)).y(d=>y(d.y)).curve(curveMonotoneX)(samples),end:samples.at(-1)};
 });
 const areaPath=area().x(d=>x(d.x)).y0(168).y1(d=>y(d.y)).curve(curveMonotoneX)(Array.from({length:24},(_,i)=>({x:i,y:38+Math.sin(i/3)*18+i*.8})));
 const areaLine=line().x(d=>x(d.x)).y(d=>y(d.y)).curve(curveMonotoneX)(Array.from({length:24},(_,i)=>({x:i,y:38+Math.sin(i/3)*18+i*.8})));
 const timestamp=Date.UTC(2026,0,1,12);
 const metric={httpStatus:'ok',ping:42,measuredAt:new Date(timestamp+23000).toISOString(),httpHistory:Array.from({length:24},(_,i)=>({time:new Date(timestamp+i*1000).toISOString(),delay:30+(i*13)%41})),udp:{status:'ok',delay:29,measuredAt:new Date(timestamp+23000).toISOString()}};
-const bars=colors.map((color,index)=>({...color,value:[74,58,86,46,65,92][index]}));
+const bars=colors.map((color,index)=>({...color,value:[74,58,86,46,65,92][index%6]}));
 </script>
 <template>
  <div ref="root" class="viz-preview" :class="{'viz-compare':compare}">
   <section v-for="mode in themes" :key="mode" :data-chart-theme="mode" :data-ui-theme="mode" class="viz-surface">
-   <header class="viz-header"><h2>{{t(mode==='light'?'Светлая тема':'Тёмная тема')}}</h2><p>{{t('Палитра визуализаций')}} · {{t('Непрозрачность 100%')}}</p></header>
+   <header class="viz-header"><h2>{{t(mode==='light'?'Светлая тема':'Тёмная тема')}}</h2><p>{{t(mode==='light'?'chart.palette.lightFill':'chart.palette.darkFill')}}</p></header>
    <template v-if="['all','palette'].includes(props.mode)">
     <div class="viz-palette">
      <article v-for="color in colors" :key="color.key" class="viz-color-card" :data-color-family="color.key">
@@ -55,7 +57,7 @@ const bars=colors.map((color,index)=>({...color,value:[74,58,86,46,65,92][index]
       <p class="viz-contrast">{{t('Контраст основного цвета на карточке')}}: {{contrast(color.key,mode)}}</p>
      </article>
     </div>
-    <p class="viz-note">{{t('Основной цвет и акцент — для линий и маркеров. Заливка и фон — для областей и подложек. Все оттенки заданы сплошным HEX, без прозрачности.')}}</p>
+    <p class="viz-note">{{t('chart.palette.note')}}</p>
    </template>
    <div v-if="['all','examples'].includes(props.mode)" class="viz-examples">
     <section class="viz-example">
@@ -64,24 +66,24 @@ const bars=colors.map((color,index)=>({...color,value:[74,58,86,46,65,92][index]
       <path d="M12 12H548M12 64H548M12 116H548M12 168H548" class="viz-grid" />
       <g v-for="item in series" :key="item.key" :style="{color:`var(${token(item.key)})`}">
        <path :d="item.path" class="viz-line" :stroke-dasharray="item.dash" />
-       <circle v-if="item.key==='blue'" :cx="x(item.end.x)" :cy="y(item.end.y)" r="4" fill="currentColor" />
-       <rect v-else-if="item.key==='teal'" :x="x(item.end.x)-4" :y="y(item.end.y)-4" width="8" height="8" fill="currentColor" />
-       <path v-else :d="`M${x(item.end.x)},${y(item.end.y)-5}l5 5-5 5-5-5Z`" fill="currentColor" />
+       <circle v-if="item.shape==='circle'" :cx="x(item.end.x)" :cy="y(item.end.y)" r="4" fill="currentColor" />
+       <rect v-else-if="item.shape==='square'" :x="x(item.end.x)-4" :y="y(item.end.y)-4" width="8" height="8" fill="currentColor" />
+       <path v-else :d="item.shape==='diamond'?`M${x(item.end.x)},${y(item.end.y)-5}l5 5-5 5-5-5Z`:`M${x(item.end.x)},${y(item.end.y)-5}l5 10h-10Z`" fill="currentColor" />
       </g>
      </svg>
-     <div class="viz-legend"><span v-for="item in series" :key="item.key"><i :style="{background:`var(${token(item.key)})`}" />{{t(item.name)}}</span></div>
+     <div class="viz-legend"><span v-for="item in series" :key="item.key"><i :style="{background:`var(${token(item.key,'-fill-medium')})`}" />{{t(item.name)}}</span></div>
     </section>
     <section class="viz-example">
      <h3>{{t('Область и линия')}}</h3>
      <svg viewBox="0 0 560 180" role="img" :aria-label="t('Пример графика с заливкой')">
       <path d="M12 12H548M12 64H548M12 116H548M12 168H548" class="viz-grid" />
-      <path :d="areaPath" fill="var(--chart-teal-soft)" /><path :d="areaLine" class="viz-line" stroke="var(--chart-teal)" />
+      <path :d="areaPath" fill="var(--chart-teal-fill)" /><path :d="areaLine" class="viz-line" stroke="var(--chart-teal)" />
      </svg>
-     <code class="viz-token">--chart-teal + --chart-teal-soft</code>
+     <code class="viz-token">--chart-teal + --chart-teal-fill</code>
     </section>
     <section class="viz-example viz-categories">
      <h3>{{t('Категории')}}</h3>
-     <div v-for="item in bars" :key="item.key" class="viz-bar-row"><span>{{t(item.name)}}</span><div :style="{background:`var(${token(item.key,'-subtle')})`}"><i :style="{width:item.value+'%',background:`var(${token(item.key)})`}" /></div><span>{{item.value}}</span></div>
+     <div v-for="item in bars" :key="item.key" class="viz-bar-row"><span>{{t(item.name)}}</span><div :style="{background:`var(${token(item.key,'-fill')})`}"><i :style="{width:item.value+'%',background:`var(${token(item.key,'-fill-medium')})`}" /></div><span>{{item.value}}</span></div>
     </section>
    </div>
    <section v-if="['all','ping'].includes(props.mode)" class="viz-example">
@@ -113,5 +115,6 @@ const bars=colors.map((color,index)=>({...color,value:[74,58,86,46,65,92][index]
 .viz-bar-row{display:grid;grid-template-columns:calc(var(--space-12)*2) minmax(0,1fr) var(--space-8);align-items:center;gap:var(--space-2);font-size:var(--font-size-body)}.viz-bar-row>div{height:var(--space-4);border-radius:var(--radius-control);overflow:hidden}.viz-bar-row i{display:block;height:100%;border-radius:var(--radius-control)}
 .viz-example :deep(.proxy-latency){max-inline-size:100%}
 .viz-ping-samples{display:grid;gap:var(--space-4)}.viz-ping-samples>div{display:grid;gap:var(--space-2);font-size:var(--font-size-body)}.viz-spark{display:flex;align-items:end;gap:var(--space-1);height:var(--space-8)}.viz-spark i{display:block;flex:1;min-width:0;border-radius:var(--radius-control)}
+@media(max-width:600px){.viz-shades{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:900px){.viz-compare{grid-template-columns:minmax(0,1fr)}}
 </style>

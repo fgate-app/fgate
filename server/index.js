@@ -1,3 +1,4 @@
+import {RuleTrafficHistory,validateTrafficBounds} from './rule-traffic-history.js';
 import {dnsIdentityProfile} from '../shared/dns-identity.js';
 import {RuleOverlapService} from './rule-overlap-service.js';
 import {refreshDomainRouting} from './domain-catalog-routing.js';
@@ -117,6 +118,9 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   const auth = new Auth(store.db);
   const ruleOverlaps=new RuleOverlapService(store);
 
+  const trafficHistory=new RuleTrafficHistory(store.db);let trafficHistoryFailed=false;
+  function collectTrafficHistory(flush=false){try{trafficHistory.observe(supervisor?.routeTraffic?.());if(flush)trafficHistory.flush();trafficHistoryFailed=false;}catch{if(!trafficHistoryFailed)console.error('FreedomGate: traffic history could not be saved.');trafficHistoryFailed=true;}}
+  const trafficHistoryTimer=setInterval(collectTrafficHistory,10000);trafficHistoryTimer.unref();
   const apiTokens=new ApiTokens(store.db),apiOperations=new ApiOperations(store.db);
   filter?.setSettingsResolver?.(()=>store.adGuardSettings());
   const filterPolicy = new FilterPolicy(store,filter);
@@ -255,6 +259,8 @@ export function createServer(store, { supervisor = null, filter = null, interfac
           if(!url.pathname.startsWith('/api/auth/') && !roles[session.role].includes(permission)) return send(403,{error:"Insufficient permissions."});
         }
       }
+      if(key==='GET /api/auth/dashboard-preferences')return send(200,auth.dashboardPreferences(session.id));
+      if(key==='PUT /api/auth/dashboard-preferences')return send(200,auth.saveDashboardPreferences(session.id,body));
       if(key==='GET /api/auth/tokens')return send(200,{tokens:apiTokens.list(session),scopes:apiScopes(session.role)});
       if(key==='POST /api/auth/tokens')return send(201,apiTokens.create(session,body));
       if(req.method==='DELETE' && /^\/api\/auth\/tokens\/[\w-]+$/.test(url.pathname))return send(apiTokens.revoke(session,url.pathname.split('/').pop())?200:404,{ok:true});
@@ -363,6 +369,11 @@ export function createServer(store, { supervisor = null, filter = null, interfac
       if(['/api/logs','/api/support/ssh'].includes(url.pathname) && session?.role!=='admin')return send(403,{error:"Insufficient permissions."});
       if(key==='GET /api/logs')return send(200,store.events());
       if(key==='GET /api/support/ssh')return send(200,await sshStatus());
+      if(key==='GET /api/dashboard/rule-traffic'){
+        let bounds;try{bounds=validateTrafficBounds(url.searchParams.get('bounds'));}catch(error){return send(400,{error:error.message});}
+        const rules=[...store.db.prepare("SELECT 'groups:'||id AS id,name FROM route_groups ORDER BY position,created_at").all(),...store.db.prepare("SELECT 'devices:'||id AS id,CASE WHEN name='' THEN identifier ELSE name END AS name FROM device_routes ORDER BY created_at").all()];
+        return send(200,{...trafficHistory.read(bounds),rules});
+      }
       if(key==='GET /api/dashboard/architecture'){
         return send(200,await collectNetworkArchitecture({store,supervisor,filter,interfaces,connectionGroups:()=>automaticGateways.groups(),networkTraffic:collectNetworkTraffic,
           clients:()=>localClients(),
@@ -860,7 +871,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   server.accessPoints=accessPoints;
   server.once('close',()=>{clearInterval(journalTimer);clearInterval(blockedTimer);clearInterval(subscriptionTimer);clearInterval(autoTimer);clearInterval(regionTimer);automaticGateways.close();regionalGateways.close();gatewaySubscriptions.close();blockedJournal.stop();});
   server.once('close',()=>{inlineChanges.close();serviceIcons.close();ruleOverlaps.close();});
-  server.once('close',()=>{clearInterval(telegramTimer);telegram.stop();});
+  server.once('close',()=>{clearInterval(telegramTimer);telegram.stop();clearInterval(trafficHistoryTimer);collectTrafficHistory(true);});
   server.telegram=telegram;
   server.refreshDomainCatalog=()=>inlineChanges.enqueue(async()=>{if(maintenanceBusy || server.maintenancePending)return;return refreshDomainRouting(store,()=>routeChange(()=>{}));});
   server.cleanup=Promise.resolve();

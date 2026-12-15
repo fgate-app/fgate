@@ -36,6 +36,7 @@ import AppSwitch from './components/AppSwitch.vue';
 import BrandLogo from './components/BrandLogo.vue';
 import NetworkArchitectureCard from './components/NetworkArchitectureCard.vue';
 import OverviewDashboard from './components/OverviewDashboard.vue';
+import OverviewRuleTraffic from './components/OverviewRuleTraffic.vue';
 import {useNetworkArchitecture} from './composables/useNetworkArchitecture.js';
 import ResolverTable from './components/ResolverTable.vue';
 import ResolverStatus from './components/ResolverStatus.vue';
@@ -951,7 +952,7 @@ onMounted(() => run(loadAuth));
       <AppTabBar v-if="page==='Настройки'" id="settings-tabs" class="settings-tabs" v-model="settingsSection" :label="t('Разделы настроек')" @update:model-value="notice='';error=''">
         <AppTab v-for="section in settingsSections" :key="section" :value="section" controls="settings-content">{{t(section)}}</AppTab>
       </AppTabBar>
-      <OverviewDashboard v-if="page==='Обзор'" :metrics="metrics" :samples="metricSamples" />
+      <OverviewDashboard v-if="page==='Обзор'" :metrics="metrics" :samples="metricSamples"><template #traffic-details><OverviewRuleTraffic :api="api" :user-id="auth.user.id" /></template></OverviewDashboard>
       <NetworkArchitectureCard v-if="page==='Архитектура сети'" full-page :graph="architectureGraph" :create-actions="mapCreateActions" @create="onArchitectureCreate" :node-actions="architectureActions" :actions-busy="busy" @node-action="onArchitectureAction" />
       <template v-if="page==='Подключения'">
         <AppTabBar id="connection-tabs" class="settings-tabs" v-model="connectionSection" :label="t('Подключения')">
