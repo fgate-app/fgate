@@ -2977,5 +2977,14 @@
   "access.owner": "所有者",
   "The system owner always has full access.": "系统所有者始终拥有完整访问权限。",
   "System ownership cannot be changed.": "无法更改系统所有者。",
-  "Invalid system owner in configuration.": "配置中的系统所有者信息无效。"
+  "Invalid system owner in configuration.": "配置中的系统所有者信息无效。",
+  "The DNS service could not be started.": "无法启动 DNS 服务。",
+  "The DNS settings could not be saved.": "无法保存 DNS 设置。",
+  "The previous DNS configuration could not be restored.": "无法恢复之前的 DNS 配置。",
+  "The local network was stopped manually. Apply its settings to start it again.": "本地网络已手动停止。请应用网络设置以重新启动。",
+  "The local network could not be restored. Review and apply its settings.": "无法恢复本地网络。请检查并应用网络设置。",
+  "The local network is being restored.": "正在恢复本地网络。",
+  "The privileged network service is stopped or unavailable.": "网络服务已停止或不可用。",
+  "Network interfaces are not ready.": "网络接口尚未就绪。",
+  "The last applied network configuration is invalid.": "上次应用的网络配置无效。"
 }

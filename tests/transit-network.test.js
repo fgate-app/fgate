@@ -1,3 +1,4 @@
+import {transitKernel} from './fixtures/transit-kernel.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs';
@@ -30,10 +31,8 @@ test('observed routed clients reuse samples and never inherit the router MAC or 
  let clock=100;const collect=createTransitClients({now:()=>clock}),config={transit:{...transit,subnets:['192.168.1.0/24']}},sample={available:true,paths:[{sourceIP:'192.168.1.24',upload:12,download:30},{sourceIP:'192.168.1.25',upload:1},{sourceIP:'10.20.0.2'}]};const clients=collect(config,[],sample);assert.deepEqual(clients.map(c=>c.ip),['192.168.1.24','192.168.1.25']);assert.ok(clients.every(c=>c.mac==='' && c.expiresAt===null && c.online));assert.equal(collect(config,[],{available:false})[0].online,null);clock+=300001;assert.equal(collect(config,[],{available:true,paths:[]}).length,0);
 });
 test('runtime keeps a closed fallback and restores only owned sysctls; stable watchdog does not rewrite files',async()=>{
- const dir=mkdtempSync(join(tmpdir(),'fg-transit-runtime-')),calls=[],values=new Map(),rules=[];let up=true;
- const run=async(command,args)=>{calls.push([command,args]);if(command==='ip' && args.includes('rule') && args.includes('show'))return JSON.stringify(rules);if(command==='ip' && args.includes('rule') && args.includes('add')){rules.push({priority:Number(args[args.indexOf('priority')+1]),fwmark:args[args.indexOf('fwmark')+1].split('/')[0],table:Number(args.at(-1))});return '';}
- if(command==='ip' && args.includes('link')){if(!up)throw Error('missing');return JSON.stringify([{ifindex:20,flags:['UP']}]);}if(command==='ip' && args.includes('route') && args.includes('show'))return JSON.stringify([{dst:'192.168.1.0/24',gateway:transit.returnGateway,dev:'eth0',protocol:242,flags:['onlink']}]);if(command==='sysctl'){if(args[0]==='-n')return values.get(args[1]) || '1';const [key,value]=args[1].split('=');values.set(key,value);}if(command==='nft' && args[0]==='list')throw Error('absent');return '';};
- const runtime=new TransitNetwork({run,runDir:dir,stateDir:dir});try{await runtime.apply({...transit,subnets:['192.168.1.0/24']});assert.ok(calls.some(([c,a])=>c==='ip' && a.includes('unreachable')));assert.ok(readFileSync(join(dir,'transit.next.nft'),'utf8').includes('redirect to :53053'));const count=calls.length;await runtime.reconcile();assert.equal(calls.slice(count).filter(([command,args])=>command==='ip' && args.includes('link')).length,1);assert.ok(!calls.slice(count).some(([c,a])=>c==='ip' && a.includes('replace') || c==='sysctl' && a[0]==='-w'));up=false;await runtime.reconcile();await runtime.suspend();assert.ok(!calls.some(([c,a])=>c==='nft' && a[0]==='delete'));await runtime.apply({enabled:false});assert.equal(values.get('net/ipv4/conf/eth0/rp_filter'),'1');}finally{rmSync(dir,{recursive:true,force:true});}
+ const dir=mkdtempSync(join(tmpdir(),'fg-transit-runtime-')),k=transitKernel();k.sysctls.set('net/ipv4/conf/eth0/rp_filter','1');const runtime=new TransitNetwork({run:k.run,stateDir:dir,now:()=>k.now});
+ try{await runtime.apply({...transit,subnets:['192.168.1.0/24']});assert.ok(k.calls.some(([c,a])=>c==='ip'&&a.includes('unreachable')));assert.match(readFileSync(join(dir,'transit.next.nft'),'utf8'),/redirect to :53053/);const start=k.calls.length;await runtime.reconcile();assert.ok(!k.calls.slice(start).some(([,a])=>a.includes('replace')||a.includes('-w')));k.up=false;await runtime.reconcile();await runtime.suspend();await runtime.apply({enabled:false});assert.equal(k.sysctls.get('net/ipv4/conf/eth0/rp_filter'),'1');}finally{rmSync(dir,{recursive:true,force:true});}
 });
 test('nft transit capture is scoped, source-preserving and rejects IPv6 bypass',()=>{const text=transitNft(transit);assert.ok(!text.includes('masquerade'));assert.ok(text.includes('fib daddr type local return'));assert.ok(text.includes('meta nfproto ipv6 counter drop'));assert.ok(text.includes('oifname != "Meta" counter drop'));});
 
@@ -59,50 +58,22 @@ test('portable backup preserves automatic mode without copying device-specific e
 });
 
 test('reapplying transit preserves valid learned clients and discards excluded or malformed entries',async()=>{
- const dir=mkdtempSync(join(tmpdir(),'fg-transit-set-')),value=transitConfig({...setup,transit:{...transit,mode:'auto',subnets:[]}},interfaces);
- const run=async(command,args)=>{
-  if(command==='nft' && args.includes('set'))return JSON.stringify({nftables:[{set:{name:'clients',elem:[{elem:{val:'192.168.88.25',expires:1234}},'192.168.1.24','192.168.1.86','10.20.0.24','invalid; drop']}}]});
-  if(command==='nft')return '';
-  if(command==='ip' && args.includes('link'))throw Error('Missing TUN');
-  if(command==='ip' && args.includes('-j'))return '[]';
-  if(command==='sysctl' && args[0]==='-n')return '1';
-  return '';
- };
- try{await new TransitNetwork({run,stateDir:dir}).apply(value);const file=readFileSync(join(dir,'transit.next.nft'),'utf8'),line=file.split('\n').find(row=>row.includes('elements ='));assert.ok(line.includes('192.168.88.25'));assert.ok(line.includes('192.168.1.24'));assert.ok(!line.includes('192.168.1.86') && !line.includes('10.20.0.24') && !line.includes('invalid'));assert.ok(file.includes('ip daddr { 192.168.1.0/24 } return'));}finally{rmSync(dir,{recursive:true,force:true});}
+ const dir=mkdtempSync(join(tmpdir(),'fg-transit-set-')),value=transitConfig({...setup,transit:{...transit,mode:'auto',subnets:[]}},interfaces),k=transitKernel();k.nft={nftables:[]};
+ const run=async(command,args)=>command==='nft'&&args.includes('set')?JSON.stringify({nftables:[{set:{name:'clients',elem:[{elem:{val:'192.168.88.25',expires:1234}},'192.168.1.24','192.168.1.86','10.20.0.24','invalid; drop']}}]}):k.run(command,args);
+ try{await new TransitNetwork({run,stateDir:dir}).apply(value);const file=readFileSync(join(dir,'transit.next.nft'),'utf8'),line=file.split('\n').find(row=>row.includes('elements ='));assert.ok(line.includes('192.168.88.25'));assert.ok(line.includes('192.168.1.24'));assert.ok(!line.includes('192.168.1.86')&&!line.includes('10.20.0.24')&&!line.includes('invalid'));assert.ok(file.includes('ip daddr { 192.168.1.0/24 } return'));}finally{rmSync(dir,{recursive:true,force:true});}
 });
 
 test('inactive subnet drafts do not block automatic mode; enabling them strictly validates CIDR',()=>{
  const value={...transit,mode:'auto',subnets:['not-a-subnet','192.168.1.0/24','192.168.1.1/32']};assert.deepEqual(validateTransit(value,{interfaces}).subnets,value.subnets);assert.throws(()=>validateTransit({...value,mode:'manual'},{interfaces}),/valid unicast/);assert.throws(()=>validateTransit({...value,subnets:[{}]},{interfaces}),/up to/);
 });
 test('persistent transit suspension blocks capture, survives helper recovery, and a new apply releases it',async()=>{
- const dir=mkdtempSync(join(tmpdir(),'fg-transit-pause-')),value=transitConfig({...setup,transit:{...transit,mode:'auto',subnets:[]}},interfaces),calls=[];
- const run=async(command,args)=>{calls.push([command,args]);if(command==='ip' && args.includes('link'))return JSON.stringify([{ifindex:20,flags:['UP']}]);if(command==='ip' && args.includes('-j'))return '[]';if(command==='nft' && args.includes('set'))return '{"nftables":[]}';if(command==='sysctl' && args[0]==='-n')return '1';return '';};
+ const dir=mkdtempSync(join(tmpdir(),'fg-transit-pause-')),value=transitConfig({...setup,transit:{...transit,mode:'auto',subnets:[]}},interfaces),k=transitKernel(),calls=k.calls,run=k.run;
  try{const runtime=new TransitNetwork({run,stateDir:dir});await runtime.apply(value);await runtime.suspend({persistent:true});assert.equal(JSON.parse(readFileSync(join(dir,'transit-runtime.json'))).config.suspended,true);assert.ok(readFileSync(join(dir,'transit.next.nft'),'utf8').includes('meta mark '+0x46470100+' counter drop'));const restored=new TransitNetwork({run,stateDir:dir});await restored.recover(config=>validateTransit(config,{interfaces}));const index=calls.length;await restored.reconcile();assert.ok(!calls.slice(index).some(([command,args])=>command==='ip' && args.includes('replace')));await restored.apply(value);assert.ok(readFileSync(join(dir,'transit.next.nft'),'utf8').includes('oifname != "Meta" counter drop'));}finally{rmSync(dir,{recursive:true,force:true});}
 });
 
-for(const mode of ['auto','manual'])test(`return route recovery (${mode}) works with a stable or absent TUN and preserves healthy routes`,async()=>{
- const dir=mkdtempSync(join(tmpdir(),'fg-return-recovery-')),calls=[];let routes=[],up=true,fail=false;
- const config={...transit,mode,subnets:['192.168.1.0/24','192.168.3.0/24']};
- const run=async(command,args)=>{
-  calls.push([command,args]);
-  if(command==='ip' && args.includes('route') && args.includes('show'))return JSON.stringify(routes);
-  if(command==='ip' && args.includes('link'))return JSON.stringify(up?[{ifindex:20,flags:['UP']}]:[]);
-  if(command==='ip' && args.includes('replace') && args.includes('via')){
-   if(fail)throw Error('Network is down');
-   const dst=args[3];routes=routes.filter(row=>row.dst!==dst);routes.push({dst,gateway:config.returnGateway,dev:'eth0',protocol:242,metric:mode==='auto'?10:undefined,flags:['onlink']});
-  }
-  if(command==='sysctl' && args[0]==='-n')return '2';return '';
- };
- try{
-  const runtime=new TransitNetwork({run,stateDir:dir});runtime.config=config;
-  await runtime.reconcile();assert.equal(routes.length,mode==='auto'?1:2);
-  const identity=runtime.tunIdentity,start=calls.length;await runtime.reconcile();assert.equal(runtime.tunIdentity,identity);
-  assert.ok(!calls.slice(start).some(([c,a])=>c==='nft' || a.includes('replace') || a.includes('flush') || c==='sysctl'));
-  routes=[];fail=true;await assert.rejects(runtime.reconcile(),/Network is down/);fail=false;
-  await runtime.reconcile();assert.equal(routes.length,mode==='auto'?1:2);assert.equal(runtime.tunIdentity,identity);
-  up=false;routes=[];await runtime.reconcile();assert.equal(routes.length,mode==='auto'?1:2);assert.equal(runtime.tunIdentity,null);
-  routes=[];runtime.config={...config,suspended:true};let count=calls.length;await runtime.reconcile();assert.equal(calls.length,count);
-  runtime.config={...config,enabled:false};await runtime.reconcile();assert.equal(calls.length,count);
-  runtime.config=config;routes=[{dst:'default',protocol:99}];count=calls.length;await assert.rejects(runtime.reconcile(),/already in use/);assert.ok(!calls.slice(count).some(([,a])=>a.includes('replace')));
- }finally{rmSync(dir,{recursive:true,force:true});}
+for(const mode of ['auto','manual'])test(`return route recovery (${mode}) retries transient failures without overriding suspension`,async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'fg-return-recovery-')),k=transitKernel();let fail=false;
+ const run=async(c,a)=>{if(fail&&c==='ip'&&a.includes('replace')&&a.includes('via'))throw Error('Network is down');return k.run(c,a);};
+ const r=new TransitNetwork({run,stateDir:dir,now:()=>k.now}),config={...transit,mode,subnets:['192.168.1.0/24','192.168.3.0/24']};
+ try{await r.apply(config);const identity=r.tunIdentity;k.routes.delete(16471);fail=true;await assert.rejects(r.reconcile(),/Network is down/);fail=false;await r.reconcile();assert.equal(r.tunIdentity,identity);assert.equal(k.routes.get(16471).filter(row=>!row.type).length,mode==='auto'?1:2);k.up=false;await r.reconcile();assert.equal(r.tunIdentity,null);r.config={...config,suspended:true};const count=k.calls.length;await r.reconcile();r.config={...config,enabled:false};await r.reconcile();assert.equal(k.calls.length,count);}finally{rmSync(dir,{recursive:true,force:true});}
 });

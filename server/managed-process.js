@@ -10,3 +10,16 @@ export function stopManagedProcess(child,{timeout=3000}={}) {
   try{child.kill('SIGTERM');}catch{finish();}
  });
 }
+
+// Only an unexpected exit of the currently owned child can request recovery.
+export function watchManagedProcess(owner,child,label){
+ child.on('exit',(code,signal)=>{
+  if(owner.process!==child)return;
+  owner.process=null;
+  if(owner.state==='running'){owner.state='error';owner.error=`${label} exited (${signal || code})`;owner.onUnexpectedExit?.();}
+ });
+ child.on('error',error=>{
+  if(owner.process!==child)return;
+  owner.process=null;owner.state='error';owner.error=error.code || error.message;owner.onUnexpectedExit?.();
+ });
+}

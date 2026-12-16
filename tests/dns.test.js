@@ -317,7 +317,7 @@ test('DNS save also ensures the filtering stage', async () => {
       headers: { 'Content-Type': 'application/json', Cookie: cookie, 'X-CSRF-Token': session.csrf },
       body: JSON.stringify(defaultDnsSettings),
     });
-    assert.equal(saved.status, 200);
+    assert.equal(saved.status, 502);
     const data = await saved.json();
     assert.equal(ensured, 1);
     assert.equal(data.filter.state, 'error');

@@ -8,7 +8,7 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42
 for(const engine of [chromium,webkit]){
  const dir=mkdtempSync(join(tmpdir(),'fg-rule-icons-')),store=new Store(':memory:');await new Auth(store.db).create({username:'admin',password:'test icons password'},true);
  const gateway=store.importProfile({value:'socks5://fixture.example:1080#Fixture'});
- for(const [name,entries] of [['VK',['vk.com']],['Wikipedia',['wikipedia.org']],['All unknown',['foo.invalid','bar.invalid','baz.invalid']],['Mixed unknown',['youtube.com','foo.invalid','bar.invalid']],['All failed',['twitch.tv','reddit.com']],['Mixed failed',['youtube.com','twitch.tv','reddit.com']],['Single',['youtube.com']],['Folder',['youtube.com','telegram.org','netflix.com','spotify.com']],['Unknown',['192.0.2.1']],['Failed',['twitch.tv']]])store.addRouteGroup({name,entries,routeId:gateway.id});
+ for(const [name,entries] of [['Tuya',['tuya.com','iot.tuyaeu.com']],['VK',['vk.com']],['Wikipedia',['wikipedia.org']],['All unknown',['foo.invalid','bar.invalid','baz.invalid']],['Mixed unknown',['youtube.com','foo.invalid','bar.invalid']],['All failed',['twitch.tv','reddit.com']],['Mixed failed',['youtube.com','twitch.tv','reddit.com']],['Single',['youtube.com']],['Folder',['youtube.com','telegram.org','netflix.com','spotify.com']],['Unknown',['192.0.2.1']],['Failed',['twitch.tv']]])store.addRouteGroup({name,entries,routeId:gateway.id});
  const server=createServer(store,{accessPoints:new AccessPointService(store,{stateDir:dir}),telegramOptions:{stateDir:dir},iconOptions:{stateDir:dir},domainListUpdate:async()=>({ok:true})});await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
  const browser=await engine.launch(engine===chromium?{channel:'chrome',headless:true}:{headless:true});
  try{
@@ -17,10 +17,11 @@ for(const engine of [chromium,webkit]){
   await page.goto(base);await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('test icons password');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('heading',{name:'Overview'}).waitFor();await page.goto(base+'/routes/domains');await ruleRow('Single').waitFor();assert.equal(await ruleRow('AdGuard Home').count(),0);assert.equal(await ruleRow('Unknown').locator('.rule-service-icon path').getAttribute('d'),(await import('@mdi/js')).mdiWeb);await ruleRow('Single').locator('.name-cell').click();await expect(page.getByRole('dialog')).toBeVisible();await page.getByRole('dialog').locator('.dialog-close').click();releaseImages();
   for(const viewport of [{width:1280,height:900},{width:390,height:844}]){
    await page.setViewportSize(viewport);
-   for(const name of ['VK','Wikipedia','All unknown','Mixed unknown','All failed','Mixed failed','Single','Folder','Unknown','Failed']){
+   for(const name of ['Tuya','VK','Wikipedia','All unknown','Mixed unknown','All failed','Mixed failed','Single','Folder','Unknown','Failed']){
     const row=ruleRow(name),tile=row.locator('.rule-service-icon');await tile.scrollIntoViewIfNeeded();await expect(tile).toBeVisible();const size=await tile.boundingBox();assert.equal(size.width,40);assert.equal(size.height,40);
     const toggle=await row.locator('.toggle-cell').boundingBox(),label=await row.locator('.rule-name strong').boundingBox();assert.ok(toggle.x< size.x && size.x<label.x,'switch → icon → name');
    }
+   await expect(ruleRow('Tuya').locator('img')).toHaveAttribute('src',/\/tuya-smart-inc\.svg$/);
    for(const [name,id] of [['VK','vk'],['Wikipedia','wikipedia']])await expect(ruleRow(name).locator('img')).toHaveAttribute('src',new RegExp('/simple-icons--'+id+'\\.svg$'));
    await expect.poll(()=>ruleRow('Single').locator('img').evaluate(i=>i.naturalWidth)).toBe(24);
    await expect(ruleRow('Folder').locator('.rule-service-icon-cell')).toHaveCount(4);

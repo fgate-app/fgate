@@ -25,7 +25,7 @@ test('shutdown cancels both bridge supervisors while the other is still stopping
  const gate=new Promise(resolve=>{release=resolve;});
  const supervisor=new MihomoSupervisor({binary:'/missing/mihomo',xray:{stop:()=>gate},ssRelay:{stop:async()=>{ssStopped=true;}}});
  const stopping=supervisor.stop();
- try{await Promise.resolve();assert.equal(ssStopped,true);}finally{release();await stopping;}
+ try{await new Promise(setImmediate);assert.equal(ssStopped,true);}finally{release();await stopping;}
 });
 test('a restart timer contains filesystem failures and schedules another attempt',t=>{
  t.mock.timers.enable({apis:['setTimeout']});

@@ -1,4 +1,4 @@
-import {stopManagedProcess} from './managed-process.js';
+import {stopManagedProcess,watchManagedProcess} from './managed-process.js';
 import {requestLoopbackDns} from './loopback-dns.js';
 import {normalizeAdGuardSettings} from '../shared/adguard-policy.js';
 import {normalizeAdGuardStatistics} from './adguard-statistics.js';
@@ -125,6 +125,7 @@ export class AdGuardSupervisor {
   status() {
     return {
       state: this.state,
+      recovery:this.recovery || null,
       running: Boolean(this.process),
       pid: this.process?.pid || null,
       appliedAt: this.appliedAt,
@@ -228,25 +229,28 @@ export class AdGuardSupervisor {
     return this.queue;
   }
 
-  apply() {
+  apply({recovery=false}={}) {
+    if(!recovery)this.onExplicitStart?.();
+    this.recoveryWanted=true;
     const run = () => this.#apply();
     this.queue = this.queue.then(run, run);
     return this.queue;
   }
 
-  async ensure() {
+  async ensure(options) {
     if (this.state === 'running') return { ok: true };
-    return this.apply();
+    return this.apply(options);
   }
 
-  async restore() {
+  async restore(options) {
     if (this.state === 'unavailable') return { ok: false, error: "AdGuard Home was not found." };
-    return this.apply();
+    return this.apply(options);
   }
 
-  async stop() {
-    await this.#stopChild();
-    if (this.state !== 'unavailable') this.state = 'stopped';
+  stop() {
+    this.recoveryWanted=false;this.onExplicitStop?.();
+    const run=async()=>{await this.#stopChild();if(this.state!=='unavailable')this.state='stopped';};
+    this.queue=this.queue.then(run,run);return this.queue;
   }
 
   async #apply() {
@@ -325,20 +329,7 @@ export class AdGuardSupervisor {
     const child = spawn(this.binary, ['--no-check-update', '-c', path, '-w', this.dir], { stdio: ['ignore', fd, fd] });
     closeSync(fd);
     this.process = child;
-    child.on('exit', (code, signal) => {
-      if (this.process !== child) return;
-      this.process = null;
-      if (this.state === 'running') {
-        this.state = 'error';
-        this.error = `AdGuard Home exited (${signal || code})`;
-      }
-    });
-    child.on('error', error => {
-      if (this.process !== child) return;
-      this.process = null;
-      this.state = 'error';
-      this.error = error.code || error.message;
-    });
+    watchManagedProcess(this,child,'AdGuard Home');
   }
 
   #stopChild() {

@@ -33,3 +33,10 @@ test('parameterized English messages localize without interpreting values or reg
  assert.equal(formatMessage('Некорректный шлюз «{name}» (порт {port}).',values),'Некорректный шлюз «example.com/$1» (порт 443).');
  assert.equal(messageParameters(template,'Invalid gateway "example.com" [port 443].'),null);
 });
+
+test('managed child monitoring reports unexpected signals, ignores old children and never treats owned stop as a crash',async()=>{
+ const {EventEmitter}=await import('node:events'),{watchManagedProcess}=await import('../server/managed-process.js');let crashes=0;
+ const child=new EventEmitter(),owner={process:child,state:'running',onUnexpectedExit:()=>crashes++};watchManagedProcess(owner,child,'fixture');child.emit('exit',null,'SIGTERM');assert.equal(owner.state,'error');assert.equal(crashes,1);
+ const stopped=new EventEmitter();owner.process=stopped;owner.state='running';watchManagedProcess(owner,stopped,'fixture');owner.process=null;stopped.emit('exit',null,'SIGTERM');assert.equal(crashes,1);
+ const foreign=new EventEmitter();watchManagedProcess(owner,foreign,'fixture');foreign.emit('error',Error('old child'));assert.equal(crashes,1);
+});

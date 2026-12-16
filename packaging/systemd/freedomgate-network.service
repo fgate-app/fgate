@@ -15,13 +15,15 @@ Environment=FREEDOMGATE_STATE_DIR=/var/lib/freedomgate
 Environment=FREEDOMGATE_NODE=/opt/freedomgate/runtime/node/bin/node
 RuntimeDirectory=freedomgate
 RuntimeDirectoryMode=0755
+# Keep DHCP leases during a service restart; manual stop still removes runtime state.
+RuntimeDirectoryPreserve=restart
 # The web unit owns this directory. A root StateDirectory would recursively
 # change its owner and make SQLite inaccessible to the unprivileged web process.
 ReadWritePaths=/var/lib/freedomgate
 # Private root-owned routing recovery state; separate from writable web data.
 StateDirectory=freedomgate-network
 StateDirectoryMode=0700
-Restart=on-failure
+Restart=always
 RestartSec=3
 # The helper is the only root network owner; it must not gain extra privileges.
 NoNewPrivileges=true

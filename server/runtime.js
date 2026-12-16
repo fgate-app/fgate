@@ -1,3 +1,4 @@
+import {serviceRecovery} from './service-recovery.js';
 import {prepareDomainCatalog,onDomainCatalogReady} from './domain-lists.js';
 import {clientNetworks} from '../shared/network.js';
 import {DailyUpdateChecks} from './daily-update-checks.js';
@@ -31,13 +32,13 @@ export function startRuntime(createServer) {
       if(applied) await applyZapret({settings:store.zapretSettings(),strategy:store.zapretSettings().strategy||null}).catch(()=>{});
     }
   };
-  let restartRequested=false;
+  let restartRequested=false,maintenancePaused=false;const recoveries=[];
   const maintenanceRuntime={
     prepare:async()=>{await server.startup;if(process.env.FREEDOMGATE_APPLY_NETWORK_ON_START==='1')await networkStatus();},
-    stop:async()=>{await filter.stop();await supervisor.stop();},
+    stop:async()=>{maintenancePaused=true;for(const job of recoveries)job.stop();await filter.stop();await supervisor.stop();},
     restart:async()=>{
       if(process.env.FREEDOMGATE_APPLY_NETWORK_ON_START==='1'){
-        for(const stop of [stopZapret,stopNetwork])try{await stop();}catch{console.error('FreedomGate: network cleanup before configuration restart failed.');}
+        for(const stop of [stopZapret,()=>stopNetwork({temporary:true,forget:!store.hasNetworkSettings()})])try{await stop();}catch{console.error('FreedomGate: network cleanup before configuration restart failed.');}
       }
       restartRequested=true;process.kill(process.pid,'SIGTERM');
     }
@@ -49,17 +50,21 @@ export function startRuntime(createServer) {
   server.once('close',()=>systemJournal?.stop());
   const startupAbort=new AbortController();
   server.runtimeReady=false;
+  for(const service of [supervisor,filter]){
+    recoveries.push(serviceRecovery(service,{allowed:()=>server.runtimeReady && !maintenancePaused && !startupAbort.signal.aborted,
+      run:()=>service===supervisor?supervisor.restore(store.dnsSettings(),{recovery:true}):filter.ensure({recovery:true})}));
+  }
   const host=process.env.HOST || '127.0.0.1';
   server.listen(Number(process.env.PORT || 8787),host,()=>{
     console.log('FreedomGate: http://'+host+':'+server.address().port);
     const stages=runtimeStartupStages({store,supervisor,filter,accessPoints:server.accessPoints,
       networkEnabled:process.env.FREEDOMGATE_APPLY_NETWORK_ON_START==='1' && store.settings().topology==='access-point',
       applyNetwork,applyZapret,applyRoutes:applyRoutesIfReady,filterPolicy:new FilterPolicy(store,filter)});
-    server.startup=restoreStartup(stages,{signal:startupAbort.signal,onReady:()=>{server.runtimeReady=true;}})
+    server.startup=restoreStartup(stages,{signal:startupAbort.signal,deferredRetryDelays:[15000,30000,60000],onReady:()=>{server.runtimeReady=true;}})
       .catch(()=>{if(!startupAbort.signal.aborted)console.error('FreedomGate: runtime restore failed: startup');});
     let preparationTail=Promise.resolve();
     const applyPrepared=()=>{
-      const task=preparationTail.then(async()=>{await server.startup;if(startupAbort.signal.aborted)return;await server.refreshDomainCatalog();if(startupAbort.signal.aborted)return;if(!server.runtimeReady){server.startup=restoreStartup(stages,{signal:startupAbort.signal,onReady:()=>{server.runtimeReady=true;}});await server.startup;}});
+      const task=preparationTail.then(async()=>{await server.startup;if(startupAbort.signal.aborted)return;await server.refreshDomainCatalog();if(startupAbort.signal.aborted)return;if(!server.runtimeReady){server.startup=restoreStartup(stages,{signal:startupAbort.signal,deferredRetryDelays:[15000,30000,60000],onReady:()=>{server.runtimeReady=true;}});await server.startup;}});
       preparationTail=task.catch(()=>{});return task;
     };
     const unsubscribe=onDomainCatalogReady(applyPrepared);server.once('close',unsubscribe);
@@ -67,7 +72,7 @@ export function startRuntime(createServer) {
   });
   let stopping=false;
   for(const signal of ['SIGINT','SIGTERM']) process.on(signal,()=>{
-    if(stopping)return;stopping=true;dailyUpdates.stop();server.runtimeReady=false;startupAbort.abort();
+    if(stopping)return;stopping=true;for(const job of recoveries)job.stop();dailyUpdates.stop();server.runtimeReady=false;startupAbort.abort();
     server.close(async()=>{
       await server.startup;
       const results=await Promise.allSettled([server.cleanup,filter.stop(),supervisor.stop()]);

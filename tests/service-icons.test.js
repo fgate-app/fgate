@@ -10,6 +10,14 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42
 const record={size:png.length,sha:createHash('sha1').update('blob '+png.length+'\0').update(png).digest('hex')};
 const manifest={repository:'homarr-labs/dashboard-icons',revision:'a'.repeat(40),icons:Object.fromEntries(['one','two','three','four'].map(id=>[id,record]))};
 const keys=rule=>ruleIconServices(rule).map(x=>x.icon);
+test('Tuya preset and name use the existing pinned Tuya Smart icon',()=>{
+ assert.deepEqual(keys({name:'Tuya',presetIds:['tuya']}),['tuya-smart-inc']);
+ assert.deepEqual(keys({presets:[{id:'tuya',entries:['unmapped.invalid']}],manualEntries:[]}),['tuya-smart-inc']);
+ assert.deepEqual(keys({name:'Tuya'}),['tuya-smart-inc']);
+ assert.deepEqual(keys({name:'Custom IoT',entries:['tuya.com','domain:iot.tuyaeu.com','tuyacn.com']}),['tuya-smart-inc']);
+ assert.deepEqual(keys({entries:['tuya.com','ec2.fixture.amazonaws.com','192.0.2.1']}),['tuya-smart-inc','amazon-web-services',null]);
+ assert.ok(serviceIconUrl(keys({presetIds:['tuya']})[0]).endsWith('/tuya-smart-inc.svg'));
+});
 test('rules prefer stable preset IDs, deduplicate domains, handle old data and never guess IP ownership',()=>{
  assert.deepEqual(keys({presetIds:['youtube','youtube'],entries:['telegram.org']}),['youtube','telegram']);
  assert.deepEqual(keys({presets:[{id:'youtube',entries:['google.com'] }],manualEntries:[]}),['youtube']);

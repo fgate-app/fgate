@@ -1,3 +1,4 @@
+import {transitFirewallSignature,missingRouteTable,routeMatches} from './transit-integrity.js';
 import {replaceConfigurationFile} from './configuration-files.js';
 import {writeFile,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -48,7 +49,7 @@ export function transitNft(config,{clients=[]}={}){
 }
 const routePairs=[[TRANSIT_MARK,TRANSIT_ROUTE_TABLE,TRANSIT_ROUTE_PRIORITY],[RETURN_MARK,RETURN_ROUTE_TABLE,RETURN_ROUTE_PRIORITY]];
 export class TransitNetwork {
- constructor({run,stateDir}){Object.assign(this,{run,stateDir});this.config=normalizeTransit();this.sysctls={};this.file=join(stateDir,'transit-runtime.json');this.queue=Promise.resolve();}
+ constructor({run,stateDir,now=Date.now,integrityInterval=30000}){Object.assign(this,{run,stateDir,now,integrityInterval});this.integrityAt=-Infinity;this.config=normalizeTransit();this.sysctls={};this.file=join(stateDir,'transit-runtime.json');this.queue=Promise.resolve();}
  serial(work){const result=this.queue.then(work);this.queue=result.catch(()=>{});return result;}
  apply(config){return this.serial(async()=>{const previous=this.config;this.config=config;try{await this.install(config);await this.save();}catch(error){try{this.config=previous;await this.install(previous);await this.save();}catch(rollback){throw Error(`${error.message} Transit recovery: ${rollback.message}`);}throw error;}});}
  async save(){replaceConfigurationFile(this.file,JSON.stringify({config:this.config,sysctls:this.sysctls}));}
@@ -76,6 +77,7 @@ export class TransitNetwork {
   const path=join(this.stateDir,'transit.next.nft');
   await writeFile(path,(exists?`delete table inet ${TRANSIT_TABLE}\n`:'')+(config.enabled?transitNft(config,{clients}):''),{mode:0o600});
   await this.run('nft',['--check','-f',path]);await this.run('nft',['-f',path]);
+  this.firewallSignature=config.enabled?await this.readFirewallSignature():null;
  }
  async rules(enabled,dryRun=false){
   const rules=JSON.parse(await this.run('ip',['-j','-4','rule','show']));
@@ -95,29 +97,54 @@ export class TransitNetwork {
   await this.run('sysctl',['-w',`${key}=${value}`]);
  }
  async restoreSysctls(){for(const [key,value] of Object.entries(this.sysctls)){const expected=/[./]rp_filter$/.test(key)?'2':'0';const actual=await this.run('sysctl',['-n',key]).catch(()=>null);if(actual?.trim()===expected)await this.run('sysctl',['-w',`${key}=${value}`]);delete this.sysctls[key];}}
- async returnRoutes(config){
-  const routes=JSON.parse(await this.run('ip',['-N','-j','-4','route','show','table',String(RETURN_ROUTE_TABLE)]));
-  if(routes.some(route=>!['242',242].includes(route.protocol)))throw Error('Transit return routing table is already in use.');
-  const automatic=normalizeTransit(config).mode==='auto',destinations=automatic?['default']:config.subnets;
-  for(const destination of destinations){
-   if(routes.some(route=>(route.type===undefined || ['unicast','1',1].includes(route.type)) && route.dst===destination && route.gateway===config.returnGateway && route.dev===config.interface && Number(route.metric || 0)===(automatic?10:0) && route.flags?.includes('onlink')))continue;
-   await this.run('ip',['-4','route','replace',destination,'via',config.returnGateway,'dev',config.interface,'onlink',...(automatic?['metric','10']:[]),'protocol','242','table',String(RETURN_ROUTE_TABLE)]);
+ async readFirewallSignature(){return transitFirewallSignature(await this.run('nft',['-j','-s','-t','list','table','inet',TRANSIT_TABLE]));}
+ async routeTable(table){
+  let text;try{text=await this.run('ip',['-N','-j','-4','route','show','table',String(table)]);}catch(error){if(!missingRouteTable(error))throw error;return [];}
+  const rows=JSON.parse(text);
+  if(rows.some(route=>!['242',242].includes(route.protocol)))throw Error('Transit routing tables are already in use.');
+  return rows;
+ }
+ async ensureRoutes(table,specifications,snapshot){
+  let rows=snapshot;const guard={dst:'default',type:'unreachable',metric:32760};
+  if(!rows || [guard,...specifications].some(spec=>!rows.some(row=>routeMatches(row,spec))))rows=await this.routeTable(table);
+  if(!rows.some(row=>routeMatches(row,guard)))await this.run('ip',['-4','route','replace','unreachable','default','metric','32760','protocol','242','table',String(table)]);
+  for(const spec of specifications){
+   if(rows.some(row=>routeMatches(row,spec)))continue;
+   await this.run('ip',['-4','route','replace',spec.dst,...(spec.gateway?['via',spec.gateway]:[]),'dev',spec.dev,...(spec.gateway?['onlink']:[]),...(spec.metric?['metric',String(spec.metric)]:[]),'protocol','242','table',String(table)]);
   }
+ }
+ async returnRoutes(config,snapshot){
+  const automatic=normalizeTransit(config).mode==='auto';
+  await this.ensureRoutes(RETURN_ROUTE_TABLE,(automatic?['default']:config.subnets).map(dst=>({dst,gateway:config.returnGateway,dev:config.interface,metric:automatic?10:0})),snapshot);
+ }
+ async integrity(config){
+  if(this.now()-this.integrityAt<this.integrityInterval)return;
+  // Refuse a foreign policy-rule conflict before repairing owned state.
+  await this.rules(true,true);
+  for(const [,table] of routePairs)await this.routeTable(table);
+  let signature;try{signature=await this.readFirewallSignature();}catch(error){if(!/No such file or directory/.test(String(error.stderr || error.message)))throw error;}
+  if(!this.firewallSignature || signature!==this.firewallSignature)await this.firewall(config);
+  await this.rules(true);
+  const values=[[`net/ipv4/conf/${config.interface}/rp_filter`,'2'],['net.ipv4.conf.all.send_redirects','0'],[`net/ipv4/conf/${config.interface}/send_redirects`,'0'],['net/ipv4/ip_forward','1']];
+  const actual=(await this.run('sysctl',['-n',...values.map(([key])=>key)])).split(/\s+/);
+  for(let i=0;i<values.length;i++)if(actual[i]!==values[i][1]){const [key,value]=values[i];if(key==='net/ipv4/ip_forward')await this.run('sysctl',['-w',`${key}=${value}`]);else await this.sysctl(key,value);}
+  this.integrityAt=this.now();
  }
  async reconcileRoute(config=this.config){
   if(!config.enabled || config.suspended)return;
-  await this.returnRoutes(config);
+  await this.integrity(config);
+  const snapshot=JSON.parse(await this.run('ip',['-N','-j','-4','route','show','table','all','protocol','242']));
+  await this.returnRoutes(config,snapshot.filter(row=>Number(row.table)===RETURN_ROUTE_TABLE));
   let identity;
   try{identity=await this.run('ip',['-j','link','show','dev',TRANSIT_TUN]);if(!JSON.parse(identity).some(row=>row.flags?.includes('UP')))identity=null;}catch{identity=null;}
+  await this.ensureRoutes(TRANSIT_ROUTE_TABLE,identity?[{dst:'default',dev:TRANSIT_TUN,metric:10}]:[],snapshot.filter(row=>Number(row.table)===TRANSIT_ROUTE_TABLE));
   if(!identity){this.tunIdentity=null;return;}
-  if(this.tunIdentity===identity)return;
-  await this.run('ip',['-4','route','replace','default','dev',TRANSIT_TUN,'metric','10','protocol','242','table',String(TRANSIT_ROUTE_TABLE)]);
-  await this.sysctl(`net.ipv4.conf.${TRANSIT_TUN}.rp_filter`,2);this.tunIdentity=identity;
-  // The unreachable route remains when the TUN vanishes, preventing main-table fallback.
+  if(this.tunIdentity!==identity)await this.sysctl(`net.ipv4.conf.${TRANSIT_TUN}.rp_filter`,2);
+  this.tunIdentity=identity;
  }
- reconcile(){return this.serial(async()=>{const before=this.tunIdentity;await this.reconcileRoute();if(this.config.enabled && before!==this.tunIdentity)await this.save();});}
+ reconcile(){return this.serial(async()=>{try{const before=this.tunIdentity;await this.reconcileRoute();if(this.config.enabled && before!==this.tunIdentity)await this.save();this.error=null;}catch(error){this.error='Transit network integrity could not be restored.';throw error;}});}
  async install(config){
-  this.tunIdentity=null;
+  this.tunIdentity=null;this.integrityAt=-Infinity;
   if(!config.enabled){const existing=await this.run('nft',['list','table','inet',TRANSIT_TABLE]).then(()=>true).catch(()=>false);if(!existing && !Object.keys(this.sysctls).length){const rows=JSON.parse(await this.run('ip',['-j','-4','rule','show']));if(!rows.some(row=>routePairs.some(([,table,priority])=>Number(row.priority)===priority && Number(row.table)===table)))return;}await this.rules(false);await this.firewall(config);for(const [,table] of routePairs)await this.run('ip',['-4','route','flush','table',String(table)]).catch(()=>{});await this.restoreSysctls();return;}
   for(const [,table] of routePairs){const routes=JSON.parse(await this.run('ip',['-N','-j','-4','route','show','table',String(table)]).catch(()=> '[]'));if(routes.some(route=>route.protocol!==undefined && !['242',242].includes(route.protocol)))throw Error('Transit routing tables are already in use.');}
   await this.rules(true,true);

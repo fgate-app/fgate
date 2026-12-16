@@ -85,7 +85,7 @@ import { normalizeTarget, runAutotune } from './zapret.js';
 import { statusesFor } from './dns-probe.js';
 import { FilterPolicy } from './filter-policy.js';
 import { buildNetworkPlan, listInterfaces, NetworkError, validateNetworkSetup } from './network.js';
-import { moduleCommand, applyLeases, applyNetwork, applyZapret, NetworkHelperError, networkStatus, stopNetwork, systemAction, zapretStatus } from './network-helper.js';
+import { moduleCommand, applyLeases, applyNetwork, applyZapret, NetworkHelperError, networkStatus, networkRecoveryWarnings, stopNetwork, systemAction, zapretStatus } from './network-helper.js';
 import { useBackgroundDomainCatalog,domainCatalogPreparation,searchDomainPresets,domainListSnapshot,restoreDomainListSnapshot,domainListsStatus, domainListDomains, updateDomainLists } from './domain-lists.js';
 export const modules = [
   ['mihomo','TUN и маршрутизация'], ['xray','VLESS / REALITY'], ['outline','Shadowsocks с prefix'], ['zapret','Обход DPI'], ['adguard','Фильтрация DNS'], ['domain-lists','Пресеты доменов'], ['diagnostic-blocklist','Diagnostic domain list'], ['frp','Обратный туннель VPS'],['lantern','Lantern proxy network'],['geph','Geph proxy network']
@@ -821,12 +821,13 @@ export function createServer(store, { supervisor = null, filter = null, interfac
       if(key==='GET /api/network') {
         const available=interfaces();
         const stored=store.networkSettings(available);
+        const recoveryWarnings=process.platform==='linux' && process.env.FREEDOMGATE_APPLY_NETWORK_ON_START==='1'?networkRecoveryWarnings(await networkStatus({timeout:1500}).catch(()=>null)):[];
         if(!available.length) return send(200,{interfaces:[],setup:stored,plan:[],warnings:['No network interfaces were found on this host.']});
         try {
           const setup=validateNetworkSetup(stored,available);
-          return send(200,{interfaces:available,setup,plan:buildNetworkPlan(setup),warnings:setup.warnings||[]});
+          return send(200,{interfaces:available,setup,plan:buildNetworkPlan(setup),warnings:[...(setup.warnings||[]),...recoveryWarnings]});
         } catch(error) {
-          return send(200,{interfaces:available,setup:stored,plan:[],warnings:[error.message]});
+          return send(200,{interfaces:available,setup:stored,plan:[],warnings:[error.message,...recoveryWarnings]});
         }
       }
       if(key==='PUT /api/network')return await inlineChanges.enqueue(()=>{const available=interfaces(),setup=store.updateNetworkSettings(body,available);return send(200,{setup,plan:buildNetworkPlan(setup),interfaces:available});});

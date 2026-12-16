@@ -81,3 +81,8 @@ test('fresh startup skips an unsaved LAN while saved network settings retain res
   assert.equal(store.hasNetworkSettings(),true);assert.ok(runtimeStartupStages(options).some(row=>row.name==='network'));await restoreStartup(runtimeStartupStages(options),{log:()=>{}});assert.equal(applied,1);
  }finally{store.close();}
 });
+
+test('temporary helper/DHCP failures outlive the initial budget without replaying completed startup stages',async()=>{
+ const calls=[],waits=[];let attempts=0;const result=await restoreStartup([{name:'prepare',run:()=>calls.push('prepare')},{name:'network',run:()=>{if(++attempts<7)throw Object.assign(Error('waiting'),{unavailable:true});calls.push('network');}},{name:'engine',run:()=>calls.push('engine')}],{log:()=>{},wait:async ms=>waits.push(ms),deferredRetryDelays:[15000,30000]});assert.equal(result.ok,true);assert.deepEqual(calls,['prepare','network','engine']);assert.deepEqual(waits,[2000,5000,15000,30000,30000,30000]);
+});
+test('invalid startup settings still stop and a manually stopped network is not retried',async()=>{let attempts=0;const result=await restoreStartup([{name:'invalid',run:()=>{attempts++;throw Error('invalid');}}],{log:()=>{},wait:async()=>{},deferredRetryDelays:[15000]});assert.equal(result.ok,false);assert.equal(attempts,3);const stopped=await restoreStartup([{name:'network',run:()=>({ok:true,manuallyStopped:true})}],{log:()=>{},wait:()=>{throw Error('unexpected retry');},deferredRetryDelays:[1]});assert.equal(stopped.ok,true);});

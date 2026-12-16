@@ -32,5 +32,6 @@
  {"icons":["wikipedia"],"presets":["wikimedia"],"names":["Википедия"],"domains":["wikipedia.org","wikimedia.org"]},
  {"icons":["dropbox"],"domains":["dropbox.com","dropboxusercontent.com"]},
  {"icons":["notion"],"domains":["notion.so","notion.site"]},
+ {"icons":["tuya-smart-inc","tuya"],"domains":["tuya.com","tuyacn.com","tuyaeu.com","tuyaus.com","tuyain.com","tuyacdn.com","tuya.ai","tuyacloud.com"]},
  {"icons":["viber"],"domains":["viber.com"]}
 ]

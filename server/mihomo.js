@@ -20,7 +20,7 @@ import {LanternSupervisor,lanternBinary} from './lantern/runtime.js';
 import {TorSupervisor} from './tor/runtime.js';
 import {diagnoseTlsVersions,diagnoseHttp3} from './tls-versions.js';
 import {compareTransfer} from './paired-transfer.js';
-import {stopManagedProcess} from './managed-process.js';
+import {stopManagedProcess,watchManagedProcess} from './managed-process.js';
 import {requestLoopbackDns} from './loopback-dns.js';
 import {diagnoseProtocols} from './protocol-diagnostics.js';
 import {diagnoseSpeed} from './speed-diagnostics.js';
@@ -382,6 +382,7 @@ export class MihomoSupervisor {
   status() {
     return {
       state: this.state,
+      recovery:this.recovery || null,
       running: Boolean(this.process),
       pid: this.process?.pid || null,
       appliedAt: this.appliedAt,
@@ -403,18 +404,25 @@ export class MihomoSupervisor {
   }
 
   // Serialised: two saves in a row must not restart the engine twice in parallel.
-  apply(settings) {
+  apply(settings,{recovery=false}={}) {
+    if(!recovery)this.onExplicitStart?.();
+    this.recoveryWanted=true;
     const run = () => this.#apply(settings);
     this.queue = this.queue.then(run, run);
     return this.queue;
   }
 
-  async restore(settings) {
+  async restore(settings,options) {
     if (this.state === 'unavailable') return { ok: false, error: 'The mihomo engine was not found.' };
-    return this.apply(settings);
+    return this.apply(settings,options);
   }
 
-  async stop() {
+  stop() {
+    this.recoveryWanted=false;this.onExplicitStop?.();
+    const run=()=>this.#stopRuntime();this.queue=this.queue.then(run,run);return this.queue;
+  }
+
+  async #stopRuntime() {
     this.gatewayLocations.stop();
     this.httpHealth.stop();this.sharedHealth.stop();
     this.routeTrafficActive=false;clearTimeout(this.routeTrafficTimer);this.routeTrafficCollector.pause();
@@ -813,20 +821,7 @@ export class MihomoSupervisor {
     const child = spawn(this.binary, ['-d', this.dir, '-f', path], { stdio: ['ignore', fd, fd] });
     closeSync(fd);
     this.process = child;
-    child.on('exit', (code, signal) => {
-      if (this.process !== child) return;
-      this.process = null;
-      if (this.state === 'running') {
-        this.state = 'error';
-        this.error = `mihomo exited (${signal || code})`;
-      }
-    });
-    child.on('error', error => {
-      if (this.process !== child) return;
-      this.process = null;
-      this.state = 'error';
-      this.error = error.code || error.message;
-    });
+    watchManagedProcess(this,child,'mihomo');
   }
 
   #stopChild() {

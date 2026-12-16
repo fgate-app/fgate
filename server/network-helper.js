@@ -57,7 +57,8 @@ export function sendCommand(command, { timeout = DEFAULT_TIMEOUT, signal, socket
 }
 
 export function applyNetwork(setup) {
-  return sendCommand({ action: 'apply', config: {...setup,staticLeases:safeDhcpLeases(setup.staticLeases)} });
+  const {automatic=false,...config}=setup;
+  return sendCommand({ action: 'apply', automatic,config: {...config,staticLeases:safeDhcpLeases(config.staticLeases)} });
 }
 
 export function applyLeases(leases) {
@@ -66,12 +67,12 @@ export function applyLeases(leases) {
 
 export function suspendTransit(){return sendCommand({action:'transit-suspend'});}
 
-export function stopNetwork() {
-  return sendCommand({ action: 'stop' });
+export function stopNetwork({temporary=false,forget=false}={}) {
+  return sendCommand({ action: 'stop',temporary,forget });
 }
 
-export function networkStatus() {
-  return sendCommand({ action: 'status' });
+export function networkStatus(options) {
+  return sendCommand({ action: 'status' },options);
 }
 
 export function systemAction(action) {
@@ -111,3 +112,11 @@ export function probeEndpointDns({name,provider},{signal}={}){return sendCommand
 export function probeEndpointRoute({addresses,port},{signal}={}){return sendCommand({action:'diagnostic-endpoint-route',addresses,port},{signal,timeout:18000});}
 
 export function probeMtu({address},{signal}={}){return sendCommand({action:'diagnostic-mtu',address},{signal,timeout:12000});}
+
+export function networkRecoveryWarnings(status){
+ if(status?.manuallyStopped)return ['The local network was stopped manually. Apply its settings to start it again.'];
+ if(status?.transit?.error || status?.recovery?.state==='failed')return ['The local network could not be restored. Review and apply its settings.'];
+ if(['waiting','recovering'].includes(status?.recovery?.state))return ['The local network is being restored.'];
+ if(!status?.ok)return ['The privileged network service is stopped or unavailable.'];
+ return [];
+}

@@ -2860,5 +2860,14 @@
   "access.owner": "Owner",
   "The system owner always has full access.": "The system owner always has full access.",
   "System ownership cannot be changed.": "System ownership cannot be changed.",
-  "Invalid system owner in configuration.": "Invalid system owner in configuration."
+  "Invalid system owner in configuration.": "Invalid system owner in configuration.",
+  "The DNS service could not be started.": "The DNS service could not be started.",
+  "The DNS settings could not be saved.": "The DNS settings could not be saved.",
+  "The previous DNS configuration could not be restored.": "The previous DNS configuration could not be restored.",
+  "The local network was stopped manually. Apply its settings to start it again.": "The local network was stopped manually. Apply its settings to start it again.",
+  "The local network could not be restored. Review and apply its settings.": "The local network could not be restored. Review and apply its settings.",
+  "The local network is being restored.": "The local network is being restored.",
+  "The privileged network service is stopped or unavailable.": "The privileged network service is stopped or unavailable.",
+  "Network interfaces are not ready.": "Network interfaces are not ready.",
+  "The last applied network configuration is invalid.": "The last applied network configuration is invalid."
 }

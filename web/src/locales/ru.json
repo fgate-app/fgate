@@ -2860,5 +2860,14 @@
   "access.owner": "Владелец",
   "The system owner always has full access.": "Владелец системы всегда имеет полный доступ.",
   "System ownership cannot be changed.": "Нельзя изменить владельца системы.",
-  "Invalid system owner in configuration.": "Некорректные данные владельца в конфигурации."
+  "Invalid system owner in configuration.": "Некорректные данные владельца в конфигурации.",
+  "The DNS service could not be started.": "Не удалось запустить службу DNS.",
+  "The DNS settings could not be saved.": "Не удалось сохранить настройки DNS.",
+  "The previous DNS configuration could not be restored.": "Не удалось восстановить предыдущие настройки DNS.",
+  "The local network was stopped manually. Apply its settings to start it again.": "Локальная сеть остановлена вручную. Чтобы включить её, примените настройки сети.",
+  "The local network could not be restored. Review and apply its settings.": "Не удалось восстановить локальную сеть. Проверьте и примените настройки сети.",
+  "The local network is being restored.": "Восстанавливается локальная сеть.",
+  "The privileged network service is stopped or unavailable.": "Сетевая служба остановлена или недоступна.",
+  "Network interfaces are not ready.": "Сетевые интерфейсы ещё не готовы.",
+  "The last applied network configuration is invalid.": "Последняя применённая конфигурация сети повреждена."
 }

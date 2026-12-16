@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import {AppliedNetwork,requireNetworkInterfaces} from '../server/applied-network.js';
+import {RecoveryJob} from '../server/recovery-job.js';
 import {TransitNetwork} from '../server/transit-network.js';
 import {validateTransit,transitConfig} from '../shared/network-transit.js';
 import {UPDATE_SOURCE_FILE} from '../shared/update-source.js';
@@ -70,6 +72,8 @@ async function loadCurrent() {
 // Remember the applied configuration so `stop` can remove the address.
 let current = null;
 let zapretCurrent = null;
+let appliedNetwork,restoreJob,helperStopping=false,appliedNetworkInvalid=false;
+let networkRecovery={state:'idle'};
 
 const IPV4_CIDR = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/;
 const IFACE_NAME = /^[a-zA-Z0-9_.:-]{1,15}$/;
@@ -347,7 +351,10 @@ async function daemonRunning(executable) {
   }catch{return false;}
 }
 
-async function applyNetwork(config) {
+async function applyNetwork(config,{automatic=false}={}) {
+  if(automatic && appliedNetworkInvalid)return {ok:false,code:'APPLIED_NETWORK_INVALID',error:'The last applied network configuration is invalid.'};
+  if(automatic && appliedNetwork.stopped)return {ok:true,manuallyStopped:true,applied:[]};
+  if(automatic)requireNetworkInterfaces(config,listInterfaces());
   const validated = validateNetworkSetup(config, listInterfaces());
   const networks = runtimeNetworks(validated);
   const primary = networks[0];
@@ -386,6 +393,7 @@ async function applyNetwork(config) {
     const result=expectedDns===savedDns?{ok:true,applied:[],unchanged:true}:await applyLeases(staticLeases);
     await transit.apply({...transitConfig(validated,listInterfaces()),suspended:config.suspendTransit===true});
     current.transit=transit.config;await saveCurrent();
+    await appliedNetwork.applied({...validated,staticLeases});appliedNetworkInvalid=false;
     return {...result,unchanged:result.unchanged && !firewallChanged,applied:[...(result.applied || []),...(firewallChanged?['nftables']:[])],wifiRestarted:false,warnings:[]};
   }
 
@@ -442,6 +450,7 @@ async function applyNetwork(config) {
   await transit.apply({...transitConfig(validated,listInterfaces()),suspended:config.suspendTransit===true});
   current = { transit:transit.config, ...parsed, client: parsed.client, address: parsed.address, prefix: parsed.prefix, uplinkSubnet, staticLeases, ownedVlans:[...new Set([...ownedVlans,...createdVlans])].filter(iface=>networks.some(n=>n.interface===iface)) };
   await saveCurrent();
+  await appliedNetwork.applied({...validated,staticLeases});appliedNetworkInvalid=false;
   for(const iface of ownedVlans.filter(iface=>!current.ownedVlans.includes(iface))) await exec('ip',['link','del',iface]).catch(()=>{});
   return { ok: true, applied: ['interface', ...(parsed.clientType==='ap'?['hostapd']:[]), ...(networks.length?['dnsmasq']:[]), 'nftables', 'ip_forward'], warnings: [] };
   } catch(error) {
@@ -487,6 +496,7 @@ async function applyLeases(leases) {
   });
   current = { ...current, staticLeases };
   await saveCurrent();
+  if(appliedNetwork.record && !appliedNetwork.stopped)await appliedNetwork.applied({...appliedNetwork.record.config,staticLeases});
   return { ok: true, applied: ['dnsmasq'], leases: staticLeases.length };
 }
 
@@ -504,8 +514,9 @@ async function statusNetwork() {
     hostapd: await daemonRunning('hostapd'),
     dnsmasq: await daemonRunning('dnsmasq'),
     nftables: await probe('nft', ['list', 'table', 'inet', NAT_TABLE]),
-    transit:{enabled:transit.config.enabled,suspended:transit.config.suspended===true},
+    transit:{enabled:transit.config.enabled,suspended:transit.config.suspended===true,error:transit.error || null},
     applied: current,
+    recovery:networkRecovery,manuallyStopped:appliedNetwork?.stopped===true,
   };
 }
 
@@ -566,10 +577,14 @@ async function handle(request, {signal} = {}) {
   if(action==='diagnostic-uplink')return diagnosticUplink(signal);
   if (action === 'outline-dpi') return ensureOutlineDpi();
   if(action==='transit-suspend')return serializeNetwork(async()=>{await transit.suspend({persistent:true});if(current){current.transit=transit.config;await saveCurrent();}return {ok:true};});
-  if (action === 'apply') return serializeNetwork(()=>applyNetwork(request.config));
+  if (action === 'apply') {
+    if(!request.automatic)restoreJob.stop();
+    return serializeNetwork(async()=>{try{const result=await applyNetwork(request.config,{automatic:request.automatic===true});if(result.ok&&!result.manuallyStopped)networkRecovery={state:'ready',attempts:0};return result;}catch(error){if(error.code==='NETWORK_NOT_READY')return {ok:false,code:error.code,error:'Network interfaces are not ready.',retryable:true};throw error;}});
+  }
   if (action === 'leases') return serializeNetwork(()=>applyLeases(request.leases));
   if (action === 'stop') {
-    await serializeNetwork(async()=>{await transit.suspend();await stopNetwork();});
+    restoreJob.stop();
+    await serializeNetwork(async()=>{if(request.forget)await appliedNetwork.clear();else if(!request.temporary)await appliedNetwork.stop();if(request.forget)await transit.apply({enabled:false});else await transit.suspend({persistent:!request.temporary});await stopNetwork();if(request.forget)await unlink(CURRENT_STATE).catch(error=>{if(error.code!=='ENOENT')throw error;});});
     return { ok: true, applied: [] };
   }
   if (action === 'status') return statusNetwork();
@@ -610,7 +625,15 @@ async function main() {
   await mkdir(RUN_DIR, { recursive: true });
   await strategyDiagnostics.recover();
   await loadCurrent();
-  await transit.recover(config=>{const available=listInterfaces();return transitConfig({transit:validateTransit(config,{interfaces:available})},available);});
+  appliedNetwork=new AppliedNetwork({stateDir:transit.stateDir,bootId:(await readFile('/proc/sys/kernel/random/boot_id','utf8')).trim()});
+  try{await appliedNetwork.load();}catch{appliedNetworkInvalid=true;networkRecovery={state:'failed',code:'APPLIED_NETWORK_INVALID'};}
+  restoreJob=new RecoveryJob({repeat:true,delays:[1000,5000,15000,30000,60000],allowed:()=>!helperStopping&&!appliedNetworkInvalid&&!appliedNetwork.stopped,
+    onState:value=>{networkRecovery=appliedNetworkInvalid?{...value,state:'failed',code:'APPLIED_NETWORK_INVALID'}:value;},shouldRetry:error=>error.retryable===true || /Network is (down|unreachable)|Cannot find device/.test(error.message),
+    run:()=>serializeNetwork(async()=>{
+      if(helperStopping||appliedNetwork.stopped)return {ok:true};
+      if(appliedNetwork.record)return appliedNetwork.record.config?applyNetwork(appliedNetwork.record.config,{automatic:true}):{ok:true};
+      await transit.recover(config=>{const available=listInterfaces();requireNetworkInterfaces({transit:config},available);return transitConfig({transit:validateTransit(config,{interfaces:available})},available);});return {ok:true};
+    })});
   const transitTimer=setInterval(()=>serializeNetwork(()=>transit.reconcile()).catch(error=>console.error('FreedomGate transit:',error.message)),3000);
   transitTimer.unref();
   try {
@@ -629,9 +652,11 @@ async function main() {
       console.error(`FreedomGate network helper: Failed to set socket permissions: ${error.message}`);
     }
     console.log(`FreedomGate network helper: ${SOCKET}`);
-    if(moduleUpdates.interrupted.length)exec('systemctl',['restart','freedomgate.service']).catch(()=>{});
+    restoreJob.request({immediate:true});
+    if(moduleUpdates.interrupted.length)exec('systemctl',['is-active','--quiet','freedomgate.service']).then(()=>exec('systemctl',['restart','freedomgate.service'])).catch(()=>{});
   });
   const shutdown = async () => {
+    helperStopping=true;restoreJob.stop();
     console.log('FreedomGate network helper: shutting down...');
     await strategyDiagnostics.stop().catch(()=>{});
     await stopOutlineDpi().catch(()=>{});

@@ -1,7 +1,6 @@
 [Unit]
 Description=FreedomGate local administration
 After=network.target freedomgate-network.service
-Wants=freedomgate-network.service
 
 [Service]
 Type=simple
@@ -22,7 +21,7 @@ Environment=FREEDOMGATE_SSH_RUNTIME_DIR=/run/freedomgate-cloud-ssh-client
 StateDirectory=freedomgate
 StateDirectoryMode=0700
 UMask=0077
-Restart=on-failure
+Restart=always
 RestartSec=3
 NoNewPrivileges=true
 ProtectSystem=strict
