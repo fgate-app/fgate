@@ -95,8 +95,18 @@ export class TransitNetwork {
   await this.run('sysctl',['-w',`${key}=${value}`]);
  }
  async restoreSysctls(){for(const [key,value] of Object.entries(this.sysctls)){const expected=/[./]rp_filter$/.test(key)?'2':'0';const actual=await this.run('sysctl',['-n',key]).catch(()=>null);if(actual?.trim()===expected)await this.run('sysctl',['-w',`${key}=${value}`]);delete this.sysctls[key];}}
+ async returnRoutes(config){
+  const routes=JSON.parse(await this.run('ip',['-N','-j','-4','route','show','table',String(RETURN_ROUTE_TABLE)]));
+  if(routes.some(route=>!['242',242].includes(route.protocol)))throw Error('Transit return routing table is already in use.');
+  const automatic=normalizeTransit(config).mode==='auto',destinations=automatic?['default']:config.subnets;
+  for(const destination of destinations){
+   if(routes.some(route=>(route.type===undefined || ['unicast','1',1].includes(route.type)) && route.dst===destination && route.gateway===config.returnGateway && route.dev===config.interface && Number(route.metric || 0)===(automatic?10:0) && route.flags?.includes('onlink')))continue;
+   await this.run('ip',['-4','route','replace',destination,'via',config.returnGateway,'dev',config.interface,'onlink',...(automatic?['metric','10']:[]),'protocol','242','table',String(RETURN_ROUTE_TABLE)]);
+  }
+ }
  async reconcileRoute(config=this.config){
   if(!config.enabled || config.suspended)return;
+  await this.returnRoutes(config);
   let identity;
   try{identity=await this.run('ip',['-j','link','show','dev',TRANSIT_TUN]);if(!JSON.parse(identity).some(row=>row.flags?.includes('UP')))identity=null;}catch{identity=null;}
   if(!identity){this.tunIdentity=null;return;}
@@ -115,8 +125,6 @@ export class TransitNetwork {
   for(const [,table] of routePairs)await this.run('ip',['-4','route','replace','unreachable','default','metric','32760','protocol','242','table',String(table)]);
   await this.rules(true);
   await this.run('ip',['-4','route','flush','table',String(RETURN_ROUTE_TABLE),'type','unicast']);
-  if(normalizeTransit(config).mode==='auto')await this.run('ip',['-4','route','replace','default','via',config.returnGateway,'dev',config.interface,'onlink','metric','10','protocol','242','table',String(RETURN_ROUTE_TABLE)]);
-  else for(const subnet of config.subnets)await this.run('ip',['-4','route','replace',subnet,'via',config.returnGateway,'dev',config.interface,'onlink','protocol','242','table',String(RETURN_ROUTE_TABLE)]);
   await this.sysctl(`net/ipv4/conf/${config.interface}/rp_filter`,2);
   await this.sysctl('net.ipv4.conf.all.send_redirects',0);
   await this.sysctl(`net/ipv4/conf/${config.interface}/send_redirects`,0);
