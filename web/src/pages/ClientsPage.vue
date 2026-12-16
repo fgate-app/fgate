@@ -70,11 +70,12 @@ function openPinDialog(client) {
 function savePin(payload) {
   run(async () => {
     try {
-      await api('clients/static', {
-        method: 'POST',
+      const transit=pinDialog.value.client.transit;
+      await api(transit?'clients/name':'clients/static', {
+        method: transit?'PUT':'POST',
 
         body: JSON.stringify({
-          mac: pinDialog.value.client.mac,
+          ...(!transit?{mac: pinDialog.value.client.mac}:{}),
           ip: payload.ip,
           hostname: payload.hostname
         })
@@ -115,7 +116,8 @@ function onClientRow(client, event) {
   if (isInteractive(event))
     return;
 
-  emit('journal',client);
+  if(!client.remote && can('settings:write'))openPinDialog(client);
+  else emit('journal',client);
 }
 async function performEntityAction(id,value){
  clients.value=(await api('clients')).clients || [];
@@ -138,13 +140,12 @@ defineExpose({performEntityAction});
               <th>{{t("IP")}}</th>
               <th>{{t("MAC")}}</th><th>{{t("Источник клиента")}}</th>
               <th :title="t('Накопленный трафик')">{{t('Трафик, всего')}}</th>
-              <th>{{t("Статический адрес")}}</th>
               <th>{{t("Аренда до")}}</th>
               <th class="actions-col filter-column-head" :aria-label="t('Действия')"><AppGridFilterToggle :open="filterOpen" :active="filterActive" data-testid="toggle-client-filter" @toggle="filterOpen=!filterOpen" /></th>
             </tr>
           </thead>
           <tbody>
-            <tr v-if="!loading && !filteredClients.length"><td colspan="8" class="table-empty">{{t(filterActive?'Ничего не найдено':'Клиентов пока нет')}}</td></tr>
+            <tr v-if="!loading && !filteredClients.length"><td colspan="7" class="table-empty">{{t(filterActive?'Ничего не найдено':'Клиентов пока нет')}}</td></tr>
             <tr v-for="client in filteredClients" :key="client.remote?client.accessPointId+client.id:client.mac+client.ip" data-testid="client-row" @click="onClientRow(client,$event)">
               <td>
                 <span class="client-name"><span class="client-presence"><span class="client-status" :class="{'is-online':client.online===true}" role="img" :aria-label="t(client.online===true?'В сети':client.online===false?'Не в сети':'Статус неизвестен')" :title="t(client.online===true?'В сети':client.online===false?'Не в сети':'Статус неизвестен')" :data-testid="client.online===true?'client-online':'client-offline'"></span></span><strong>{{client.hostname || t('Без имени')}}</strong></span>
@@ -152,7 +153,6 @@ defineExpose({performEntityAction});
               <td><AppTableValue :value="client.ip || '—'" /></td>
               <td><AppTableValue :value="client.mac || '—'" /></td><td>{{t(client.remote?client.accessPointName:client.transit?'Transit network':'Локальная сеть')}}</td>
               <td data-testid="client-traffic"><span class="table-traffic-value" :title="clientTraffic(client)"><AppTableValue :value="clientTraffic(client)" /></span></td>
-              <td><AppTableValue :value="client.staticIp || '—'" /></td>
               <td><AppTableValue :value="client.remote || client.transit ? '—' : client.staticIp ? t('Постоянно') : new Date(client.expiresAt).toLocaleString(locale)" /></td>
               <td class="actions-cell">
                 <AppRowMenu :actions="clientActions(client)" :label="t('Действия')" :disabled="busy" @select="onClientAction(client,$event)" />

@@ -272,7 +272,7 @@ try {
   const client=page.getByTestId('client-row');
   await client.waitFor();
   await client.getByRole('button',{name:'Actions',exact:true}).click();
-  await page.getByRole('menuitem',{name:'Pin address',exact:true}).click();
+  await page.getByRole('menuitem',{name:'Edit',exact:true}).click();
   const pin=page.getByRole('dialog');
   await pin.getByLabel('IP address',{exact:true}).fill('10.20.0.150');
   await pin.getByTestId('dialog-save-static').click();

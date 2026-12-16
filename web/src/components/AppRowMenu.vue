@@ -108,7 +108,7 @@ defineExpose({close,openAt:async(element,point)=>{
 </script>
 
 <template>
- <button v-if="!triggerless" ref="trigger" type="button" :class="icon==='plus'?'app-button button-secondary control-m button-icon':'row-menu-trigger'" :data-testid="testId" :aria-label="label" aria-haspopup="menu" :aria-expanded="open" :disabled="disabled || !actions.length" @click="toggle"><AppIcon :name="icon"/></button>
+ <button v-if="!triggerless" ref="trigger" type="button" :class="icon==='plus'?'app-button button-primary control-m button-icon':'row-menu-trigger'" :data-testid="testId" :aria-label="label" aria-haspopup="menu" :aria-expanded="open" :disabled="disabled || !actions.length" @click="toggle"><AppIcon :name="icon"/></button>
  <AppPopupList :open="open" ref="menuView" :to="teleportTarget" role="menu" :label="label" class="row-menu" :style="position" :upward="upward" @click.stop @contextmenu.prevent @scroll="onScroll">
     <li v-for="(action,index) in visibleActions" :key="action.value" role="menuitem" tabindex="-1" :data-index="index" :aria-disabled="!!action.disabled" :class="{'is-danger':action.danger,disabled:action.disabled}" @click="choose(action)" @keydown.enter.prevent="choose(action)" @keydown.space.prevent="choose(action)">
      <span>{{action.label}}</span>

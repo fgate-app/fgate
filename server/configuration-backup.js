@@ -18,14 +18,14 @@ import {randomBytes,randomUUID,scrypt as derive,createCipheriv,createDecipheriv}
 import {promisify} from 'node:util';
 import {mkdirSync,readFileSync,writeFileSync,readdirSync,unlinkSync,lstatSync,statfsSync,rmSync} from 'node:fs';
 import {join,dirname} from 'node:path';
-import {Store} from './store.js';
+import {Store,normalizeTransitClientName} from './store.js';
 import {Auth} from './auth.js';
 import {AccessPointRepository} from './access-points/repository.js';
 import {transaction} from './database.js';
 import {readRoutePresets,hydrateSavedRoutePresets} from './route-presets.js';
 import {HttpError} from './http.js';
 const scrypt=promisify(derive);
-const TABLES=['profiles','settings','profile_configs','dns_settings','zapret_settings','filter_rule_state','network_settings','route_groups','device_routes','local_routes','adguard_settings','static_leases','connection_groups','users'];
+const TABLES=['profiles','settings','profile_configs','dns_settings','zapret_settings','filter_rule_state','network_settings','route_groups','device_routes','local_routes','adguard_settings','static_leases','transit_client_names','connection_groups','users'];
 const SECRET_TABLES=['access_points','gateway_deployments','gateway_subscriptions','geph_credentials'];
 const FILES=CONFIGURATION_FILES;
 export const BACKUP_LIMIT=64*1024*1024;
@@ -83,6 +83,7 @@ export class ConfigurationBackups{
   if(!snapshot||snapshot.format!=='freedomgate-snapshot'||![1,2].includes(snapshot.version)||!snapshot.tables||!snapshot.repositories||!snapshot.files)throw fail('Invalid configuration file.');
   if(Object.keys(snapshot.tables).some(t=>!TABLES.includes(t))||Object.keys(snapshot.repositories).some(t=>!SECRET_TABLES.includes(t))||Object.keys(snapshot.files).some(f=>!FILES.includes(f)))throw fail('Unsupported configuration file contents.');
   snapshot.repositories.geph_credentials ??= [];
+  if(snapshot.tables.transit_client_names===undefined)snapshot.tables.transit_client_names=[];
   if(snapshot.telegram!==undefined)normalizeTelegram({...snapshot.telegram,enabled:false});
   const temp=new Store(':memory:');new Auth(temp.db);
   try{
@@ -100,6 +101,7 @@ export class ConfigurationBackups{
     const refs=JSON.parse(row.domain_presets || '[]');
     if(!Array.isArray(refs)||refs.length>64||readRoutePresets(row.domain_presets).length!==refs.length||new Set(refs.map(ref=>ref.id)).size!==refs.length)throw fail('Invalid configuration file.');
    }
+   for(const row of snapshot.tables.transit_client_names){const value=normalizeTransitClientName(row);if(!value.hostname || value.ip!==row.ip || value.hostname!==row.hostname)throw fail('Invalid configuration file.');}
    snapshot.tables.users=ownerAccessRows(snapshot.tables.users);
    for(const row of snapshot.tables.users){if(row.dashboard_preferences!==undefined && row.dashboard_preferences!=='{}')validateTrafficPreferences(JSON.parse(row.dashboard_preferences));}
    const ownershipRows=snapshot.tables.users.filter(row=>Object.hasOwn(row,'is_owner'));

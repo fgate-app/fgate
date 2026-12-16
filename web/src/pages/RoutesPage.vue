@@ -267,7 +267,7 @@ defineExpose({performEntityAction,createEntity:()=>{if(can('settings:write'))ope
     <div class="card-stack">
       <AppDataCard v-if="routeSection==='Домены и IP'" data-testid="route-groups-card" :title="t('Группы доменов и IP')" :count="filteredGroups.length">
         <template #actions>
-          <AppButton v-if="can('settings:write')" variant="secondary" size="m" icon-only data-testid="add-route-group" :aria-label="t('Добавить группу')" :title="t('Добавить группу')" :disabled="busy" @click="openRouteGroup()">
+          <AppButton v-if="can('settings:write')" variant="primary" size="m" icon-only data-testid="add-route-group" :aria-label="t('Добавить группу')" :title="t('Добавить группу')" :disabled="busy" @click="openRouteGroup()">
             <AppIcon name="plus" />
           </AppButton>
         </template>
@@ -310,7 +310,7 @@ defineExpose({performEntityAction,createEntity:()=>{if(can('settings:write'))ope
       </AppDataCard>
       <AppDataCard v-else-if="routeSection==='Устройства'" data-testid="route-devices-card" :title="t('Устройства')" :count="filteredDevices.length">
         <template #actions>
-          <AppButton v-if="can('settings:write')" variant="secondary" size="m" icon-only data-testid="add-device-route" :aria-label="t('Добавить устройство')" :title="t('Добавить устройство')" :disabled="busy" @click="openDeviceRoute()">
+          <AppButton v-if="can('settings:write')" variant="primary" size="m" icon-only data-testid="add-device-route" :aria-label="t('Добавить устройство')" :title="t('Добавить устройство')" :disabled="busy" @click="openDeviceRoute()">
             <AppIcon name="plus" />
           </AppButton>
         </template>
@@ -350,7 +350,7 @@ defineExpose({performEntityAction,createEntity:()=>{if(can('settings:write'))ope
       </AppDataCard>
       <AppDataCard v-else data-testid="route-locals-card" :title="t('Локальные маршруты')" :count="filteredLocals.length">
         <template #actions>
-          <AppButton v-if="can('settings:write')" variant="secondary" size="m" icon-only data-testid="add-local-route" :aria-label="t('Добавить псевдоним')" :title="t('Добавить псевдоним')" :disabled="busy" @click="openLocalRoute()">
+          <AppButton v-if="can('settings:write')" variant="primary" size="m" icon-only data-testid="add-local-route" :aria-label="t('Добавить псевдоним')" :title="t('Добавить псевдоним')" :disabled="busy" @click="openLocalRoute()">
             <AppIcon name="plus" />
           </AppButton>
         </template>

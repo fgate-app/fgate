@@ -14,9 +14,10 @@ test('rules, groups and clients reuse permission-aware table action sets',()=>{
  assert.ok(routeActions({},read).every(item=>item.disabled));
  assert.deepEqual(values(connectionGroupActions(read)),['routes']);
  assert.deepEqual(values(clientActions({remote:true},full)),['journal']);
- assert.deepEqual(values(clientActions({},full)),['journal','pin']);
- assert.deepEqual(values(clientActions({staticIp:'192.0.2.1'},full)),['journal','edit','unpin']);
+ assert.deepEqual(values(clientActions({},full)),['edit','journal']);
+ assert.deepEqual(values(clientActions({staticIp:'192.0.2.1'},full)),['edit','journal','unpin']);
  assert.deepEqual(values(clientActions({},read)),['journal']);
+ assert.deepEqual(clientActions({transit:true},full),[{value:'edit',label:'Изменить'},{value:'journal',label:'Показать соединения'}]);
 });
 test('module menu hides unsupported/bundled updates and only creates appropriate configurations',()=>{
  for(const id of ['tor','lantern','outline'])assert.ok(!values(moduleArchitectureActions(id,{...full,supported:true})).includes('update'));

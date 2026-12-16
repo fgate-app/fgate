@@ -14,6 +14,7 @@ import {applyNetworkSettings} from './network-apply.js';
 import {suspendTransit} from './network-helper.js';
 import {requiredNetworkInterfaces} from '../shared/network.js';
 import {createTransitClients} from './transit-clients.js';
+import {transitContains} from '../shared/network-transit.js';
 import {CdnRanges} from './cdn-ranges.js';
 import {compareTlsRecords,RecordActions,recordConfig,recordsEnabled} from './tls-records.js';
 import {compareTlsFingerprints,FingerprintActions,fingerprintConfig,tlsFingerprintKey} from './tls-fingerprints.js';
@@ -147,7 +148,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   }
   async function localClients({includeTraffic=true}={}){
     const setup=clientSetup(),presence=await clientPresence(setup);
-    return transitClients(setup,clientActivity(clientsView(store),presence,includeTraffic?supervisor?.routeTraffic?.():null),supervisor?.architecturePaths?.());
+    return transitClients(setup,clientActivity(clientsView(store),presence,includeTraffic?supervisor?.routeTraffic?.():null),supervisor?.architecturePaths?.(),store.transitClientNames());
   }
   supervisor?.setClientResolver?.(()=>clientsView(store));
   const collectMetrics=createMetricsCollector();
@@ -444,6 +445,10 @@ export function createServer(store, { supervisor = null, filter = null, interfac
         catch{return send(502,{error:"Could not close the connection."});}
       }
       if(key==='GET /api/clients') return send(200,{clients:[...await localClients(),...await accessPoints.remoteClients()]});
+      if(key==='PUT /api/clients/name') {
+        if(!transitContains(clientSetup(),body?.ip))return send(400,{error:'The address is outside the transit client network.'});
+        try{return send(200,store.renameTransitClient(body));}catch(error){return send(400,{error:error.message});}
+      }
       if(key==='POST /api/clients/static') { try { const lease=await filterPolicy.mutate(()=>store.pinStaticLease(body)); await applyLeases(store.staticLeases()).catch(error=>console.error('FreedomGate: leases apply failed:', error.message)); return send(200,lease); } catch(error) { return send(400,{error:error.message}); } }
       if(req.method==='DELETE' && /^\/api\/clients\/static\/[0-9a-f:]+$/i.test(url.pathname)) { const mac=decodeURIComponent(url.pathname.split('/').pop()); const ok=await filterPolicy.mutate(()=>store.unpinStaticLease(mac)); await applyLeases(store.staticLeases()).catch(error=>console.error('FreedomGate: leases apply failed:', error.message)); return send(ok?200:404,{ok}); }
       if(req.method==='GET' && url.pathname.startsWith('/api/service-icons/')){

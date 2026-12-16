@@ -14,7 +14,7 @@ defineExpose({add:()=>edit()});
 </script>
 <template>
  <AppDataCard v-if="active" :title="t('Gateway subscriptions')" :count="rows.length">
-  <template #actions><AppButton variant="secondary" icon-only :aria-label="t('Добавить подписку')" data-testid="add-gateway-subscription" @click="edit()"><AppIcon name="plus" /></AppButton></template>
+  <template #actions><AppButton variant="primary" icon-only :aria-label="t('Добавить подписку')" data-testid="add-gateway-subscription" @click="edit()"><AppIcon name="plus" /></AppButton></template>
   <div class="table-wrap"><AppTable class="data-table" data-testid="gateway-subscription-list"><thead><tr><th>{{t('Название')}}</th><th>{{t('Configurations')}}</th><th>{{t('Last update')}}</th><th>{{t('Статус')}}</th><th class="actions-col"></th></tr></thead><tbody><tr v-if="!rows.length" class="table-empty"><td colspan="5">{{t('Нет данных')}}</td></tr><tr v-for="row in rows" :key="row.id" @click="edit(row)"><td><span class="subscription-title"><strong>{{row.name}}</strong><ConnectionWarning :notices="notices.get(row.id) || []" /></span></td><td>{{row.configCount ?? row.count}}</td><td>{{row.updatedAt?new Date(row.updatedAt).toLocaleString():'—'}}</td><td>{{t(row.error || (row.missing?'Some subscribed gateways are missing.':row.enabled?'Automatic updates':'Automatic updates paused'))}}</td><td class="actions-cell" @click.stop><AppRowMenu :disabled="busy" :label="t('Действия')" :actions="[{value:'edit',label:t('Изменить')},{value:'refresh',label:t('Обновить')},{value:'delete',label:t('Удалить'),danger:true}]" @select="action(row,$event)" /></td></tr></tbody></AppTable></div>
  </AppDataCard>
  <GatewaySubscriptionDialog :open="open" :source="source" :api="api" @close="open=false" @saved="changed" />

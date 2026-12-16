@@ -36,6 +36,13 @@ import { defaultNetworkSetup, listInterfaces, validateNetworkSetup } from './net
 
 const MAC_PATTERN = /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i;
 const {normalizeLocalRoute,validDeviceIdentifier}=createRouteValidation(isIP);
+export function normalizeTransitClientName(input) {
+  const ip=typeof input?.ip==='string'?input.ip.trim():'';
+  const hostname=typeof input?.hostname==='string'?input.hostname.trim():null;
+  if(isIP(ip)!==4)throw Error('Specify a valid client IPv4 address.');
+  if(hostname===null || hostname.length>100 || /[\x00-\x1f\x7f]/.test(hostname))throw Error('Specify a device name of up to 100 characters.');
+  return {ip,hostname};
+}
 export class Store {
   constructor(path,{stateDir=process.env.FREEDOMGATE_STATE_DIR || (path===':memory:'?null:dirname(path))}={}) {
     if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
@@ -50,6 +57,7 @@ export class Store {
     this.db.exec(`CREATE TABLE IF NOT EXISTS zapret_settings (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL);`);
     this.db.exec('CREATE TABLE IF NOT EXISTS filter_rule_state (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL)');
     this.db.exec(`CREATE TABLE IF NOT EXISTS network_settings (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL);`);
+    this.db.exec('CREATE TABLE IF NOT EXISTS transit_client_names (ip TEXT PRIMARY KEY, hostname TEXT NOT NULL)');
     this.db.exec('CREATE TABLE IF NOT EXISTS system_journal_state (id INTEGER PRIMARY KEY CHECK(id=1), cursor TEXT NOT NULL)');
     this.db.exec(`CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp TEXT NOT NULL, actor TEXT, action TEXT NOT NULL, status INTEGER NOT NULL);`);
     if(!this.db.prepare('PRAGMA table_info(events)').all().some(column=>column.name==='detail'))this.db.exec("ALTER TABLE events ADD COLUMN detail TEXT NOT NULL DEFAULT ''");
@@ -495,6 +503,15 @@ export class Store {
 
   staticLeases() {
     return this.db.prepare('SELECT mac,ip,hostname,created_at AS createdAt FROM static_leases ORDER BY ip').all();
+  }
+  transitClientNames() {
+    return this.db.prepare('SELECT ip,hostname FROM transit_client_names ORDER BY ip').all();
+  }
+  renameTransitClient(input) {
+    const {ip,hostname}=normalizeTransitClientName(input);
+    if(hostname)this.db.prepare('INSERT INTO transit_client_names (ip,hostname) VALUES (?,?) ON CONFLICT(ip) DO UPDATE SET hostname=excluded.hostname').run(ip,hostname);
+    else this.db.prepare('DELETE FROM transit_client_names WHERE ip=?').run(ip);
+    return {ip,hostname};
   }
   staticLease(mac) {
     return this.db.prepare('SELECT mac,ip,hostname,created_at AS createdAt FROM static_leases WHERE mac=?').get(String(mac || '').trim().toLowerCase()) || null;

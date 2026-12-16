@@ -2869,5 +2869,9 @@
   "The local network is being restored.": "Восстанавливается локальная сеть.",
   "The privileged network service is stopped or unavailable.": "Сетевая служба остановлена или недоступна.",
   "Network interfaces are not ready.": "Сетевые интерфейсы ещё не готовы.",
-  "The last applied network configuration is invalid.": "Последняя применённая конфигурация сети повреждена."
+  "The last applied network configuration is invalid.": "Последняя применённая конфигурация сети повреждена.",
+  "Переименовать": "Переименовать",
+  "Specify a valid client IPv4 address.": "Укажите корректный IPv4-адрес устройства.",
+  "The address is outside the transit client network.": "Адрес не относится к сети транзитных устройств.",
+  "Renaming a transit device": "Переименование транзитного устройства"
 }

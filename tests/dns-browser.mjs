@@ -98,7 +98,7 @@ try {
   await page.waitForTimeout(200);
   assert.equal(await firstExitRow.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(28, 33, 40)', 'table row hover matches navigation hover');
   const addExitButton = page.getByTestId('add-exit');
-  assert.match(await addExitButton.getAttribute('class'), /button-secondary/);
+  assert.match(await addExitButton.getAttribute('class'), /button-primary/);
   assert.match(await addExitButton.getAttribute('class'), /button-icon/);
   assert.match(await addExitButton.getAttribute('class'), /control-m/);
   assert.equal((await addExitButton.textContent()).trim(), '', 'add exit is an icon-only button');

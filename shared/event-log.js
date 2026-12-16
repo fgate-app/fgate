@@ -47,6 +47,7 @@ export const eventLabels = {
   'POST /api/routes/locals':'Создание локального маршрута',
   'PUT /api/routes/locals/:id':'Изменение локального маршрута',
   'DELETE /api/routes/locals/:id':'Удаление локального маршрута',
+  'PUT /api/clients/name':'Renaming a transit device',
   'POST /api/clients/static':'Закрепление IP-адреса устройства',
   'DELETE /api/clients/static/:id':'Удаление закреплённого IP-адреса',
   'PUT /api/settings':'Сохранение настроек службы',

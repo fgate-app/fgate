@@ -2869,5 +2869,9 @@
   "The local network is being restored.": "The local network is being restored.",
   "The privileged network service is stopped or unavailable.": "The privileged network service is stopped or unavailable.",
   "Network interfaces are not ready.": "Network interfaces are not ready.",
-  "The last applied network configuration is invalid.": "The last applied network configuration is invalid."
+  "The last applied network configuration is invalid.": "The last applied network configuration is invalid.",
+  "Переименовать": "Rename",
+  "Specify a valid client IPv4 address.": "Specify a valid client IPv4 address.",
+  "The address is outside the transit client network.": "The address is outside the transit client network.",
+  "Renaming a transit device": "Renaming a transit device"
 }

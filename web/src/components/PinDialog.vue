@@ -28,7 +28,7 @@ watch(
   },
 );
 
-const title = computed(() => t('Статический адрес'));
+const title = computed(() => t(props.client?.transit?'Переименовать':'Статический адрес'));
 
 function submit() {
   if(props.disabled)return;
@@ -49,13 +49,13 @@ function submit() {
           {{ t('Клиент') }}
           <AppInput v-model="hostname" maxlength="100" :disabled="disabled" />
         </label>
-        <label>
+        <label v-if="!client?.transit">
           {{ t('MAC-адрес') }}
           <AppInput :model-value="client?.mac || ''" disabled />
         </label>
         <label>
           {{ t('IP-адрес') }}
-          <AppInput v-model="ip" maxlength="15" :disabled="disabled" placeholder="10.20.0.150" />
+          <AppInput v-model="ip" maxlength="15" :disabled="disabled || client?.transit" placeholder="10.20.0.150" />
         </label>
       </div>
     </div>
