@@ -1,14 +1,15 @@
-FreedomGate 0.2.4 — Alpha
+FreedomGate 0.2.5 — Alpha
 
 Alpha software: FreedomGate is under active development. Some features may not work as expected, connections may be unstable, and behavior can change. Back up your configuration and retain a way to restore your previous connection.
 
-Changes in 0.2.4:
-- Add a public API with scoped access tokens managed in Settings → API. Configuration exports exclude tokens; restoring a configuration revokes them.
-- Prepare the domain preset search catalog in the background so saved routing rules and the interface do not wait for the search index. Show progress while suggestions are being prepared.
-- Warn when an earlier routing rule shadows a later rule, without changing routing or highlighting intentional broad fallback rules.
-- Keep the selected DNS mode stable when Tor, Lantern or Geph is enabled, and serialize DNS configuration changes.
-- Add optional DNS responder observation to gateway diagnostics. Results distinguish observations from evidence of interception; the additional requests are disabled by default.
-- Automatically reuse compatible modules from the latest verified signed release when preparing new installation kits. Changed components are handled independently.
+Changes in 0.2.5:
+- Recover owned transit routes, firewall rules and local networking after failures. Retry temporarily unavailable network dependencies and restore crashed routing/DNS processes with bounded backoff, while respecting manual stops.
+- Report failed DNS configuration changes accurately and restore the previous working settings when possible.
+- Add dashboard traffic history with persistent chart preferences and aggregate hidden rules as Other. Exclude blocking rules from traffic charts.
+- Move the network architecture map to its own full-page section and improve connection warnings for gateways, groups, subscriptions and rules.
+- Let administrators control section access and editing permissions. The original system owner retains full access.
+- Rename transit devices by IP without creating DHCP reservations. Include these names in encrypted configuration backups, and simplify client editing.
+- Improve table add buttons and recognize Tuya service icons by preset, name and domain.
 
 Prepared Linux ARM64 and x86-64 installation kits include the web interface, Node.js and pinned bundled modules. Releases verify an Ed25519-signed inventory. Nightly builds use a pinned main commit and compile changed modules when needed. Existing saved source preferences remain compatible. Bundled module versions have not been raised for this release.
 
