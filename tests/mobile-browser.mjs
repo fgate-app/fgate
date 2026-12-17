@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {chromium,expect} from '@playwright/test';
 import {spawn} from 'node:child_process';
 import {mkdtempSync,rmSync} from 'node:fs';
@@ -9,7 +10,7 @@ try{
  await new Promise((resolve,reject)=>{child.stdout.once('data',resolve);child.once('exit',()=>reject(Error('Server failed')));});
  browser=await chromium.launch({channel:'chrome',headless:true});const page=await browser.newPage({viewport:{width:390,height:844}}),base='http://127.0.0.1:18884',errors=[];page.on('pageerror',error=>errors.push(error.message));
  await page.route('**/api/clients',route=>route.fulfill({json:{clients:[{mac:'aa:bb:cc:dd:ee:ff',ip:'10.20.0.115',hostname:'Pixel 7',online:true,traffic:{upload:1024,download:4096},expiresAt:Date.now()+600000}]}}));
- await page.goto(base,{waitUntil:'networkidle'});await page.getByLabel('Username').fill('admin');await page.getByLabel('Password',{exact:true}).fill('test password 12345');await page.getByRole('button',{name:'Create administrator'}).click();await page.getByTestId('overview-dashboard').waitFor();
+ await page.goto(base,{waitUntil:'networkidle'});await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('test password 12345');await createInitialAccount(page);await page.getByTestId('overview-dashboard').waitFor();
  const session=await(await page.request.get(base+'/api/auth/session')).json(),profiles=await(await page.request.get(base+'/api/profiles')).json(),direct=profiles.find(profile=>profile.engine==='direct');
  const response=await page.request.post(base+'/api/routes/groups',{headers:{'X-CSRF-Token':session.csrf},data:{name:'Example domains with a long name',entries:['example.com','long-subdomain.example.org'],routeId:direct.id}});assert.ok(response.ok());
  async function fit(){assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no page horizontal scrolling');}

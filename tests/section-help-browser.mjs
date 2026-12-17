@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {chromium,expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {Store} from '../server/store.js';
@@ -8,7 +9,7 @@ const base='http://127.0.0.1:'+server.address().port,browser=await chromium.laun
 try{
  const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];
  page.on('pageerror',error=>errors.push(error.message));
- await page.goto(base);await page.getByLabel('Username').fill('admin');await page.getByLabel('Password',{exact:true}).fill('Help browser fixture 12345');await page.getByRole('button',{name:'Create administrator'}).click();await page.getByTestId('section-help').waitFor();
+ await page.goto(base);await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('Help browser fixture 12345');await createInitialAccount(page);await page.getByTestId('section-help').waitFor();
  for(const locale of ['en','ru','zh-CN']){
   await page.evaluate(locale=>localStorage.setItem('fg.locale',locale),locale);
   for(const path of ['/overview','/access-points','/connections','/clients','/routes/domains','/journal']){

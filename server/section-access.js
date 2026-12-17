@@ -15,6 +15,7 @@ export function requestSections(path,method){
  if(path.startsWith('/api/service-icons'))return ['rules'];
  if(path.startsWith('/api/domain-lists'))return write?['settings']:['rules','settings'];
  if(path.startsWith('/api/zapret'))return write?['settings']:['settings','gateways'];
+ if(path.startsWith('/api/setup'))return ['settings'];
  if(['/api/system','/api/settings'].includes(path)||/^\/api\/(?:system|dns|network|modules|configuration|telegram|users|logs|support)(?:\/|$)/.test(path))return ['settings'];
  return [];
 }

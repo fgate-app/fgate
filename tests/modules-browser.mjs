@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {CdnRanges} from '../server/cdn-ranges.js';
 import {DiagnosticBlocklist} from '../server/diagnostic-blocklist.js';
 import {mkdtempSync,rmSync} from 'node:fs';
@@ -21,7 +22,7 @@ try{
  browser=await chromium.launch({channel:'chrome',headless:true});const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/api/status',async route=>{const response=await route.fetch(),body=await response.json();await route.fulfill({json:{...body,moduleVersions:{...body.moduleVersions,tor:torInstalled?'16.0.1':'—',lantern:'1.2.8-fg5'}}});});
  await page.route('**/api/dns/engine',route=>route.fulfill({json:{engine:{state:mihomoRuntime,torInstalled,tor:torState===null?undefined:torState==='stopped'?{}:{fixture:{state:torState}}},filter:{state:'running'}}}));
- await page.goto(base);await page.getByLabel('Username').fill('admin');await page.getByLabel('Password',{exact:true}).fill('test password 12345');await page.getByRole('button',{name:'Create administrator'}).click();await page.getByTestId('overview-dashboard').waitFor();
+ await page.goto(base);await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('test password 12345');await createInitialAccount(page);await page.getByTestId('overview-dashboard').waitFor();
  await page.goto(base+'/settings/interface');await expect(page.getByTestId('interface-preferences')).toBeVisible();
  await page.getByTestId('interface-language').click();await page.getByRole('option',{name:'Русский',exact:true}).click();
  await expect(page.getByRole('tab',{name:'Интерфейс',exact:true})).toHaveAttribute('aria-selected','true');

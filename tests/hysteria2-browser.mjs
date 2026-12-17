@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {chromium,expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
@@ -12,7 +13,7 @@ let browser;
 try{
  browser=await chromium.launch({channel:'chrome',headless:true});
  const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',message=>{if(/TypeError|ReferenceError|Unhandled error/.test(message.text()))errors.push(message.text());});
- await page.goto(base,{waitUntil:'networkidle'});await page.getByLabel('Username').fill('admin');await page.getByLabel('Password',{exact:true}).fill('fixture password 12345');await page.getByRole('button',{name:'Create administrator'}).click();await page.getByTestId('overview-dashboard').waitFor();
+ await page.goto(base,{waitUntil:'networkidle'});await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('fixture password 12345');await createInitialAccount(page);await page.getByTestId('overview-dashboard').waitFor();
  await page.goto(base+'/connections',{waitUntil:'networkidle'});await page.getByTestId('add-exit').click();await page.getByRole('menuitem',{name:/^(Add config|Добавить конфиг|添加配置)$/}).click();
  let dialog=page.locator('dialog[open]');
  await dialog.getByLabel('Link or configuration').fill(`hy2://user:fixture%40secret@vpn.example:8443?sni=tls.example&obfs=salamander&obfs-password=fixture-mask&pinSHA256=${pin}#HY2%20fixture`);

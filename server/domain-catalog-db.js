@@ -10,7 +10,18 @@ function visitRows(statement,args,visit){
 }
 
 // This database is a disposable index. Portable backups continue to use catalog.json.
+export function setupFilteringCatalog(snapshot){
+ const lists={...snapshot.lists},presets=[...snapshot.presets];
+ for(const [attribute,label] of [['ads','Advertising'],['telemetry','Trackers']]){
+  const id='tracking--'+attribute,values=new Set(lists[id] || []);
+  for(const preset of presets)if(preset.attribute===attribute)for(const entry of lists[preset.id] || [])values.add(entry);
+  if(attribute==='ads')for(const entry of lists['category-ads-all'] || [])values.add(entry);
+  if(!values.size)continue;lists[id]=[...values].sort();const index=presets.findIndex(row=>row.id===id),preset={id,label,kind:'tracking',hidden:true,count:values.size};if(index<0)presets.push(preset);else presets[index]=preset;
+ }
+ return {...snapshot,lists,presets,setupFiltersVersion:1};
+}
 export function writeCatalogDatabase(path,snapshot,signature){
+ snapshot=setupFilteringCatalog(snapshot);
  const db=new DatabaseSync(path);
  try{
   chmodSync(path,0o600);

@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {deflateSync} from 'node:zlib';
 import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
@@ -36,10 +37,10 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if(message.type()==='warning' && message.text().includes('[Vue warn]')) errors.push(message.text()); });
   await page.goto(base + '/', { waitUntil: 'networkidle' });
-  await page.getByLabel('Username').fill('admin');
+  await page.getByLabel('Username',{exact:true}).fill('admin');
   await page.getByLabel('Password',{exact:true}).fill('test password 12345');
-  if (await page.getByRole('button', { name: 'Create administrator' }).count()) {
-    await page.getByRole('button', { name: 'Create administrator' }).click();
+  if ((await page.getByTestId('setup-wizard').count() || await page.getByRole('button',{name:'Create administrator',exact:true}).count())) {
+    await createInitialAccount(page);
   } else {
     await page.getByRole('button', { name: 'Sign in' }).click();
   }

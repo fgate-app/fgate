@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {chromium,expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
@@ -12,7 +13,7 @@ let browser;
 try{
  browser=await chromium.launch({channel:'chrome',headless:true});
  const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',message=>{if(/TypeError|ReferenceError|Unhandled error/.test(message.text()))errors.push(message.text());});
- await page.goto(base,{waitUntil:'networkidle'});await page.getByLabel('Username').fill('admin');await page.getByLabel('Password',{exact:true}).fill('fixture password 12345');await page.getByRole('button',{name:'Create administrator'}).click();await page.getByTestId('overview-dashboard').waitFor();
+ await page.goto(base,{waitUntil:'networkidle'});await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('fixture password 12345');await createInitialAccount(page);await page.getByTestId('overview-dashboard').waitFor();
  await page.goto(base+'/connections',{waitUntil:'networkidle'});
  store.importProfile({name:'VLESS fixture',value:'vless://00000000-0000-4000-8000-000000000001@example.com:443?security=none'});
  await page.reload({waitUntil:'networkidle'});

@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {chromium,expect} from '@playwright/test';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
@@ -15,7 +16,7 @@ const server=createServer(store,{gatewayDeployments:deployment});await new Promi
 try{
  browser=await chromium.launch({channel:'chrome',headless:true});const page=await browser.newPage({viewport:{width:1280,height:1000},reducedMotion:'reduce'}),errors=[];page.on('pageerror',error=>errors.push(error.message));
  const base='http://127.0.0.1:'+server.address().port;
- await page.goto(base);await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('fixture password 12345');await page.getByRole('button',{name:'Create administrator'}).click();await page.getByTestId('overview-dashboard').waitFor();await page.goto(base+'/connections');
+ await page.goto(base);await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('fixture password 12345');await createInitialAccount(page);await page.getByTestId('overview-dashboard').waitFor();await page.goto(base+'/connections');
  await page.getByTestId('add-exit').click();await expect(page.getByRole('menuitem',{name:'Add config',exact:true})).toBeVisible();await expect(page.getByRole('menuitem',{name:'Deploy VPN',exact:true})).toBeVisible();await page.getByRole('menuitem',{name:'Add config',exact:true}).click();await expect(page.getByLabel('Link or configuration',{exact:true})).toBeVisible();await page.getByRole('button',{name:'Cancel',exact:true}).click();
  async function open(){await page.getByTestId('add-exit').click();await page.getByRole('menuitem',{name:'Deploy VPN',exact:true}).click();await page.getByTestId('gateway-deploy-dialog').waitFor();}
  await open();let dialog=page.getByRole('dialog',{name:'Deploy VPN',exact:true});await dialog.getByLabel('Name',{exact:true}).fill('My VPS');await dialog.getByLabel('VPS address',{exact:true}).fill('203.0.113.10');await dialog.getByLabel('SSH private key',{exact:true}).fill('-----BEGIN OPENSSH PRIVATE KEY-----\nfixture\n-----END OPENSSH PRIVATE KEY-----');

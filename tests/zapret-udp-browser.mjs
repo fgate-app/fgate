@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {chromium,expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {Store} from '../server/store.js';
@@ -10,7 +11,7 @@ await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const base=`http://127.0.0.1:${server.address().port}`;let browser;
 try{
  browser=await chromium.launch({channel:'chrome',headless:true});const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto(base);await page.getByLabel('Username').fill('admin');await page.getByLabel('Password',{exact:true}).fill('fixture password 12345');await page.getByRole('button',{name:'Create administrator'}).click();await page.getByTestId('overview-dashboard').waitFor();
+ await page.goto(base);await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('fixture password 12345');await createInitialAccount(page);await page.getByTestId('overview-dashboard').waitFor();
  async function open(advanced){await page.goto(base+'/connections');await page.getByTestId('exit-row').filter({hasText:'zapret'}).locator('.row-menu-trigger').click();const locale=await page.locator('html').getAttribute('lang');await page.getByRole('menuitem',{name:{en:'Settings',ru:'Настройки','zh-CN':'设置'}[locale],exact:true}).click();const dialog=page.getByRole('dialog');await expect(dialog).toBeVisible();await dialog.getByRole('button',{name:advanced,exact:true}).click();return dialog;}
  let dialog=await open('Advanced settings');
  const udp=dialog.getByRole('switch',{name:'Process UDP other than QUIC',exact:true});await expect(udp).not.toBeChecked();await expect(dialog.getByLabel('QUIC ports')).toHaveValue('8443');

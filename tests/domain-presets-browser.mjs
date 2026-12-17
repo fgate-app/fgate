@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {mdiCardTextOutline,mdiTagMultiple} from '@mdi/js';
 import {chromium} from '@playwright/test';
 import {spawn} from 'node:child_process';
@@ -18,7 +19,7 @@ const base=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>rejec
 const browser=await chromium.launch({channel:'chrome',headless:true});
 try{
  const page=await browser.newPage({viewport:{width:1440,height:1000},serviceWorkers:'block'}),errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto(base);await page.getByLabel('Username').fill('admin');await page.getByLabel('Password',{exact:true}).fill('Fixture password 12345');await page.getByRole('button',{name:'Create administrator',exact:true}).click();
+ await page.goto(base);await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('Fixture password 12345');await createInitialAccount(page);
  await page.getByRole('button',{name:'Rules',exact:true}).click();
  await page.getByTestId('add-route-group').click();let dialog=page.getByRole('dialog');
  await page.getByRole('alert').filter({hasText:'Fixture catalog download failed.'}).waitFor();assert.equal(await page.getByTestId('update-domain-presets').count(),0);

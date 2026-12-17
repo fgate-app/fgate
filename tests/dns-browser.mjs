@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -57,10 +58,10 @@ try {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(base + '/', { waitUntil: 'networkidle' });
-  await page.getByLabel('Username').fill('admin');
+  await page.getByLabel('Username',{exact:true}).fill('admin');
   await page.getByLabel('Password',{exact:true}).fill('test password 12345');
   const setupResponse = page.waitForResponse(response => response.url().includes('/api/auth/setup') && response.request().method() === 'POST');
-  await page.getByRole('button', { name: 'Create administrator' }).click();
+  await createInitialAccount(page);
   await setupResponse;
   await page.getByRole('heading', { name: 'Overview' }).waitFor();
 
@@ -397,9 +398,9 @@ try {
   try {
     const healthy = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await healthy.goto(localBase + '/', { waitUntil: 'networkidle' });
-    await healthy.getByLabel('Username').fill('admin');
+    await healthy.getByLabel('Username',{exact:true}).fill('admin');
     await healthy.getByLabel('Password',{exact:true}).fill('test password 12345');
-    await healthy.getByRole('button', { name: 'Create administrator' }).click();
+    await createInitialAccount(healthy);
     await healthy.getByRole('heading', { name: /Overview|Начнём/ }).first().waitFor();
     assert.equal(await healthy.locator('.engine-banner').count(), 0);
     await navigate('Settings',healthy);

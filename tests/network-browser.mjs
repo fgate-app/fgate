@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {chromium} from '@playwright/test';
 import {spawn} from 'node:child_process';
 import {mkdtempSync,rmSync} from 'node:fs';
@@ -21,7 +22,7 @@ try{
   if(fail)return route.fulfill({status:502,json:{error:'Test helper unavailable'}});
   setup=route.request().postDataJSON();await route.fulfill({json:{setup,plan:[],warnings:['Test warning']}});
  });
- await page.goto(base,{waitUntil:'networkidle'});await page.getByLabel('Username').fill('admin');await page.getByLabel('Password',{exact:true}).fill('test password 12345');await page.getByRole('button',{name:'Create administrator'}).click();await page.getByTestId('overview-dashboard').waitFor();
+ await page.goto(base,{waitUntil:'networkidle'});await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('test password 12345');await createInitialAccount(page);await page.getByTestId('overview-dashboard').waitFor();
  await page.goto(base+'/settings/network',{waitUntil:'networkidle'});
  await page.getByLabel('SSID',{exact:true}).waitFor();
  assert.equal(await page.getByLabel('DHCP from',{exact:true}).inputValue(),'10.10.0.100','old record has editable defaults');

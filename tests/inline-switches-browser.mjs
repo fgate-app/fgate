@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {chromium,expect} from '@playwright/test';
 import {Store} from '../server/store.js';
 import {createServer} from '../server/index.js';
@@ -10,7 +11,7 @@ let applies=0,dns=[];const supervisor={status:()=>({state:'running'}),setRoutes:
 const server=createServer(store,{supervisor,filter});await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}`;let browser;
 try{
  browser=await chromium.launch({channel:'chrome',headless:true});const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto(base,{waitUntil:'networkidle'});await page.getByLabel('Username').fill('admin');await page.getByLabel('Password',{exact:true}).fill('test password 12345');await page.getByRole('button',{name:'Create administrator'}).click();await page.getByTestId('overview-dashboard').waitFor();
+ await page.goto(base,{waitUntil:'networkidle'});await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('test password 12345');await createInitialAccount(page);await page.getByTestId('overview-dashboard').waitFor();
  await page.addInitScript(()=>{const original=Date.now;Date.now=()=>original()+3600000;});
  let health='error';await page.route('**/api/profiles/telemetry',route=>route.fulfill({json:{available:true,profiles:{[proxy.id]:{httpStatus:health},[direct.id]:{httpStatus:'ok'}},groups:{[healthGroup.id]:{selectedId:proxy.id}}}}));
  await page.goto(base+'/connections',{waitUntil:'networkidle'});const row=page.getByTestId('exit-row').filter({hasText:'Fixture proxy'}),toggle=row.getByRole('switch');

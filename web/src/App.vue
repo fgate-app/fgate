@@ -13,6 +13,8 @@ import {useModuleManagement} from './composables/useModuleManagement.js';
 import UsersPage from './pages/UsersPage.vue';
 import TelegramPage from './pages/TelegramPage.vue';
 import SystemPage from './pages/SystemPage.vue';
+import InitialSetupWizard from './components/InitialSetupWizard.vue';
+import {useSetupWizard} from './composables/useSetupWizard.js';
 import ModulesPage from './pages/ModulesPage.vue';
 import GatewaySubscriptions from './components/GatewaySubscriptions.vue';
 import GatewaysPage from './pages/GatewaysPage.vue';
@@ -164,6 +166,7 @@ const settingsSections = computed(() => [
 
 async function loadAuth() {
   auth.value = await api('auth/session');
+  setupWizard.sessionChanged(auth.value);
 
   if (auth.value.user) {
     if (page.value === 'Настройки' && !settingsSections.value.includes(settingsSection.value))
@@ -291,6 +294,12 @@ async function api(path,options={}){
  }
  return rawApi(path,options);
 }
+
+const setupWizard=useSetupWizard({api,getSession:()=>auth.value,setSession:value=>{auth.value=value;},onClosed:loadAuth,translate:t});
+const setupOpen=setupWizard.open,setupInitial=setupWizard.initial,setupContext=setupWizard.context,setupAdapter=setupWizard.adapter;
+const canSetup=computed(()=>auth.value?.user?.role==='admin' && ['settings','gateways','rules'].every(section=>sectionAllowed(auth.value.user,section,'edit')));
+function closeSetup(){run(()=>setupWizard.close());}
+function skipSetup(){run(()=>setupWizard.skip());}
 
 useInlineChanges(api,inlineApplyState,()=>auth.value?.user);
 
@@ -465,6 +474,7 @@ function savePassword(payload) {
 
       passwordDialog.value.open = false;
       auth.value = await api('auth/session');
+  setupWizard.sessionChanged(auth.value);
       notice.value = 'Пароль изменён. Войдите снова.';
     } else {
       await api('users/' + user.id + '/password', {
@@ -902,8 +912,8 @@ onMounted(() => run(loadAuth));
     </template>
     <p v-else role="status">{{t('Загрузка службы…')}}</p>
   </div>
-  <div v-else-if="!auth.user" class="auth-shell">
-    <section class="panel auth-panel" aria-label="FreedomGate">
+  <div v-else-if="!auth.user || setupOpen && setupInitial" class="auth-shell">
+    <section v-if="!setupOpen" class="panel auth-panel" aria-label="FreedomGate">
       <div class="brand auth-brand">
         <BrandLogo />
         <span class="brand-wordmark">FreedomGate</span>
@@ -1112,7 +1122,7 @@ onMounted(() => run(loadAuth));
         </template>
         <ApiPage v-if="settingsSection==='API'" :api="api" />
         <TelegramPage v-if="settingsSection==='Telegram' && auth.user.role==='admin'" :api="api" />
-        <SystemPage v-if="settingsSection==='Система'" :api="api" :can="can" />
+        <SystemPage v-if="settingsSection==='Система'" :api="api" :can="can" :setup-available="canSetup" @setup="setupWizard.launch(false)" />
         <ModulesPage v-if="page==='Настройки' && settingsSection==='Модули и интеграции'" :management="moduleManagement" :busy="busy" :loading="tableLoading.modules" :can="can" />
         <template v-if="page==='Настройки' && settingsSection==='Интерфейс'">
           <section class="panel">
@@ -1133,6 +1143,7 @@ onMounted(() => run(loadAuth));
       </div>
     </main>
   </div>
+  <InitialSetupWizard v-if="setupOpen && setupAdapter" :open="setupOpen" :initial="setupInitial" :setup-required="auth?.setupRequired" :context="setupContext" :connection-adapter="setupAdapter" :has-wifi="setupContext?.hasWifi ?? false" :has-ethernet="setupContext?.hasEthernet ?? false" :has-transit="setupContext?.hasTransit ?? true" :create-user="setupWizard.createUser" :configuration-api="setupWizard.configurationApi" :prepare-plan="setupWizard.prepare" :apply-plan="setupWizard.apply" @close="closeSetup" @skip="skipSetup" />
   <AppToast />
   <ConfirmDialog :open="confirmDialog.open" :title="confirmDialog.title" :message="confirmDialog.message" :confirm-label="confirmDialog.confirmLabel" :disabled="busy" @confirm="runConfirm" @close="confirmDialog.open=false" />
   <SystemDialog :open="systemDialog" :disabled="busy" @close="systemDialog=false" @action="systemAction" />

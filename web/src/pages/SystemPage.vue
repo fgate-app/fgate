@@ -7,31 +7,29 @@ import AppTable from '../components/AppTable.vue';
 import AppIcon from '../components/AppIcon.vue';
 import AppButton from '../components/AppButton.vue';
 import AppDialog from '../components/AppDialog.vue';
+import ConfigurationRestoreDialog from '../components/ConfigurationRestoreDialog.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import AppInput from '../components/AppInput.vue';
-import AppPasswordInput from '../components/AppPasswordInput.vue';
 import AppCheckbox from '../components/AppCheckbox.vue';
-import AppFileUpload from '../components/AppFileUpload.vue';
 import AppInfoBlock from '../components/AppInfoBlock.vue';
 import AppRowMenu from '../components/AppRowMenu.vue';
-const props=defineProps({api:Function,can:Function});
+const props=defineProps({api:Function,can:Function,setupAvailable:Boolean});
 const {t,locale}=usePreferences();
-const rows=ref([]),loading=ref(false),pending=ref(false),error=ref(''),mode=ref(''),secret=ref(''),saved=ref(false),file=ref(null),summary=ref(null),restoreNetwork=ref(true),selected=ref(null),remove=ref(null),resetText=ref(''),restarting=ref(false);
+const emit=defineEmits(['setup']);
+const rows=ref([]),loading=ref(false),pending=ref(false),error=ref(''),mode=ref(''),secret=ref(''),saved=ref(false),selected=ref(null),remove=ref(null),resetText=ref(''),restarting=ref(false);
 const reload=()=>location.reload();
 const date=value=>new Date(value).toLocaleString(locale.value);
-async function perform(action){if(pending.value)return;pending.value=true;error.value='';try{await action();}catch(e){if(e.data?.cloudAccess&&summary.value)summary.value={...summary.value,cloudAccess:e.data.cloudAccess};error.value=e.message;}finally{pending.value=false;}}
+async function perform(action){if(pending.value)return;pending.value=true;error.value='';try{await action();}catch(e){error.value=e.message;}finally{pending.value=false;}}
 const post=(path,body={})=>props.api('configuration/'+path,{method:'POST',body:JSON.stringify(body)});
 async function load(){loading.value=true;try{rows.value=await props.api('configuration/backups');}finally{loading.value=false;}}
-function close(){if(pending.value)return;mode.value='';secret.value='';file.value=null;summary.value=null;selected.value=null;error.value='';}
-async function open(next,row=null){secret.value='';saved.value=false;file.value=null;summary.value=null;selected.value=row;resetText.value='';error.value='';mode.value=next;if(next==='export')await perform(async()=>{secret.value=(await post('secret')).secret;});if(next==='restore'&&row)await preview();}
+function close(){if(pending.value)return;mode.value='';secret.value='';selected.value=null;error.value='';}
+async function open(next,row=null){secret.value='';saved.value=false;selected.value=row;resetText.value='';error.value='';mode.value=next;if(next==='export')await perform(async()=>{secret.value=(await post('secret')).secret;});}
 function download(value){downloadJson(value,{filename:'freedomgate-'+new Date().toISOString().replace(/[:.]/g,'-')+'.fgconfig'});}
 async function exportFile(){await perform(async()=>{const result=await post('backups/'+selected.value.id+'/export',{secret:secret.value});download(result.file);mode.value='';secret.value='';});}
 async function create(){await perform(async()=>{await post('backups');await load();});}
-async function importBody(){if(selected.value)return {backupId:selected.value.id};if(!file.value)throw Error(t('Choose a configuration file.'));if(file.value.size>90*1024*1024)throw Error(t('Configuration file is too large.'));let parsed;try{parsed=JSON.parse(await file.value.text());}catch{throw Error(t('Invalid configuration file.'));}return {file:parsed,secret:secret.value};}
-async function preview(){await perform(async()=>{summary.value=await post('preview',await importBody());restoreNetwork.value=summary.value.missingInterfaces.length===0;});}
-async function replace(){await perform(async()=>{const path=mode.value==='reset'?'reset':selected.value?'backups/'+selected.value.id+'/restore':'restore';const body=mode.value==='reset'?{}:await importBody();await post(path,{...body,confirm:true,restoreNetwork:restoreNetwork.value,acknowledgeCloudReset:summary.value?.cloudAccess?.reset===true});mode.value='';secret.value='';file.value=null;restarting.value=true;});}
+async function replace(){await perform(async()=>{await post('reset',{confirm:true});mode.value='';secret.value='';restarting.value=true;});}
 async function deleteBackup(){await perform(async()=>{await props.api('configuration/backups/'+remove.value.id,{method:'DELETE'});remove.value=null;await load();});}
-watch([file,secret],()=>{summary.value=null;saved.value=false;});
+watch(secret,()=>{saved.value=false;});
 onMounted(()=>{if(props.can('users:write'))perform(load);});
 </script>
 <template>
@@ -50,13 +48,14 @@ onMounted(()=>{if(props.can('users:write'))perform(load);});
    </AppDataCard>
    <AppDataCard :title="t('Maintenance')" data-testid="configuration-maintenance-card">
     <div class="maintenance-actions">
+     <div v-if="setupAvailable" class="maintenance-block"><AppButton data-testid="setup-launch" variant="secondary" :disabled="pending||restarting" @click="emit('setup')">{{t('setup.launch')}}</AppButton></div>
      <div class="maintenance-block"><strong>{{t('Restore from backup')}}</strong><p>{{t('Use a configuration file and its secret to restore on this or another device.')}}</p><AppButton data-testid="configuration-import" variant="secondary" :disabled="pending||restarting" @click="open('restore')">{{t('Restore')}}</AppButton></div>
      <div class="maintenance-block"><strong>{{t('Factory reset')}}</strong><p>{{t('Remove FreedomGate settings, users and keys. Servers deployed on external VPS hosts are not removed.')}}</p><AppButton data-testid="configuration-reset" variant="secondary" :disabled="pending||restarting" @click="open('reset')">{{t('Reset')}}</AppButton></div>
     </div>
    </AppDataCard>
   </div>
   <AppDataCard v-else :title="t('Maintenance')"><p class="maintenance-actions">{{t('Only administrators can manage system configuration.')}}</p></AppDataCard>
-  <AppDialog :open="!!mode" :title="t(mode==='export'?'Download configuration file':mode==='reset'?'Factory reset':'Restore configuration')" @close="close">
+  <AppDialog :open="!!mode&&mode!=='restore'" :title="t(mode==='export'?'Download configuration file':mode==='reset'?'Factory reset':'Restore configuration')" @close="close">
    <div class="form-section">
     <template v-if="mode==='export'">
      <p v-if="selected">{{date(selected.createdAt)}}</p>
@@ -69,25 +68,11 @@ onMounted(()=>{if(props.can('users:write'))perform(load);});
      <AppInfoBlock variant="danger">{{t('All FreedomGate settings, users and access keys will be removed. Connections will stop. A safety backup will be created before resetting. You will need to set up an administrator again.')}}</AppInfoBlock>
      <label>{{t('Type RESET to confirm')}}<AppInput v-model="resetText" data-testid="configuration-reset-confirm" :disabled="pending" autocomplete="off" /></label>
     </template>
-    <template v-else>
-     <template v-if="!selected">
-      <AppFileUpload v-model="file" :label="t('Configuration file')" accept=".fgconfig,.json" :max-size="90*1024*1024" :disabled="pending" />
-      <label>{{t('Encryption secret')}}<AppPasswordInput v-model="secret" data-testid="configuration-import-secret" :disabled="pending" autocomplete="off" /></label>
-     </template>
-     <p v-else>{{date(selected.createdAt)}}</p>
-     <template v-if="summary">
-      <p>{{t('Gateways: {gateways}; routing groups: {rules}; users: {users}.',summary)}}</p>
-      <AppInfoBlock v-if="summary.cloudAccess?.reset" variant="warning">{{t(summary.cloudAccess.state==='occupied'?'This cloud instance is already in use. Cloud access will be disabled and a new Instance ID created. Saved cloud user keys will not be restored. Enter a new cloud access token to connect later.':'Cloud availability could not be confirmed. Cloud access will be disabled and a new Instance ID created. Saved cloud user keys will not be restored. Enter a new cloud access token to connect later.')}}</AppInfoBlock>
-      <AppInfoBlock v-if="summary.missingInterfaces.length" variant="warning">{{t('Missing network interfaces: {interfaces}. Restore without network settings and configure them separately.',{interfaces:summary.missingInterfaces.join(', ')})}}</AppInfoBlock>
-      <AppCheckbox v-if="summary.network" v-model="restoreNetwork" :disabled="pending||summary.missingInterfaces.length>0" :label="t('Restore network settings')" />
-      <AppInfoBlock v-if="summary.network&&!restoreNetwork">{{t('The current device network settings and DHCP reservations will be kept.')}}</AppInfoBlock>
-      <AppInfoBlock variant="warning">{{t('This replaces the current configuration and signs out all users. A safety backup will be created first.')}}</AppInfoBlock>
-     </template>
-    </template>
     <p v-if="error" class="alert" role="alert">{{error}}</p>
    </div>
-   <template #footer><AppButton variant="secondary" :disabled="pending" @click="close">{{t('Отмена')}}</AppButton><AppButton v-if="mode==='export'" :disabled="pending||!saved||secret.length<16||secret.length>256" data-testid="configuration-download" @click="exportFile">{{t('Download')}}</AppButton><AppButton v-else-if="mode==='reset'" :disabled="pending||resetText!=='RESET'" data-testid="configuration-replace" @click="replace">{{t('Reset')}}</AppButton><AppButton v-else-if="!summary" :disabled="pending||(!selected&&(!file||secret.length<16))" data-testid="configuration-preview" @click="preview">{{t('Review configuration')}}</AppButton><AppButton v-else :disabled="pending" data-testid="configuration-replace" @click="replace">{{t('Restore')}}</AppButton></template>
+   <template #footer><AppButton variant="secondary" :disabled="pending" @click="close">{{t('Отмена')}}</AppButton><AppButton v-if="mode==='export'" :disabled="pending||!saved||secret.length<16||secret.length>256" data-testid="configuration-download" @click="exportFile">{{t('Download')}}</AppButton><AppButton v-else-if="mode==='reset'" :disabled="pending||resetText!=='RESET'" data-testid="configuration-replace" @click="replace">{{t('Reset')}}</AppButton></template>
   </AppDialog>
+  <ConfigurationRestoreDialog :open="mode==='restore'" :api="api" :backup="selected" @close="close" @restored="close();restarting=true"/>
   <ConfirmDialog :open="!!remove" :title="t('Delete configuration backup?')" :message="t('This removes the saved backup from this device.')" :disabled="pending" @close="remove=null" @confirm="deleteBackup"><p>{{t('This removes the saved backup from this device.')}}</p><p v-if="error" class="alert" role="alert">{{error}}</p></ConfirmDialog>
  </div>
 </template>

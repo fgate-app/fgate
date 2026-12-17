@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {chromium,expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {Store} from '../server/store.js';
@@ -9,7 +10,7 @@ const server=createServer(store,{filter,inlineDelay:20});await new Promise(r=>se
 let browser;
 try{
  browser=await chromium.launch({channel:'chrome',headless:true});const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.setDefaultTimeout(15000);page.on('pageerror',e=>errors.push(e.message));
- await page.goto(base);await page.getByLabel('Username').fill('admin');await page.getByLabel('Password',{exact:true}).fill('fixture password 12345');await page.getByRole('button',{name:'Create administrator'}).click();await page.getByTestId('overview-dashboard').waitFor();
+ await page.goto(base);await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('fixture password 12345');await createInitialAccount(page);await page.getByTestId('overview-dashboard').waitFor();
  await page.goto(base+'/routes/domains');let row=page.getByTestId('route-group-row').filter({hasText:'AdGuard DNS filter'});await row.waitFor();assert.equal(store.routeGroups().filter(g=>g.dnsFilters.length).length,0);
  await expect(row.getByRole('switch')).toHaveCount(0);await expect(row.getByRole('button',{name:'Move up'})).toHaveCount(0);
  await row.locator('.name-cell').click();await expect(page.locator('.card-stack > .data-card').last()).toContainText('AdGuard Home');let dialog=page.locator('dialog[open]');await expect(dialog.getByLabel('DNS subscription URLs')).toHaveValue('https://example.com/list');

@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {chromium,expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
@@ -13,7 +14,7 @@ function gate(){let release;const promise=new Promise(r=>release=r);releases.pus
 try{
  browser=await chromium.launch({channel:'chrome',headless:true});const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/api/dns/engine',route=>route.fulfill({json:{engine:{state:'running'},filter:{state:'running',filtering:true,protectionEnabled:true}}}));
- await page.goto(base);await page.getByLabel('Username').fill('admin');await page.getByLabel('Password',{exact:true}).fill('Async table fixture 12345');await page.getByRole('button',{name:'Create administrator'}).click();await page.getByTestId('user-menu').waitFor();
+ await page.goto(base);await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('Async table fixture 12345');await createInitialAccount(page);await page.getByTestId('user-menu').waitFor();
  const statusGate=gate(),settingsGate=gate();let statusHeld=false,settingsHeld=false,download=1024;
  await page.route('**/api/status',async route=>{statusHeld=true;await statusGate.promise;await route.continue();});
  await page.route('**/api/settings',async route=>{settingsHeld=true;await settingsGate.promise;await route.continue();});

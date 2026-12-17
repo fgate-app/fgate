@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {chromium,expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
@@ -8,7 +9,7 @@ import {createServer} from '../server/index.js';
 const dir=mkdtempSync(join(tmpdir(),'fg-geph-browser-')),store=new Store(join(dir,'db')),server=createServer(store);await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
 try{
  browser=await chromium.launch({channel:'chrome',headless:true});const page=await browser.newPage({viewport:{width:1280,height:1000}}),errors=[],profile=store.profiles().find(p=>p.engine==='geph');page.on('pageerror',e=>errors.push(e.message));const base='http://127.0.0.1:'+server.address().port;
- await page.goto(base);await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('fixture password 12345');await page.getByRole('button',{name:'Create administrator'}).click();await page.getByTestId('overview-dashboard').waitFor();await page.goto(base+'/connections');
+ await page.goto(base);await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('fixture password 12345');await createInitialAccount(page);await page.getByTestId('overview-dashboard').waitFor();await page.goto(base+'/connections');
  const row=page.locator('[data-testid="exit-row"][data-engine="geph"]');await expect(row).toHaveCount(1);await expect(row.getByRole('switch')).not.toBeChecked();
  await page.getByTestId('add-exit').click();await expect(page.getByRole('menuitem',{name:'Geph',exact:true})).toHaveCount(0);await page.keyboard.press('Escape');
  await row.locator('.row-menu-trigger').click();await expect(page.getByRole('menuitem',{name:/^(Remove|Delete)$/,exact:true})).toHaveCount(0);await page.getByRole('menuitem',{name:'Configure',exact:true}).click();

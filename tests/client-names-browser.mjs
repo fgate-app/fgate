@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {chromium,webkit,expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
@@ -19,8 +20,8 @@ try{
    page.on('pageerror',error=>errors.push(error.message));
    await page.addInitScript(()=>localStorage.setItem('fg.locale','en'));
    await page.goto(base);await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('Client name fixture 12345');
-   const setup=page.getByRole('button',{name:'Create administrator',exact:true});
-   if(await setup.isVisible())await setup.click();else await page.getByRole('button',{name:'Sign in',exact:true}).click();
+   const setup=page.getByTestId('setup-wizard');
+   if(await setup.isVisible())await createInitialAccount(page);else await page.getByRole('button',{name:'Sign in',exact:true}).click();
    await page.getByTestId('user-menu').waitFor();await page.goto(base+'/clients',{waitUntil:'networkidle'});
    for(const mobile of [false,true]){
     await page.setViewportSize(mobile?{width:390,height:700}:{width:1280,height:850});

@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {chromium,expect} from '@playwright/test';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -23,9 +24,9 @@ try {
  await page.goto(base,{waitUntil:'networkidle'});
  const password=page.getByLabel('Password',{exact:true});
  await page.getByLabel('Username',{exact:true}).fill('admin');await password.fill('test password 12345');
- await page.getByRole('button',{name:'Show password',exact:true}).click();assert.equal(await password.getAttribute('type'),'text');
- await page.getByRole('button',{name:'Hide password',exact:true}).click();assert.equal(await password.getAttribute('type'),'password');
- await page.getByRole('button',{name:'Create administrator',exact:true}).click();await page.getByTestId('overview-dashboard').waitFor();
+ await page.getByRole('button',{name:'Show password',exact:true}).first().click();assert.equal(await password.getAttribute('type'),'text');
+ await page.getByRole('button',{name:'Hide password',exact:true}).first().click();assert.equal(await password.getAttribute('type'),'password');
+ await createInitialAccount(page);await page.getByTestId('overview-dashboard').waitFor();
  await page.goto(base+'/routes',{waitUntil:'networkidle'});
  // Browser route lookup may select the default subsection: select Local routes explicitly.
  await page.getByRole('tab',{name:'Local routes',exact:true}).click();

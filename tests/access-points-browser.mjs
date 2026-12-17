@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {chromium} from '@playwright/test';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -17,7 +18,7 @@ const initialCloud=accessPoints.repository.get('freedomgate-cloud');Object.assig
 const server=createServer(store,{accessPoints});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base='http://127.0.0.1:'+server.address().port;let browser;let liveFlows=[];accessPoints.connections=()=>({available:true,connections:liveFlows});
 try{
  browser=await chromium.launch({channel:'chrome',headless:true});const page=await browser.newPage({viewport:{width:1440,height:1000},reducedMotion:'reduce'}),errors=[];page.on('pageerror',error=>errors.push(error.message));
- await page.goto(base,{waitUntil:'networkidle'});await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('test password 12345');await page.getByRole('button',{name:'Create administrator',exact:true}).click();await page.getByTestId('overview-dashboard').waitFor();
+ await page.goto(base,{waitUntil:'networkidle'});await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('test password 12345');await createInitialAccount(page);await page.getByTestId('overview-dashboard').waitFor();
  await page.locator('aside nav').getByRole('button',{name:'Access points',exact:true}).click();assert.equal(new URL(page.url()).pathname,'/access-points');assert.equal(await page.getByRole('tab',{name:'Access points',exact:true}).count(),0);
  const cloudRow=page.getByTestId('inbound-list').locator('tbody tr').filter({hasText:'Cloud access'});await cloudRow.waitFor();assert.ok((await page.locator('aside nav').getByRole('button',{name:'Access points',exact:true}).boundingBox()).y<(await page.locator('aside nav').getByRole('button',{name:'Gateways',exact:true}).boundingBox()).y);
  await cloudRow.getByRole('switch').click();

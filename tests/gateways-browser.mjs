@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {chromium,expect} from '@playwright/test';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -16,7 +17,7 @@ try{
  let checkingLocation=true;
  const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];
  await page.route('**/api/profiles/telemetry',route=>route.fulfill({json:{available:true,groups:{},profiles:Object.fromEntries(store.profiles().map(profile=>[profile.id,{available:true,udp:profile.engine==='direct'?{status:'ok',delay:12,measuredAt:new Date().toISOString()}:{status:'unmeasured',delay:null},location:checkingLocation?{status:'checking'}:{status:'ok',ip:profile.engine==='direct'?'198.51.100.1':'203.0.113.8',countryCode:'NL',country:'Netherlands',region:'North Holland',city:'Amsterdam',provider:'Fixture Transit',asn:'AS64501',checkedAt:'2026-11-14T12:00:00Z',source:'fixture'}}]))}}));page.on('pageerror',e=>errors.push(e.message));page.on('console',message=>{if(/TypeError|ReferenceError|Unhandled error/.test(message.text()))errors.push(message.text());});
- await page.goto(base,{waitUntil:'networkidle'});await page.getByLabel('Username').fill('admin');await page.getByLabel('Password',{exact:true}).fill('test password 12345');await page.getByRole('button',{name:'Create administrator'}).click();await page.getByTestId('overview-dashboard').waitFor();
+ await page.goto(base,{waitUntil:'networkidle'});await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('test password 12345');await createInitialAccount(page);await page.getByTestId('overview-dashboard').waitFor();
  await page.goto(base+'/connections',{waitUntil:'networkidle'});
  await expect(page.getByTestId('exit-row').first()).toHaveAttribute('data-engine','direct');
  await page.getByTestId('exit-row').first().getByRole('button',{name:'Actions',exact:true}).click();

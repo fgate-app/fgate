@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {CdnRanges} from '../server/cdn-ranges.js';
 import {compareProxyPaths} from '../server/proxy-path-comparison.js';
 import {diagnoseProxyStrategies} from '../server/proxy-strategies.js';
@@ -36,7 +37,7 @@ try{
  browser=await chromium.launch({channel:'chrome',headless:true});
  const page=await browser.newPage({viewport:{width:1280,height:900},acceptDownloads:true}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(`http://127.0.0.1:${server.address().port}`,{waitUntil:'networkidle'});
- await page.getByLabel('Username').fill('admin');await page.getByLabel('Password',{exact:true}).fill('fixture password 12345');await page.getByRole('button',{name:'Create administrator'}).click();await page.getByTestId('overview-dashboard').waitFor();
+ await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('fixture password 12345');await createInitialAccount(page);await page.getByTestId('overview-dashboard').waitFor();
  await page.goto(`http://127.0.0.1:${server.address().port}/connections`,{waitUntil:'networkidle'});
  const open=async(locale='en')=>{await page.getByTestId('exit-row').filter({hasText:profile.name}).getByRole('button',{name:locale==='en'?'Actions':'Действия',exact:true}).click();await expect(page.getByRole('menuitem',{name:locale==='en'?'Check connection':'Проверить соединение',exact:true})).toHaveCount(0);await page.getByRole('menuitem',{name:locale==='en'?'Gateway diagnostics':'Диагностика шлюза',exact:true}).click();};
  const settings=async()=>{if(!await page.getByTestId('diagnostic-settings').count()){const before=calls;await page.getByTestId('diagnostic-retry').click();await expect(page.getByTestId('diagnostic-settings')).toBeVisible();await expect(page.getByTestId('diagnostic-summary')).toHaveCount(0);assert.equal(calls,before);}};

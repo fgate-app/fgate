@@ -4,7 +4,7 @@ import ConfirmDialog from './ConfirmDialog.vue';
 import {usePreferences} from '../preferences.js';
 import {cancelOverlay,enterOverlay,leaveOverlay} from '../lib/overlay-motion.js';
 import {usesTouchInput} from '../lib/mobile-input.js';
-const props=defineProps({open:Boolean,title:String,label:String,placement:{type:String,default:'center'},wide:Boolean,formState:{default:undefined},formSession:{default:undefined}});
+const props=defineProps({open:Boolean,title:String,label:String,placement:{type:String,default:'center'},wide:Boolean,backdrop:{type:String,default:'default',validator:value=>['default','auth'].includes(value)},formState:{default:undefined},formSession:{default:undefined}});
 const emit=defineEmits(['close','closed']);
 const {t}=usePreferences();
 const dialog=ref();
@@ -30,9 +30,8 @@ function enter(_,done){
  const element=dialog.value;
  element.inert=false;element.removeAttribute('aria-hidden');
  const firstField=element.querySelector('.app-dialog-body input:not([disabled]):not([readonly]):not([type="hidden"]),.app-dialog-body textarea:not([disabled]):not([readonly])');
- const firstAction=element.querySelector('.app-dialog-actions button:not([disabled])');
- const firstControl=element.querySelector('.app-dialog-body button:not([disabled]),.app-dialog-body input:not([disabled]):not([type="hidden"]),.app-dialog-body select:not([disabled]),.app-dialog-body textarea:not([disabled]),.app-dialog-body a[href]');
- const target=usesTouchInput()?element.querySelector('.dialog-close'):(firstField || firstAction || firstControl || element.querySelector('.dialog-close'));
+ const content=element.querySelector('.app-dialog-body');
+ const target=usesTouchInput()?content:(firstField || content);
  const hadAutofocus=target?.hasAttribute('autofocus');target?.setAttribute('autofocus','');
  if(!element.open)element.showModal();
  target?.focus({preventScroll:true});if(target && !hadAutofocus)target.removeAttribute('autofocus');
@@ -62,14 +61,14 @@ function onClick(event){
 
 <template>
   <Teleport to="body">
-    <dialog ref="dialog" class="app-dialog" :class="{'is-drawer':placement==='drawer','is-wide':wide}" :aria-label="label || title" @keydown.capture="captureForm" @pointerdown.capture="captureForm" @beforeinput.capture="captureForm" @cancel="onCancel" @pointerdown="onPointerDown" @pointercancel="backdropPointer = null" @click="onClick">
+    <dialog ref="dialog" class="app-dialog" :class="{'is-drawer':placement==='drawer','is-wide':wide,'has-auth-backdrop':backdrop==='auth'}" :aria-label="label || title" @keydown.capture="captureForm" @pointerdown.capture="captureForm" @beforeinput.capture="captureForm" @cancel="onCancel" @pointerdown="onPointerDown" @pointercancel="backdropPointer = null" @click="onClick">
       <Transition appear :css="false" @enter="enter" @leave="leave">
       <div v-if="open" class="app-dialog-inner">
         <header class="app-dialog-head">
           <h2>{{ title }}</h2>
           <button type="button" class="dialog-close" :aria-label="t('Закрыть')" @click="emit('close')">×</button>
         </header>
-        <div class="app-dialog-body"><slot /></div>
+        <div class="app-dialog-body" tabindex="-1"><slot /></div>
         <footer v-if="$slots.footer" class="app-dialog-actions"><slot name="footer" /></footer>
       </div>
       </Transition>

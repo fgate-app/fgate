@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {chromium,expect} from '@playwright/test';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -27,7 +28,7 @@ try{
  await page.route('**/api/clients/static',async route=>{const body=route.request().postDataJSON();store.pinStaticLease(body);await route.fulfill({json:body});});
  await page.route('**/api/clients/static/**',async route=>{store.unpinStaticLease(decodeURIComponent(new URL(route.request().url()).pathname.split('/').pop()));await route.fulfill({json:{ok:true}});});
  await page.route('**/api/dashboard/architecture',async route=>{const response=await route.fetch(),body=await response.json();body.clients=currentClients();await route.fulfill({json:body});});
- await page.goto(base);await page.getByLabel('Username').fill('admin');await page.getByLabel('Password',{exact:true}).fill('test password 12345');await page.getByRole('button',{name:'Create administrator'}).click();await page.getByTestId('overview-dashboard').waitFor();
+ await page.goto(base);await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('test password 12345');await createInitialAccount(page);await page.getByTestId('overview-dashboard').waitFor();
  async function overview(){await page.goto(base+'/overview',{waitUntil:'networkidle'});await page.locator('.architecture-node').first().waitFor();await page.getByRole('button',{name:'Fit graph',exact:true}).click();}
  async function menu(id){await page.locator(`[data-architecture-node="${id}"]`).click();await page.getByRole('menuitem').first().waitFor({timeout:6000});assert.equal(await page.locator('.row-menu').evaluate(node=>node.matches(':popover-open')),true);assert.deepEqual(errors,[]);return page.getByRole('menuitem').allTextContents();}
  async function closeDialog(){await page.keyboard.press('Escape');if(await page.getByRole('dialog',{name:'Exit without saving',exact:true}).isVisible())await page.getByRole('dialog',{name:'Exit without saving',exact:true}).getByRole('button',{name:'Exit',exact:true}).click();await expect(page.locator('dialog[open]')).toHaveCount(0);}

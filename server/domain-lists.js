@@ -65,7 +65,7 @@ function catalogPaths(folder=dataDir()){return {path:join(folder,'catalog.json')
 function catalogSignature(path){const info=statSync(path);return [info.ino,info.mtimeMs,info.size].join(':');}
 function indexArguments(source,destination,key){return [fileURLToPath(new URL('./domain-catalog-import.js',import.meta.url)),source,destination,key];}
 function openMatchingCatalog(database,key){
- try{const value=openCatalogDatabase(database);if(value.metadata.signature===key)return value;value.close();}catch{}
+ try{const value=openCatalogDatabase(database);if(value.metadata.signature===key && value.metadata.setupFiltersVersion===1)return value;value.close();}catch{}
  return null;
 }
 function buildCatalogIndex(source,destination,key){

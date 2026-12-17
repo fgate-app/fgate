@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {chromium} from '@playwright/test';
 import {spawn} from 'node:child_process';
 import {mkdtempSync,rmSync} from 'node:fs';
@@ -10,7 +11,7 @@ try{
  browser=await chromium.launch({channel:'chrome',headless:true});const page=await browser.newPage({viewport:{width:390,height:844}}),base='http://127.0.0.1:18884',errors=[];page.on('pageerror',error=>errors.push(error.message));
  await page.route('**/api/dashboard',route=>route.fulfill({json:{cpu:{percent:30},memory:{percent:50},traffic:{uploadRate:120,downloadRate:220}}}));
  await page.route('**/api/clients',route=>route.fulfill({json:{clients:[{mac:'aa:bb:cc:dd:ee:ff',ip:'10.20.0.115',hostname:'Pixel 7',online:true,traffic:{upload:1024,download:4096},expiresAt:Date.now()+600000}]}}));
- await page.goto(base,{waitUntil:'networkidle'});await page.getByLabel('Username').fill('admin');await page.getByLabel('Password',{exact:true}).fill('test password 12345');await page.getByRole('button',{name:'Create administrator'}).click();await page.getByTestId('overview-dashboard').waitFor();
+ await page.goto(base,{waitUntil:'networkidle'});await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('test password 12345');await createInitialAccount(page);await page.getByTestId('overview-dashboard').waitFor();
  const session=await(await page.request.get(base+'/api/auth/session')).json();
  await page.evaluate(({id})=>localStorage.setItem('fg.metric-history.v1:'+id,JSON.stringify([0,1,2].map(i=>({time:Date.now()-15000+i*5000,cpu:20+i,memory:40+i,upload:100+i,download:200+i})))),session.user);
  await page.reload({waitUntil:'networkidle'});

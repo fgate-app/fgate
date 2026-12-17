@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {createServer} from '../server/index.js';
@@ -12,7 +13,7 @@ try{
  const workerResponse=await fetch(base+'/sw.js');assert.match(workerResponse.headers.get('content-type'),/javascript/);assert.equal(workerResponse.headers.get('cache-control'),'no-cache');assert.ok(!(await workerResponse.text()).includes('__BUILD_ID__'));
  browser=await chromium.launch({channel:'chrome',headless:true});
  const context=await browser.newContext({viewport:{width:390,height:844}}),page=await context.newPage();
- await page.goto(base);await page.getByLabel('Username').fill('admin');await page.getByLabel('Password',{exact:true}).fill('test password 12345');await page.getByRole('button',{name:'Create administrator'}).click();await page.getByTestId('overview-dashboard').waitFor();
+ await page.goto(base);await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('test password 12345');await createInitialAccount(page);await page.getByTestId('overview-dashboard').waitFor();
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
  const cdp=await context.newCDPSession(page),appManifest=await cdp.send('Page.getAppManifest');assert.deepEqual(appManifest.errors,[]);
  await page.evaluate(()=>{const event=new Event('beforeinstallprompt');event.prompt=async()=>{window.installRequested=true;};event.userChoice=Promise.resolve({outcome:'accepted'});window.dispatchEvent(event);});

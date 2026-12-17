@@ -1,10 +1,11 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {chromium,expect} from '@playwright/test';
 import {mkdtempSync,rmSync} from 'node:fs';import {join} from 'node:path';import {tmpdir} from 'node:os';import assert from 'node:assert/strict';
 import {Store} from '../server/store.js';import {createServer} from '../server/index.js';
 const folder=mkdtempSync(join(tmpdir(),'fg-tor-browser-')),store=new Store(join(folder,'db')),server=createServer(store);await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));let browser;
 try{
  browser=await chromium.launch({channel:'chrome',headless:true});const page=await browser.newPage({viewport:{width:1280,height:1000},reducedMotion:'reduce'}),errors=[];page.on('pageerror',error=>errors.push(error.message));const base='http://127.0.0.1:'+server.address().port;
- await page.goto(base);await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('fixture password 12345');await page.getByRole('button',{name:'Create administrator'}).click();await page.getByTestId('overview-dashboard').waitFor();await page.goto(base+'/connections');
+ await page.goto(base);await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('fixture password 12345');await createInitialAccount(page);await page.getByTestId('overview-dashboard').waitFor();await page.goto(base+'/connections');
  await page.route('**/api/profiles/telemetry',route=>route.fulfill({json:{available:true,profiles:Object.fromEntries(store.profiles().filter(p=>p.engine==='tor').map(p=>[p.id,{httpStatus:'checking',udp:{status:'unsupported'}}])),groups:{}}}));await page.reload({waitUntil:'networkidle'});
  const profile=store.profiles().find(row=>row.engine==='tor'),row=page.locator('[data-testid="exit-row"][data-engine="tor"]');await expect(row.getByTestId('gateway-managed')).toHaveCount(0);assert.deepEqual(await page.getByTestId('exit-row').evaluateAll(rows=>rows.slice(0,5).map(row=>row.dataset.engine)),['direct','tor','lantern','geph','zapret']);await expect(row.getByRole('switch')).not.toBeChecked();
  await expect(row.getByTestId('connection-ping')).toContainText('HTTP: Checking');await expect(row.getByTestId('connection-ping')).not.toContainText('Not supported');await expect(row.getByTestId('connection-ping').locator('.latency-series').last().locator('.table-placeholder')).toHaveCount(1);await expect(row.getByTestId('connection-ping').locator('[data-latency-chart=udp] [data-sample=true]')).toHaveCount(0);

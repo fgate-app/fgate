@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {chromium,expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {Store} from '../server/store.js';
@@ -11,7 +12,7 @@ let browser;
 try{
  browser=await chromium.launch({channel:'chrome',headless:true});const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/api/clients',r=>r.fulfill({json:{clients:[{ip:'10.20.0.2',mac:'aa:bb:cc:dd:ee:ff',hostname:'Fixture phone',expiresAt:'2026-11-15T00:00:00Z',online:true}]}}));
- await page.goto(base);await page.getByLabel('Username').fill('admin');await page.getByLabel('Password',{exact:true}).fill('fixture password 12345');await page.getByRole('button',{name:'Create administrator'}).click();await page.getByTestId('overview-dashboard').waitFor();
+ await page.goto(base);await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('fixture password 12345');await createInitialAccount(page);await page.getByTestId('overview-dashboard').waitFor();
  await page.goto(base+'/connections');
  let gateway=page.getByTestId('exit-row').filter({hasText:'Direct'});await gateway.getByRole('button',{name:'Actions',exact:true}).click();await page.getByRole('menuitem',{name:'Show connections',exact:true}).click();
  await expect(page.getByTestId('journal-row')).toHaveCount(1);await expect(page.getByTestId('journal-row')).toContainText('example.com');assert.ok(page.url().includes('route=DIRECT'));

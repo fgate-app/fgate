@@ -60,7 +60,7 @@ export function startRuntime(createServer) {
     const stages=runtimeStartupStages({store,supervisor,filter,accessPoints:server.accessPoints,
       networkEnabled:process.env.FREEDOMGATE_APPLY_NETWORK_ON_START==='1' && store.settings().topology==='access-point',
       applyNetwork,applyZapret,applyRoutes:applyRoutesIfReady,filterPolicy:new FilterPolicy(store,filter)});
-    server.startup=restoreStartup(stages,{signal:startupAbort.signal,deferredRetryDelays:[15000,30000,60000],onReady:()=>{server.runtimeReady=true;}})
+    server.startup=Promise.resolve().then(()=>server.recoverSetup?.()).then(()=>restoreStartup(stages,{signal:startupAbort.signal,deferredRetryDelays:[15000,30000,60000],onReady:()=>{server.runtimeReady=true;}}))
       .catch(()=>{if(!startupAbort.signal.aborted)console.error('FreedomGate: runtime restore failed: startup');});
     let preparationTail=Promise.resolve();
     const applyPrepared=()=>{

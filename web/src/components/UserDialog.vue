@@ -1,14 +1,13 @@
 <script setup>
 import SectionAccessTable from './SectionAccessTable.vue';
 import {defaultSectionAccess} from '../../../shared/section-access.js';
-import AppPasswordInput from './AppPasswordInput.vue';
+import UserCredentialsFields from './UserCredentialsFields.vue';
 import {validUsername,validPassword} from '../../../shared/account-validation.js';
 import {useFormFeedback} from '../composables/useFormFeedback.js';
 import { computed, ref, watch } from 'vue';
 import { usePreferences } from '../preferences.js';
 import AppButton from './AppButton.vue';
 import AppDialog from './AppDialog.vue';
-import AppInput from './AppInput.vue';
 import AppSelect from './AppSelect.vue';
 const {validate}=useFormFeedback();
 
@@ -31,7 +30,7 @@ const roles = computed(() => [
 watch(
   () => props.open,
   open => {
-    if (!open) return;
+    if (!open) { password.value = ''; return; }
     username.value = '';
     password.value = '';
     role.value = 'viewer';
@@ -55,14 +54,7 @@ function submit() {
   <AppDialog :form-state="[username,password,role,access]" :open="open" :title="t('Новый пользователь')" @close="emit('close')">
     <div class="dialog-body">
       <div class="form-section">
-        <label>
-          {{ t('Логин пользователя') }}
-          <AppInput v-model="username" autocomplete="off" maxlength="40" :disabled="disabled" />
-        </label>
-        <label>
-          {{ t('Начальный пароль') }}
-          <AppPasswordInput v-model="password" autocomplete="new-password" maxlength="256" :disabled="disabled" />
-        </label>
+        <UserCredentialsFields v-model:username="username" v-model:password="password" :disabled="disabled"/>
         <label>
           {{ t('Роль') }}
           <AppSelect :model-value="role" @update:model-value="changeRole" :label="t('Роль')" :options="roles" :disabled="disabled" />

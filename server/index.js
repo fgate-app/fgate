@@ -1,3 +1,8 @@
+import {setupServices} from '../shared/setup-services.js';
+import {setupGatewayId} from '../shared/setup-gateways.js';
+import {SetupManager} from './setup-manager.js';
+import {SetupBootstrap} from './setup-bootstrap.js';
+import {probeSetupGateway} from './setup-probes.js';
 import {sectionAllowed} from '../shared/section-access.js';
 import {requestAllowed} from './section-access.js';
 import {RuleTrafficHistory,validateTrafficBounds,readRuleTraffic} from './rule-traffic-history.js';
@@ -86,7 +91,7 @@ import { normalizeTarget, runAutotune } from './zapret.js';
 import { statusesFor } from './dns-probe.js';
 import { FilterPolicy } from './filter-policy.js';
 import { buildNetworkPlan, listInterfaces, NetworkError, validateNetworkSetup } from './network.js';
-import { moduleCommand, applyLeases, applyNetwork, applyZapret, NetworkHelperError, networkStatus, networkRecoveryWarnings, stopNetwork, systemAction, zapretStatus } from './network-helper.js';
+import { moduleCommand, applyLeases, applyNetwork, applyZapret, NetworkHelperError, networkStatus, networkRecoveryWarnings, stopNetwork, systemAction, zapretStatus, stopZapret } from './network-helper.js';
 import { useBackgroundDomainCatalog,domainCatalogPreparation,searchDomainPresets,domainListSnapshot,restoreDomainListSnapshot,domainListsStatus, domainListDomains, updateDomainLists } from './domain-lists.js';
 export const modules = [
   ['mihomo','TUN и маршрутизация'], ['xray','VLESS / REALITY'], ['outline','Shadowsocks с prefix'], ['zapret','Обход DPI'], ['adguard','Фильтрация DNS'], ['domain-lists','Пресеты доменов'], ['diagnostic-blocklist','Diagnostic domain list'], ['frp','Обратный туннель VPS'],['lantern','Lantern proxy network'],['geph','Geph proxy network']
@@ -100,8 +105,8 @@ moduleVersions.frp=JSON.parse(readFileSync(new URL('./access-points/assets.json'
 moduleVersions.outline = modulesLock.bundledModules?.find(module=>module.id==='outline')?.version || '—';
 moduleVersions.zapret = modulesLock.sourceModules?.find(module => module.id === 'zapret2')?.commit?.slice(0, 7) || '—';
 moduleVersions['domain-lists'] = modulesLock.sourceModules?.find(module => module.id === 'metacube-rules')?.commit?.slice(0, 7) || '—';
-export function createServer(store, { supervisor = null, filter = null, interfaces = listInterfaces, zapretProbe = null, zapretApply = applyZapret, networkApply = applyNetwork, networkSuspend = suspendTransit, networkStop = stopNetwork, domainListUpdate = updateDomainLists, accessPoints = null, gatewayDeployments = null, inlineDelay = 5000, modulesHelper = moduleCommand, networkTraffic = null, diagnosticUplink = probeUplink, diagnosticEndpoint = probeGatewayEndpoint, diagnosticEndpointDns = probeEndpointDns, diagnosticDns = probeDnsMatrix, diagnosticSni = probeSni, diagnosticStrategies = diagnoseProxyStrategies, diagnosticFingerprints = compareTlsFingerprints, diagnosticRecords = compareTlsRecords, diagnosticRoute = probeEndpointRoute, diagnosticMtu = probeMtu, diagnosticComparison = compareProxyPaths, diagnosticBlocklist = null, diagnosticListFetch = null,resourceFetch = null, diagnosticCdn = null, maintenanceRuntime = null, cloudRestoreCheck = null, telegramOptions = {}, iconOptions = {} } = {}) {
-  let maintenanceBusy=false,activeWrites=0;
+export function createServer(store, { supervisor = null, filter = null, interfaces = listInterfaces, zapretProbe = null, zapretApply = applyZapret, networkApply = applyNetwork, networkSuspend = suspendTransit, networkStop = stopNetwork, domainListUpdate = updateDomainLists, accessPoints = null, gatewayDeployments = null, inlineDelay = 5000, modulesHelper = moduleCommand, networkTraffic = null, diagnosticUplink = probeUplink, diagnosticEndpoint = probeGatewayEndpoint, diagnosticEndpointDns = probeEndpointDns, diagnosticDns = probeDnsMatrix, diagnosticSni = probeSni, diagnosticStrategies = diagnoseProxyStrategies, diagnosticFingerprints = compareTlsFingerprints, diagnosticRecords = compareTlsRecords, diagnosticRoute = probeEndpointRoute, diagnosticMtu = probeMtu, diagnosticComparison = compareProxyPaths, diagnosticBlocklist = null, diagnosticListFetch = null,resourceFetch = null, diagnosticCdn = null, maintenanceRuntime = null, cloudRestoreCheck = null, setupOptions = {}, telegramOptions = {}, iconOptions = {} } = {}) {
+  let maintenanceBusy=false,activeWrites=0;let setupManager;const setupBootstrap=new SetupBootstrap();
   if(supervisor){supervisor.networkSetup ??= store.networkSettings();store.activeNetworkSettings=()=>supervisor.networkSetup;}
   const backups=new ConfigurationBackups(store);
   recoverConfigurationFiles(store.db,backups.stateDir);
@@ -140,7 +145,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   const regionalGateways=new RegionalGateways(store,supervisor,{serialize:action=>inlineChanges.enqueue(action),canRun:canCheckGateways});
   const regionTimer=setInterval(()=>regionalGateways.tick(),5000);regionTimer.unref();
   const autoTimer=setInterval(()=>automaticGateways.tick(),5000);autoTimer.unref();
-  const subscriptionTimer=setInterval(()=>{if(!maintenanceBusy)gatewaySubscriptions.tick().catch(()=>{});},60000);subscriptionTimer.unref();
+  const subscriptionTimer=setInterval(()=>{if(!maintenanceBusy && !diagnosticRunning)gatewaySubscriptions.tick().catch(()=>{});},60000);subscriptionTimer.unref();
   const transitClients=createTransitClients();
   function clientSetup(){
     const setup=supervisor?.networkSetup || store.networkSettings();
@@ -201,8 +206,18 @@ export function createServer(store, { supervisor = null, filter = null, interfac
     return result;
   };
 
+  setupManager=new SetupManager({store,supervisor,filter,filterPolicy,interfaces,backups,networkApply,networkStop,networkSuspend,zapretApply,zapretStatus,stopZapret,
+    onState:pending=>{maintenanceBusy=pending;},
+    verify:async plan=>{
+      if(!plan)return false;
+      const dns=await filter.queryDns(filter.listenPort,'example.com');if(dns?.rcode!==0)return false;
+      const checks=[...plan.services.filter(row=>!row.warning).map(row=>({...row,domains:[setupServices.find(service=>service.id===row.id).domains[0]]})),{profileId:plan.otherTraffic,domains:['www.gstatic.com']}];
+      for(const row of checks){const profile=store.profiles().find(item=>item.id===row.profileId),report=await probeSetupGateway(store,supervisor,{gatewayId:setupGatewayId(profile),domains:row.domains,strategy:row.strategy});if(!report.targetReports.length || !report.targetReports.every(target=>target.path.engineVerified && target.attempts.length && target.attempts.every(attempt=>attempt.outcome==='ok')))return false;}
+      return true;
+    },...setupOptions});
+  if(setupManager.pending)maintenanceBusy=true;
   const server=http.createServer(async (req,res) => {
-    let actor=null, eventDetail,eventMetadata,countedWrite=false,publicUser=null,publicAuditPath='/api/unknown';
+    let actor=null, eventDetail,eventMetadata,countedWrite=false,publicUser=null,bootstrapRestore=false,bootstrapLocked=false,publicAuditPath='/api/unknown';
     const publicRequest=req.url==='/api/v1' || req.url.startsWith('/api/v1/') || req.url.startsWith('/api/v1?');
     const send = (status,data) => {
       if(['POST','PUT','DELETE'].includes(req.method) && req.url.startsWith('/api/')) {
@@ -234,25 +249,33 @@ export function createServer(store, { supervisor = null, filter = null, interfac
         if(!publicUser.scopes.includes(publicTarget.scope))return send(403,{});
         url.pathname=publicTarget.path;
       }
+      if(req.method==='POST' && ['/api/auth/restore/preview','/api/auth/restore/apply'].includes(url.pathname)){
+        if(!auth.needsSetup() || !setupBootstrap.valid(req))return send(401,{error:'Initial setup authorization is required.'});
+        bootstrapRestore=true;url.pathname=url.pathname.endsWith('/preview')?'/api/configuration/preview':'/api/configuration/restore';
+      }
       const key = req.method+' '+url.pathname;
       const token = /(?:^|; )fg_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
       const session=publicUser || auth.session(token);
       actor=session?.username || null;
-      if(url.pathname.startsWith('/api/configuration') && session?.role!=='admin')return send(session?403:401,{error:session?'Insufficient permissions.':'Please sign in.'});
-      if(maintenanceBusy && (server.maintenancePending || !['GET','HEAD'].includes(req.method)))return send(503,{error:'System maintenance is in progress.'});
+      if(url.pathname.startsWith('/api/configuration') && !bootstrapRestore && session?.role!=='admin')return send(session?403:401,{error:session?'Insufficient permissions.':'Please sign in.'});
+      if(maintenanceBusy && !['POST /api/setup/apply','POST /api/setup/confirm','POST /api/setup/rollback'].includes(key) && (server.maintenancePending || !['GET','HEAD'].includes(req.method)))return send(503,{error:'System maintenance is in progress.'});
       const body=await readJsonBody(req);
       const cookie=(value,age)=>res.setHeader('Set-Cookie',`fg_session=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}${process.env.FREEDOMGATE_SECURE_COOKIE==='1'?'; Secure':''}`);
       if(key==='GET /api/health'){const engine=supervisor?.status(),dns=filter?.status();return send(200,{ready:server.runtimeReady!==false && engine?.state!=='error' && engine?.xray?.state!=='error' && dns?.state!=='error'});}
-      if(key==='GET /api/auth/session') return send(200,{setupRequired:auth.needsSetup(),user:session?{id:session.id,username:session.username,role:session.role,isOwner:session.isOwner,sectionAccess:session.sectionAccess}:null,csrf:session?.csrf || null,permissions:session?roles[session.role]:[]});
+      if(key==='GET /api/auth/session') return send(200,{setupRequired:auth.needsSetup(),setupPending:store.settings().setupPending===true,user:session?{id:session.id,username:session.username,role:session.role,isOwner:session.isOwner,sectionAccess:session.sectionAccess}:null,csrf:session?.csrf || (auth.needsSetup()?setupBootstrap.issue(req,res):null),permissions:session?roles[session.role]:[]});
       if(['POST /api/auth/setup','POST /api/auth/login'].includes(key)) {
         if(!req.headers['content-type']?.startsWith('application/json')) return send(415,{error:"The request must use application/json."});
-        if(key==='POST /api/auth/setup') await auth.create(body,true);
+        if(key==='POST /api/auth/setup'){
+          if(setupBootstrap.busy)return send(409,{error:'Initial setup is already running.'});
+          setupBootstrap.busy=true;
+          try{await auth.create(body,true);store.db.prepare('UPDATE settings SET value=? WHERE id=1').run(JSON.stringify({...store.settings(),setupPending:body.startWizard===true}));}finally{setupBootstrap.busy=false;}
+        }
         const result=await auth.login(body.username,body.password,req.socket.remoteAddress);
         actor=result.user.username;
         cookie(result.token,8*3600);
         return send(200,{user:result.user,csrf:result.csrf,permissions:roles[result.user.role]});
       }
-      if(url.pathname.startsWith('/api/')) {
+      if(url.pathname.startsWith('/api/') && !bootstrapRestore) {
         if(!session) return send(401,{error:"Please sign in."});
         if(!requestAllowed(session,url.pathname,req.method))return send(403,{error:'Insufficient permissions.'});
         if(!['GET','HEAD'].includes(req.method)) {
@@ -278,8 +301,26 @@ export function createServer(store, { supervisor = null, filter = null, interfac
         if(key==='POST /api/telegram/chats'){const controller=new AbortController(),abort=()=>controller.abort();res.once('close',abort);try{return send(200,await telegram.chats(body,controller.signal));}finally{res.removeListener('close',abort);}}
         if(key==='POST /api/telegram/test')return send(200,await telegram.test());
       }
+      if(url.pathname.startsWith('/api/setup')){
+        if(session?.role!=='admin' || !['settings','gateways','rules'].every(section=>sectionAllowed(session,section,'edit')))return send(403,{error:'Insufficient permissions.'});
+        if(key==='GET /api/setup/context')return send(200,{...setupManager.context(),runtimeReady:server.runtimeReady!==false});
+        if(key==='GET /api/setup/status')return send(200,setupManager.status());
+        if(key==='POST /api/setup/skip'){store.db.prepare('UPDATE settings SET value=? WHERE id=1').run(JSON.stringify({...store.settings(),setupPending:false}));return send(200,{ok:true});}
+        if(activeWrites!==1 || diagnosticRunning || accessPoints.jobs?.size || gatewayDeployments.jobs?.size || gatewaySubscriptions.tasks.size || domainRefresh)return send(409,{error:'Wait for other operations to finish.'});
+        if(key==='POST /api/setup/confirm')return send(200,await inlineChanges.enqueue(()=>setupManager.confirm(body.id,body.confirmation)));
+        if(key==='POST /api/setup/rollback')return send(200,await inlineChanges.enqueue(()=>setupManager.rollback()));
+        if(key==='POST /api/setup/apply'){maintenanceBusy=true;try{return send(200,await inlineChanges.enqueue(()=>setupManager.apply(body.id)));}finally{maintenanceBusy=setupManager.pending;}}
+        if(['POST /api/setup/probe','POST /api/setup/prepare'].includes(key)){
+          const controller=new AbortController(),abort=()=>controller.abort();res.once('close',abort);diagnosticRunning=true;
+          try{return send(200,key.endsWith('/probe')?await (setupOptions.probe || probeSetupGateway)(store,supervisor,body,{signal:controller.signal}):await setupManager.prepare(body,{signal:controller.signal}));}
+          finally{res.removeListener('close',abort);diagnosticRunning=false;}
+        }
+        return send(404,{error:'API method not found.'});
+      }
       if(url.pathname.startsWith('/api/configuration')){
-        if(session?.role!=='admin')return send(403,{error:'Insufficient permissions.'});
+        if(bootstrapRestore){if(!auth.needsSetup())return send(401,{error:'Initial setup authorization is required.'});if(setupBootstrap.busy)return send(409,{error:'Initial setup is already running.'});if(body.backupId) return send(400,{error:'A configuration file is required.'});setupBootstrap.busy=true;bootstrapLocked=true;}
+
+        if(!bootstrapRestore && session?.role!=='admin')return send(403,{error:'Insufficient permissions.'});
         const parts=url.pathname.split('/').slice(3),id=parts[1];
         if(key==='GET /api/configuration/backups')return send(200,backups.list());
         if(req.method==='DELETE' && parts[0]==='backups' && parts.length===2){backups.remove(id);return send(200,{ok:true});}
@@ -324,6 +365,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
             await maintenanceRuntime.stop();
             telegram.cancel();
             backups.apply(snapshot);
+            await setupManager.configurationReplaced(factory);
             send(200,{ok:true,restarting:true,backup:safety.id,cloudAccess});
           }finally{
             server.runtimeReady=false;server.maintenancePending=true;
@@ -879,7 +921,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
       if(error instanceof NetworkHelperError) return send(error.unavailable ? 503 : 502,{error:error.message});
       if(error.code==='ENOENT') return send(503,{error:"Build the interface: npm run build"});
       send(400,{error: error.message?.startsWith("Specify") || error.message==="Unknown network topology." ? error.message:"The request could not be completed."});
-    } finally {if(countedWrite)activeWrites--;}
+    } finally {if(bootstrapLocked)setupBootstrap.busy=false;if(countedWrite)activeWrites--;}
   });
   server.checkUpdates=async()=>{
     if(!updateChecksAvailable())return false;
@@ -889,9 +931,10 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   };
   server.accessPoints=accessPoints;
   server.once('close',()=>{clearInterval(journalTimer);clearInterval(blockedTimer);clearInterval(subscriptionTimer);clearInterval(autoTimer);clearInterval(regionTimer);automaticGateways.close();regionalGateways.close();gatewaySubscriptions.close();blockedJournal.stop();});
-  server.once('close',()=>{inlineChanges.close();serviceIcons.close();ruleOverlaps.close();});
+  server.once('close',()=>{setupManager.close();inlineChanges.close();serviceIcons.close();ruleOverlaps.close();});
   server.once('close',()=>{clearInterval(telegramTimer);telegram.stop();clearInterval(trafficHistoryTimer);collectTrafficHistory(true);});
   server.telegram=telegram;
+  server.recoverSetup=()=>setupManager.recover();
   server.refreshDomainCatalog=()=>inlineChanges.enqueue(async()=>{if(maintenanceBusy || server.maintenancePending)return;return refreshDomainRouting(store,()=>routeChange(()=>{}));});
   server.cleanup=Promise.resolve();
   server.once('close',()=>{server.cleanup=Promise.allSettled([automaticGateways.close(),regionalGateways.close(),accessPoints.close(),gatewayDeployments.close(),gatewaySubscriptions.close()]);});

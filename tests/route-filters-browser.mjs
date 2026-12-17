@@ -1,10 +1,11 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {chromium} from '@playwright/test';import {spawn} from 'node:child_process';import {mkdtempSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';import assert from 'node:assert/strict';
 const folder=mkdtempSync(join(tmpdir(),'fg-route-filter-'));
 const server=spawn(process.execPath,['server/index.js'],{env:{...process.env,PORT:'18878',FREEDOMGATE_DB:join(folder,'test.sqlite')},stdio:['ignore','pipe','pipe']});let browser;
 try{
  await new Promise((resolve,reject)=>{server.stdout.once('data',resolve);server.once('exit',()=>reject(Error('Server failed')));});
  browser=await chromium.launch({channel:'chrome',headless:true});const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));const base='http://127.0.0.1:18878';
- await page.goto(base,{waitUntil:'networkidle'});await page.getByLabel('Username').fill('admin');await page.getByLabel('Password',{exact:true}).fill('test password 12345');await page.getByRole('button',{name:'Create administrator'}).click();await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
+ await page.goto(base,{waitUntil:'networkidle'});await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('test password 12345');await createInitialAccount(page);await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
  const session=await (await page.request.get(base+'/api/auth/session')).json();
  async function post(path,value){const response=await page.request.post(base+'/api/'+path,{headers:{'X-CSRF-Token':session.csrf},data:value});assert.ok(response.ok(),await response.text());return response.json();}
  const profiles=await (await page.request.get(base+'/api/profiles')).json(),direct=profiles.find(p=>p.engine==='direct'),zapret=profiles.find(p=>p.engine==='zapret');

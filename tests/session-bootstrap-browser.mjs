@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {chromium} from '@playwright/test';
 import {spawn} from 'node:child_process';
 import {mkdtempSync,rmSync} from 'node:fs';
@@ -11,7 +12,7 @@ try {
  await new Promise((resolve,reject)=>{child.stdout.once('data',resolve);child.once('exit',()=>reject(Error('Server failed')));});
  browser=await chromium.launch({channel:'chrome',headless:true});
  const page=await browser.newPage(),base='http://127.0.0.1:18885',errors=[];page.on('pageerror',error=>errors.push(error.message));
- await page.goto(base,{waitUntil:'networkidle'});await page.getByLabel('Username').fill('admin');await page.getByLabel('Password',{exact:true}).fill('test password 12345');await page.getByRole('button',{name:'Create administrator'}).click();await page.getByTestId('overview-dashboard').waitFor();
+ await page.goto(base,{waitUntil:'networkidle'});await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('test password 12345');await createInitialAccount(page);await page.getByTestId('overview-dashboard').waitFor();
  await page.addInitScript(()=>{window.loginFlashed=false;new MutationObserver(()=>{if(document.querySelector('.auth-shell'))window.loginFlashed=true;}).observe(document,{childList:true,subtree:true});});
  let release,arrive;const blocked=new Promise(resolve=>release=resolve),requested=new Promise(resolve=>arrive=resolve);
  const delay=async route=>{arrive();await blocked;await route.continue();};
@@ -27,6 +28,6 @@ try {
  await page.getByRole('button',{name:'Retry',exact:true}).click();await page.getByTestId('overview-dashboard').waitFor();assert.equal(await page.evaluate(()=>window.loginFlashed),false);
  await page.unroute('**/api/auth/session',failure);
  const session=await(await page.request.get(base+'/api/auth/session')).json();await page.request.post(base+'/api/auth/logout',{headers:{'X-CSRF-Token':session.csrf},data:{}});
- await page.reload({waitUntil:'networkidle'});await page.getByRole('button',{name:'Sign in',exact:true}).waitFor();assert.ok(await page.getByLabel('Username').isVisible());
+ await page.reload({waitUntil:'networkidle'});await page.getByRole('button',{name:'Sign in',exact:true}).waitFor();assert.ok(await page.getByLabel('Username',{exact:true}).isVisible());
  assert.deepEqual(errors,[]);console.log('Delayed session reload never renders login; session failure retries; unauthenticated users see login after session resolution.');
 } finally {await browser?.close();child.kill();await new Promise(resolve=>child.once('exit',resolve));rmSync(folder,{recursive:true,force:true});}

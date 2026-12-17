@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -34,8 +35,8 @@ try{
  const page=await browser.newPage();page.setDefaultTimeout(10000);page.setDefaultNavigationTimeout(15000);
  page.context().on('request',request=>{if(new URL(request.url()).origin!=='http://127.0.0.1:18787')externalRequests.push(request.url());});await page.addInitScript(()=>localStorage.setItem('fg.locale','ru'));const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://127.0.0.1:18787');
- await page.getByRole('heading',{name:'Первый запуск'}).waitFor();
- await page.getByLabel('Логин',{exact:true}).fill('admin');await page.getByLabel('Пароль',{exact:true}).fill('browser test password');await page.getByRole('button',{name:'Создать администратора'}).click();
+ await page.getByTestId('setup-wizard').waitFor();
+ await page.getByLabel('Логин',{exact:true}).fill('admin');await page.getByLabel('Пароль',{exact:true}).fill('browser test password');await createInitialAccount(page);
  await page.getByRole('heading',{name:'Обзор',exact:true}).waitFor();
  if(new URL(page.url()).pathname!=='/overview')throw Error('Overview URL');
  await page.locator('aside nav').getByRole('button',{name:'Шлюзы',exact:true}).click();if(new URL(page.url()).pathname!=='/connections')throw Error('Connections URL');
@@ -45,7 +46,7 @@ try{
  await page.getByTestId('sidebar-toggle').click();if(!(await page.locator('.shell').getAttribute('class')).includes('sidebar-collapsed'))throw Error('Sidebar did not collapse');if(!(await page.locator('aside .brand-logo').isVisible()))throw Error('Collapsed logo hidden');if(await page.locator('aside .brand-wordmark').isVisible())throw Error('Collapsed wordmark visible');await page.getByTestId('user-menu').click();await page.getByRole('dialog').waitFor();await page.getByTestId('user-reload').click();const systemDialog=page.getByRole('dialog');await systemDialog.getByTestId('system-config').waitFor();await systemDialog.getByTestId('system-reboot').waitFor();await systemDialog.getByTestId('system-poweroff').waitFor();await page.keyboard.press('Escape');await page.getByTestId('sidebar-toggle').click();
  await page.locator('nav button').filter({hasText:'Настройки'}).click();
  await page.locator('.settings-tabs button').filter({hasText:'Пользователи'}).click();
- await page.getByTestId('add-user').click();const userDialog=page.getByRole('dialog');const closeBox=await userDialog.locator('.dialog-close').boundingBox();if(Math.abs(closeBox.width-closeBox.height)>0.5)throw Error('Dialog close not square');await userDialog.getByLabel('Логин пользователя').fill('reader');await userDialog.getByLabel('Начальный пароль').fill('reader test password');await userDialog.getByTestId('dialog-add-user').click();await userDialog.waitFor({state:'hidden'});await page.getByText('Пользователь создан.',{exact:true}).waitFor();
+ await page.getByTestId('add-user').click();const userDialog=page.getByRole('dialog');const closeBox=await userDialog.locator('.dialog-close').boundingBox();if(Math.abs(closeBox.width-closeBox.height)>0.5)throw Error('Dialog close not square');await userDialog.getByLabel('Логин',{exact:true}).fill('reader');await userDialog.getByLabel('Пароль',{exact:true}).fill('reader test password');await userDialog.getByTestId('dialog-add-user').click();await userDialog.waitFor({state:'hidden'});await page.getByText('Пользователь создан.',{exact:true}).waitFor();
  const adminRow=page.locator('[data-testid="user-row"]').filter({hasText:'admin'});
  await adminRow.locator('.row-menu-trigger').click();
  await page.getByRole('menuitem',{name:'Отключить'}).click();

@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Store} from '../server/store.js';
+import {probeSetupGateway,requestSetupStrategy} from '../server/setup-probes.js';
+import {dnsMatrixCatalog,dnsMatrixProviders} from '../server/dns-matrix-catalog.js';
+const provider=dnsMatrixCatalog().defaults[0],peer=dnsMatrixProviders([provider])[0].endpoints.doh;
+const resolve=async({name})=>({ok:true,mode:'endpoint-doh',name,attempts:['A','AAAA'].map(qtype=>({qtype,provider,transport:'doh',address:peer.address,port:peer.port,state:'ok',rcode:0,routeVerified:true,answers:qtype==='A'?[{name,type:'A',value:'192.0.2.44'}]:[]}))});
+test('DPI setup requests pin DNS/IP, verify route and data, keep TLS verification and release their private lease',async()=>{
+ const calls=[];let config;const helper=async request=>{calls.push(request);if(request.op==='start')return {ok:true,port:12345,username:'private-user',password:'private-password'};if(request.op==='stats')return {records:[{routeVerified:true,sentBytes:200,receivedBytes:1000}]};return {ok:true};};
+ const result=await requestSetupStrategy('https://youtube.com/',{strategy:'md5sum',resolve,helper,run:async(command,args,options)=>{assert.equal(command,'curl');assert.ok(!args.includes('--insecure'));config=options.input;return {exitCode:0,value:{response_code:200,time_appconnect:0.1}};}});
+ assert.equal(result.row.pathObservation.state,'verified');assert.ok(config.includes('youtube.com:443:192.0.2.44'));assert.equal(calls[0].strategy,'setup-md5sum');assert.deepEqual(calls.map(row=>row.op),['start','stats','stop']);assert.equal(calls[0].lease,calls[2].lease);
+});
+test('a failed or cancelled curl always releases the leased strategy and never reports success',async()=>{const calls=[];await assert.rejects(requestSetupStrategy('https://youtube.com/',{strategy:'md5sum',resolve,helper:async request=>{calls.push(request.op);return {ok:true,port:12345,username:'u',password:'p'};},run:async()=>{throw Error('cancelled');}}),/cancelled/);assert.deepEqual(calls,['start','stop']);});
+test('gateway setup probes repeat explicit domains through the selected listener and reject changed configuration',async()=>{
+ const store=new Store(':memory:');let count=0;const profile=store.importProfile({value:'socks5://proxy.example:1080#Test'}),supervisor={diagnoseGateway:async(id,options)=>{assert.equal(id,profile.id);assert.deepEqual(options.targets,['https://youtube.com/','https://youtube.com/']);count++;store.updateProfile(profile.id,{name:'Changed'});return {path:{engineVerified:true,chain:[{id}]},attempts:[{outcome:'ok'},{outcome:'ok'}]};}};
+ try{const report=await probeSetupGateway(store,supervisor,{gatewayId:profile.id,domains:['youtube.com']});assert.equal(count,1);assert.equal(report.path.configChanged,true);assert.equal(report.targetReports[0].path.configChanged,true);await assert.rejects(probeSetupGateway(store,supervisor,{gatewayId:profile.id,domains:['youtube.com'],strategy:'md5sum'}),/DPI strategies/);}finally{store.close();}
+});
+test('a blocked catalog resolver falls back to the next catalog entry before starting a strategy',async()=>{
+ const seen=[];const result=await requestSetupStrategy('https://youtube.com/',{strategy:'md5sum',resolve:async input=>{seen.push(input.provider);if(seen.length===1)throw Error('resolver blocked');const endpoint=dnsMatrixProviders([input.provider])[0].endpoints.doh;return {ok:true,mode:'endpoint-doh',name:input.name,attempts:['A','AAAA'].map(qtype=>({qtype,provider:input.provider,transport:'doh',address:endpoint.address,port:endpoint.port,state:'ok',rcode:0,routeVerified:true,answers:qtype==='A'?[{name:input.name,type:'A',value:'192.0.2.44'}]:[]}))};},helper:async request=>request.op==='start'?{ok:true,port:12345,username:'u',password:'p'}:request.op==='stats'?{records:[{routeVerified:true,sentBytes:1,receivedBytes:1}]}:{ok:true},run:async()=>({exitCode:0,value:{response_code:200}})});assert.deepEqual(seen,dnsMatrixCatalog().defaults);assert.equal(result.row.pathObservation.state,'verified');
+});

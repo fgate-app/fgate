@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {chromium,expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
@@ -15,7 +16,7 @@ const server=createServer(store,{supervisor:{status:()=>({state:failApply?'runni
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port,browser=await chromium.launch({channel:'chrome',headless:true});
 try{
  const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
- await page.goto(base);await page.getByLabel('Username').fill('admin');await page.getByLabel('Password',{exact:true}).fill('Fingerprint browser fixture 12345');await page.getByRole('button',{name:'Create administrator'}).click();await page.getByTestId('overview-dashboard').waitFor();
+ await page.goto(base);await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('Fingerprint browser fixture 12345');await createInitialAccount(page);await page.getByTestId('overview-dashboard').waitFor();
  await page.goto(base+'/connections',{waitUntil:'networkidle'});const row=page.getByTestId('exit-row').filter({hasText:'Fingerprint fixture'});await row.getByRole('button',{name:'Actions',exact:true}).click();await page.getByRole('menuitem',{name:'Gateway diagnostics',exact:true}).click();
  const dialog=page.getByRole('dialog');await expect(page.getByTestId('diagnostic-settings')).toBeVisible();assert.equal(calls,0);
  for(const name of ['Check gateway server addresses','Check direct uplink','Check TCP and UDP']){const field=dialog.getByRole('switch',{name,exact:true});if(await field.count() && await field.isChecked())await field.click();}

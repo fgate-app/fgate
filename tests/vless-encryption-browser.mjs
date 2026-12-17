@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {chromium,expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
@@ -11,7 +12,7 @@ const base=`http://127.0.0.1:${server.address().port}`;let browser;
 try{
  browser=await chromium.launch({channel:'chrome',headless:true});
  const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
- await page.goto(base,{waitUntil:'networkidle'});await page.getByLabel('Username').fill('admin');await page.getByLabel('Password',{exact:true}).fill('fixture password 12345');await page.getByRole('button',{name:'Create administrator'}).click();await page.getByTestId('overview-dashboard').waitFor();await page.goto(base+'/connections',{waitUntil:'networkidle'});
+ await page.goto(base,{waitUntil:'networkidle'});await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('fixture password 12345');await createInitialAccount(page);await page.getByTestId('overview-dashboard').waitFor();await page.goto(base+'/connections',{waitUntil:'networkidle'});
  const enc='mlkem768x25519plus.native.0rtt.'+Buffer.alloc(32,1).toString('base64url');
  await page.getByTestId('add-exit').click();await page.getByRole('menuitem',{name:'Add config',exact:true}).click();let dialog=page.locator('dialog[open]');await dialog.getByRole('tab',{name:'Manual',exact:true}).click();await dialog.getByLabel('Name',{exact:true}).fill('Encryption fixture');await dialog.getByLabel('Server',{exact:true}).fill('fixture.test');await dialog.getByLabel('UUID',{exact:true}).fill('00000000-0000-4000-8000-000000000001');
  const field=()=>dialog.getByLabel('VLESS Encryption',{exact:true});await expect(field()).toHaveValue('none');await expect(field()).toHaveAttribute('type','password');await field().fill(enc);await dialog.getByRole('combobox',{name:'Security',exact:true}).click();await page.getByRole('option',{name:'tls',exact:true}).click();await page.getByTestId('dialog-add-exit').click();await dialog.waitFor({state:'hidden'});

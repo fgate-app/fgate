@@ -4,6 +4,10 @@ import {randomBytes} from 'node:crypto';
 import {isIP} from 'node:net';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {ZAPRET_PRESETS} from '../shared/zapret.js';
+import {strategyArgs,zapretBlobArgs} from './zapret.js';
+const setupStrategies=ZAPRET_PRESETS.map(row=>'setup-'+row.id);
+const validStrategy=id=>proxyStrategies.some(row=>row.id===id) || setupStrategies.includes(id);
 
 export const strategyMark=0x20000008, strategyQueue=301, strategyTable='freedomgate_diagnostic_dpi';
 export const proxyStrategies=Object.freeze([
@@ -16,7 +20,8 @@ export const proxyStrategies=Object.freeze([
 ]);
 export function strategyDaemonArgs({binary,lua,pidfile,strategy}){
  const selected=proxyStrategies.find(row=>row.id===strategy && row.desync);
- if(!selected)throw Error('Invalid diagnostic strategy.');
+ if(!selected && !setupStrategies.includes(strategy))throw Error('Invalid diagnostic strategy.');
+ if(setupStrategies.includes(strategy))return [binary,`--qnum=${strategyQueue}`,'--daemon',`--pidfile=${pidfile}`,'--fwmark=0x40000000','--bind-fix4','--bind-fix6','--user=root',`--lua-init=@${lua}/zapret-lib.lua`,`--lua-init=@${lua}/zapret-antidpi.lua`,...zapretBlobArgs(),...strategyArgs(strategy.slice(6),{http:true,https:true,quic:false,tcpPorts:'443'},{mark:strategyMark})];
  return [binary,`--qnum=${strategyQueue}`,'--daemon',`--pidfile=${pidfile}`,'--fwmark=0x40000000','--bind-fix4','--bind-fix6','--user=root',`--lua-init=@${lua}/zapret-lib.lua`,`--lua-init=@${lua}/zapret-antidpi.lua`,
   `--filter-mark=0x${strategyMark.toString(16)}/0xffffffff`,'--filter-tcp=1-65535','--reasm-disable','--out-range=-d10','--payload=all',...[selected.desync].flat().map(value=>`--lua-desync=${value}`)];
 }
@@ -56,7 +61,7 @@ export class ProxyStrategyHelper{
    const id=randomBytes(8).toString('hex');
    return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{s.waiters.delete(id);reject(Error('Diagnostic relay unavailable.'));},1000);s.waiters.set(id,{resolve:value=>{clearTimeout(timer);resolve({ok:true,...value});},reject});s.child.stdin.write(JSON.stringify({id})+'\n');});
   }
-  if(request.op!=='start' || !isIP(request.address) || !Number.isInteger(request.port) || request.port<1 || request.port>65535 || !proxyStrategies.some(row=>row.id===request.strategy) || !/^[a-zA-Z0-9_.:-]{1,15}$/.test(uplink || ''))throw Error('Invalid diagnostic relay request.');
+  if(request.op!=='start' || !isIP(request.address) || !Number.isInteger(request.port) || request.port<1 || request.port>65535 || !validStrategy(request.strategy) || !/^[a-zA-Z0-9_.:-]{1,15}$/.test(uplink || ''))throw Error('Invalid diagnostic relay request.');
   if(this.busy || this.session)throw Error('A diagnostic relay is already active.');
   this.busy=true;
   try{

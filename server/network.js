@@ -27,6 +27,10 @@ function ipv4Addresses() {
   }
 }
 
+export function defaultGateway(interfaceName) {
+  try {return JSON.parse(execFileSync('ip',['-j','-4','route','show','default'],{encoding:'utf8',timeout:2000})).find(row=>row.dev===interfaceName && row.gateway)?.gateway || '';}catch{return '';}
+}
+
 // Read-only interface inventory: no network changes happen here.
 export function listInterfaces() {
   let names = [];

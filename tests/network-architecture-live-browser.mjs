@@ -1,3 +1,4 @@
+import {createInitialAccount} from './fixtures/initial-account.mjs';
 import {chromium} from '@playwright/test';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -22,7 +23,7 @@ try{
  let firstSnapshot=true,releaseSnapshot;const snapshotGate=new Promise(resolve=>{releaseSnapshot=resolve;});
  await page.route('**/api/dashboard/architecture',async route=>{if(firstSnapshot){firstSnapshot=false;await snapshotGate;}// A remembered static lease is not proof of presence; supply live presence for this fixture only.
  const response=await route.fetch(),data=await response.json();for(const client of data.clients || [])if(client.mac==='aa:bb:cc:dd:ee:ff')client.online=true;await route.fulfill({response,json:data});});
- await page.goto(base);await page.getByLabel('Username').fill('admin');await page.getByLabel('Password',{exact:true}).fill('test password 12345');await page.getByRole('button',{name:'Create administrator'}).click();
+ await page.goto(base);await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('test password 12345');await createInitialAccount(page);
  await page.locator('.architecture-card [data-testid="app-spinner"]').waitFor();assert.equal(await page.locator('.architecture-viewport').getAttribute('aria-busy'),'true');assert.equal(await page.locator('.architecture-controls output').textContent(),'100%');await page.getByRole('button',{name:'Zoom in',exact:true}).click();releaseSnapshot();
  const gateway=page.locator(`[data-architecture-node="gateway:${profileId}"]`);await gateway.waitFor();assert.equal(await page.locator('.architecture-controls output').textContent(),'120%');assert.equal(await page.locator('.architecture-card [data-testid="app-spinner"]').count(),0);
  assert.match(await gateway.innerText(),/Netherlands/);assert.equal(await gateway.evaluate(el=>el.classList.contains('healthy')),true);
