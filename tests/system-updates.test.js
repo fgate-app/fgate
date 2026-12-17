@@ -186,3 +186,34 @@ test('source migration preserves legacy choices but never overwrites a restored 
  await m.set({channel:'release'});m.initializeSource();assert.equal(m.source(),'alpha');
  m.start('check',undefined,'release');assert.equal(m.source(),'release');await m.task;
 }));
+
+test('release versions compare numeric components rather than commit identity or lexical order',async()=>{
+ const {compareReleaseVersions:compare}=await import('../server/system-release.js');
+ for(const [a,b,expected] of [['0.2.5','0.2.4',1],['0.2.10','0.2.9',1],['0.3.0','0.20.0',-1],['1.0.0','0.99.99',1],['0.2.5','0.2.5',0],['00.002.5','0.2.5',0],['9007199254740993.0.0','9007199254740992.0.0',1]])assert.equal(compare(a,b),expected);
+ for(const value of [undefined,null,'local','0.2.5+local','v0.2.5','invalid'])assert.equal(compare(value,'0.2.4'),null);
+});
+test('checking a signed older release clears its candidate even for local or incomplete newer installations',()=>fixture(async m=>{
+ const older='b'.repeat(40);await mkdir(m.release);await m.set({channel:'release'});
+ m.verifyRelease=()=>({version:'0.2.4',commit:older});
+ m.fetchImpl=async url=>new Response(url.endsWith('/latest')?JSON.stringify({tag_name:'v0.2.4',draft:false,prerelease:false}):url.endsWith('.sig')?'A'.repeat(86)+'==':JSON.stringify({schema:1}));
+ for(const state of [{localChanges:false},{localChanges:true},{localChanges:false,updatePhase:'modules-pending'}]){
+  await writeFile(join(m.release,'system-release.json'),JSON.stringify({version:'0.2.5',commit,...state}));
+  await m.check();assert.equal(m.snapshot().state,'current');assert.equal(m.read().candidate,null);assert.throws(()=>m.start('update','0.2.4'),/first/);
+ }
+ for(const [state,expected] of [[{localChanges:false},'current'],[{localChanges:true},'available'],[{localChanges:false,updatePhase:'modules-pending'},'available']]){
+  await writeFile(join(m.release,'system-release.json'),JSON.stringify({version:'0.2.4',commit:older,...state}));await m.check();assert.equal(m.snapshot().state,expected);
+ }
+}));
+test('cached older release cannot offer or start a downgrade; newer releases and nightly checks remain eligible',()=>fixture(async m=>{
+ await mkdir(m.release);await writeFile(join(m.release,'system-release.json'),JSON.stringify({version:'0.2.5',commit,localChanges:false}));await m.set({channel:'release'});
+ const older={version:'0.2.4',commit:'b'.repeat(40),channel:'release'};await m.set({state:'available',candidate:older});
+ assert.equal(m.snapshot().state,'current');assert.equal(m.snapshot().candidate,null);assert.throws(()=>m.start('update',older.version),/first/);
+ await m.set({candidate:{...older,version:'0.2.6'}});assert.equal(m.snapshot().state,'available');
+ await m.set({channel:'alpha',candidate:{version:older.commit,commit:older.commit,channel:'alpha'}});assert.equal(m.snapshot().state,'available');
+}));
+test('ready archive preparation rejects a downgrade before any download even if installation changed after checking',()=>fixture(async m=>{
+ const {releasePlatform}=await import('../server/ready-release.js');await mkdir(m.release);await writeFile(join(m.release,'system-release.json'),JSON.stringify({version:'0.2.5',commit,localChanges:false}));
+ await m.set({candidate:{channel:'release',index:Buffer.from('{}').toString('base64'),signature:'fixture'}});
+ m.verifyRelease=()=>({version:'0.2.4',commit,platform:releasePlatform()});m.fetchImpl=()=>assert.fail('A downgrade must not download an archive.');
+ await assert.rejects(m.prepareReadyUpdate(join(m.state,'unused'),commit),/downgrade/);
+}));

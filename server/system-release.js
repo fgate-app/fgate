@@ -9,6 +9,12 @@ export function readSystemRelease(release){
  }catch{return null;}
 }
 export function systemReleaseVersion(row){return !row?'—':!row.commit?'local':(row.version||row.commit.slice(0,7))+(row.localChanges?'+local':'');}
+export function compareReleaseVersions(a,b){
+ const parts=value=>typeof value==='string' && /^\d+\.\d+\.\d+$/.test(value)?value.split('.').map(part=>part.replace(/^0+(?=\d)/,'')):null;
+ const left=parts(a),right=parts(b);if(!left || !right)return null;
+ for(let i=0;i<3;i++){if(left[i].length!==right[i].length)return left[i].length>right[i].length?1:-1;if(left[i]!==right[i])return left[i]>right[i]?1:-1;}
+ return 0;
+}
 export function recordInstalledRelease(release,expectedCommit){
  const row=readSystemRelease(release);
  if(!row?.commit || row.commit!==expectedCommit || row.updatePhase==='modules-pending')throw Error('The installed system revision does not match the requested update.');

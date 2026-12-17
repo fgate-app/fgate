@@ -4,6 +4,7 @@ Alpha software: FreedomGate is under active development. Some features may not w
 
 Changes in 0.2.5:
 - Recover owned transit routes, firewall rules and local networking after failures. Retry temporarily unavailable network dependencies and restore crashed routing/DNS processes with bounded backoff, while respecting manual stops.
+- Prevent older published releases from being offered or installed over a newer version, including stale update suggestions.
 - Report failed DNS configuration changes accurately and restore the previous working settings when possible.
 - Add dashboard traffic history with persistent chart preferences and aggregate hidden rules as Other. Exclude blocking rules from traffic charts.
 - Move the network architecture map to its own full-page section and improve connection warnings for gateways, groups, subscriptions and rules.

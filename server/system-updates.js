@@ -1,6 +1,6 @@
 import {verifiedRelease,verifyReleaseArchive,releaseAssetUrl,releasePlatform,releaseRepository} from './ready-release.js';
 import {prepareUpdateRuntime,coordinatorArguments} from './update-runtime.js';
-import {readSystemRelease,systemReleaseVersion} from './system-release.js';
+import {readSystemRelease,systemReleaseVersion,compareReleaseVersions} from './system-release.js';
 import {readUpdateSource,writeUpdateSource} from './system-update-source.js';
 import {createReadStream,readFileSync} from 'node:fs';
 import {mkdir,writeFile,rename,rm,statfs} from 'node:fs/promises';
@@ -18,7 +18,7 @@ export class SystemUpdates {
  read(){try{return JSON.parse(readFileSync(join(this.state,'system.json'),'utf8'));}catch{return {};}}
  source(){return readUpdateSource(this.preferencesFile,this.read());}
  initializeSource(){writeUpdateSource(this.preferencesFile,this.source());}
- snapshot(){const row=this.read(),channel=this.source();if(row.candidate && (row.candidate.channel||'alpha')!==channel){row.candidate=null;row.state='idle';}return {...row,channel,id:'system',supported:this.supported,current:systemReleaseVersion(readSystemRelease(this.release))};}
+ snapshot(){const row=this.read(),channel=this.source(),installed=readSystemRelease(this.release);if(row.candidate && (row.candidate.channel||'alpha')!==channel){row.candidate=null;row.state='idle';}if(row.state==='available' && row.candidate?.channel==='release' && compareReleaseVersions(row.candidate.version,installed?.version)===-1){row.candidate=null;row.state='current';}return {...row,channel,id:'system',supported:this.supported,current:systemReleaseVersion(installed)};}
  async recover(){if(this.task)return;if(!active.includes(this.read().state))return;try{await this.execute('systemctl',['is-active','--quiet','freedomgate-update.service']);return;}catch{}if(!active.includes(this.read().state))return;await this.set({state:'error',error:'System update was interrupted. Check the installed version before retrying.'});}
  get busy(){return !!this.task||active.includes(this.read().state);}
  async set(patch){await mkdir(this.state,{recursive:true,mode:0o755});const previous=this.read();if(patch.stage && patch.stage!==previous.stage && !patch.download)patch.download=null;const row={...previous,...patch};const next=join(this.state,'system-'+randomUUID()+'.next');await writeFile(next,JSON.stringify(row),{mode:0o644});await rename(next,join(this.state,'system.json'));}
@@ -35,7 +35,8 @@ export class SystemUpdates {
   const index=await get('release-index.json'),signature=(await get('release-index.sig')).toString('utf8').trim();
   const row=this.verifyRelease(index,signature);if(row.version!==version)throw Error();candidate={version:row.version,commit:row.commit,channel,index:index.toString('base64'),signature};
  }
- const installed=readSystemRelease(this.release);await this.set({state:installed?.commit===candidate.commit && !installed.localChanges && installed.updatePhase!=='modules-pending'?'current':'available',candidate,checkedAt:Date.now()});
+ const installed=readSystemRelease(this.release),older=candidate.channel==='release' && compareReleaseVersions(candidate.version,installed?.version)===-1;
+ await this.set({state:older || installed?.commit===candidate.commit && !installed.localChanges && installed.updatePhase!=='modules-pending'?'current':'available',candidate:older?null:candidate,checkedAt:Date.now()});
  }catch{await this.set({state:'error',error:'Could not check for system updates.'});}}
 
  start(op,version,channel){if(channel!==undefined && !['release','alpha'].includes(channel))throw new PublicError('Invalid update channel.');if(!['check','update'].includes(op))throw new PublicError('Unknown update operation.');if(!this.supported)throw Object.assign(new PublicError('System updates require a native Linux installation. Rebuild the Docker image externally.'),{status:400});if(this.busy)throw Object.assign(new PublicError('Wait for the current update to finish.'),{status:409});if(op==='update'&&(this.snapshot().state!=='available'||![this.read().candidate?.commit,this.read().candidate?.version].includes(version)))throw Object.assign(new PublicError('Check for system updates first.'),{status:409});if(channel!==undefined && op==='check')writeUpdateSource(this.preferencesFile,channel);this.task=(async()=>{if(channel!==undefined && op==='check')await this.set({channel,candidate:null});return op==='check'?this.check():this.update(this.read().candidate.commit);})().finally(()=>{this.task=null;});return {ok:true,accepted:true};}
@@ -43,6 +44,7 @@ export class SystemUpdates {
  async prepareReadyUpdate(work,commit){
   const candidate=this.read().candidate,row=this.verifyRelease(Buffer.from(candidate.index,'base64'),candidate.signature);
   if(row.commit!==commit || row.platform!==releasePlatform())throw Error('Release selection changed.');
+  if(compareReleaseVersions(row.version,readSystemRelease(this.release)?.version)===-1)throw Error('A system release downgrade is not allowed.');
   let writes=Promise.resolve();
   const archive=join(work,'release.tar.gz');
   const validateFile=async file=>{const hash=createHash('sha256');let size=0;for await(const chunk of createReadStream(file)){size+=chunk.length;hash.update(chunk);}if(size!==row.asset.size || hash.digest('hex')!==row.asset.sha256)throw Error('Release archive checksum mismatch.');};
