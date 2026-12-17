@@ -125,3 +125,7 @@ agent-instructions/
 
 # Generated static demo bundle
 /site/demo/
+
+# Public wiki: version this directory and all nested content.
+!/wiki/
+!/wiki/**

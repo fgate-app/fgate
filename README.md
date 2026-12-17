@@ -10,6 +10,8 @@ It is designed primarily for home users who can configure a router and install L
 
 [Try the interactive demo](https://fgate-app.github.io/fgate/demo/) — no installation or login; changes stay in your browser.
 
+[Wiki: installation, initial setup and features](wiki/README.md)
+
 ## Interface
 
 ### Network map
