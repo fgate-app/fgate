@@ -1,17 +1,16 @@
-FreedomGate 0.2.5 — Alpha
+FreedomGate 0.2.6 — Alpha
 
 Alpha software: FreedomGate is under active development. Some features may not work as expected, connections may be unstable, and behavior can change. Back up your configuration and retain a way to restore your previous connection.
 
-Changes in 0.2.5:
-- Recover owned transit routes, firewall rules and local networking after failures. Retry temporarily unavailable network dependencies and restore crashed routing/DNS processes with bounded backoff, while respecting manual stops.
-- Prevent older published releases from being offered or installed over a newer version, including stale update suggestions.
-- Report failed DNS configuration changes accurately and restore the previous working settings when possible.
-- Add dashboard traffic history with persistent chart preferences and aggregate hidden rules as Other. Exclude blocking rules from traffic charts.
-- Move the network architecture map to its own full-page section and improve connection warnings for gateways, groups, subscriptions and rules.
-- Let administrators control section access and editing permissions. The original system owner retains full access.
-- Rename transit devices by IP without creating DHCP reservations. Include these names in encrypted configuration backups, and simplify client editing.
-- Improve table add buttons and recognize Tuya service icons by preset, name and domain.
+Changes in 0.2.6:
+- Add a guided setup wizard for creating the first account, choosing a language, finding usable gateways, configuring the home network and DNS filtering, and setting initial service routes.
+- Test actual access before recommending a gateway. Prefer available user-added VPNs, show which gateway and DPI strategy are being checked, and let users add VPN configs or subscriptions during setup.
+- Restore an encrypted configuration from the first-run wizard, or reopen the wizard later from System maintenance. Applying network settings retains automatic recovery if access is lost.
+- Refresh a subscription ahead of schedule when its enabled gateways repeatedly fail. Preserve routing rules, groups, wrapping and user switches; use bounded retries and avoid restarting the routing engine for unchanged configs.
+- Confirm restored access through existing gateway checks, clear stale recovery statuses after manual edits, and report routing rollback failures explicitly.
+- Fix cancelled and long-running subscription previews, keep subscription retries fair, and preserve retry limits across restarts without adding them to portable configuration backups.
+- Publish English and Russian installation, setup and feature guides in the project wiki.
 
-Prepared Linux ARM64 and x86-64 installation kits include the web interface, Node.js and pinned bundled modules. Releases verify an Ed25519-signed inventory. Nightly builds use a pinned main commit and compile changed modules when needed. Existing saved source preferences remain compatible. Bundled module versions have not been raised for this release.
+Prepared Linux ARM64 and x86-64 installation kits include the web interface, Node.js and pinned bundled modules. Releases verify an Ed25519-signed inventory. Nightly builds remain available for installation from source. Bundled module versions have not been raised for this release.
 
-No user configurations, passwords or account keys are included. See README for supported systems, installation, network setup and recovery.
+No user configurations, passwords or account keys are included. See README and the project wiki for supported systems, installation, network setup and recovery.
