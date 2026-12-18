@@ -5,13 +5,21 @@ import {isRegionalGroup,regionalPolicy} from '../shared/geography.js';
 import {resolveGatewayGroups} from './gateway-groups.js';
 import {readLeases} from './clients.js';
 
+// Keep saved-vs-running fingerprints identical for DPI wrappers and encrypted
+// builtin credentials as well as ordinary imported configs.
+export function gatewayRouteConfigs(store,profiles=store.profiles()){
+  const configs=store.db.prepare('SELECT c.profile_id,c.engine,c.config,p.dpi_bypass AS dpiBypass FROM profile_configs c JOIN profiles p ON p.id=c.profile_id').all();
+  const enabled=new Set(profiles.filter(profile=>profile.enabled!==false).map(profile=>profile.id));
+  for(const config of configs)if(config.engine==='geph' && enabled.has(config.profile_id))config.secret=store.gephKey(config.profile_id);
+  return configs;
+}
+
 export async function applyRoutesIfReady(store, supervisor) {
   if (!supervisor || supervisor.status().state === 'unavailable') return;
   const devices = store.deviceRoutes();
   const groups = store.routeGroups();
   const profiles = store.profiles().map(profile=>supervisor.diagnosticEnabledIds?.has(profile.id)?{...profile,enabled:true,diagnosticOnly:profile.enabled===false}:supervisor.autoEnabledIds?.has(profile.id)?{...profile,enabled:true,automaticOnly:profile.enabled===false}:profile);
-  const configs = store.db.prepare('SELECT c.profile_id,c.engine,c.config,p.dpi_bypass AS dpiBypass FROM profile_configs c JOIN profiles p ON p.id=c.profile_id').all();
-  for(const config of configs)if(config.engine==='geph' && profiles.some(profile=>profile.id===config.profile_id && profile.enabled!==false))config.secret=store.gephKey(config.profile_id);
+  const configs = gatewayRouteConfigs(store,profiles);
   const leases = [...readLeases(), ...store.staticLeases()];
   const addresses = new Map(leases.filter(lease => typeof lease.mac === 'string').map(lease => [lease.mac.toLowerCase(), lease.ip]));
   const resolvedDevices = devices.map(device => ({

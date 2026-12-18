@@ -2962,5 +2962,13 @@
   "Setup readiness could not be confirmed.": "Не удалось подтвердить работу новых настроек. Восстанавливаем прежние настройки.",
   "Setup was rolled back. Review the settings and try again.": "Прежние настройки восстановлены. Проверьте выбранные параметры и повторите попытку.",
   "setup.preparingGateways": "Подготавливаем проверку шлюзов…",
-  "setup.checkingGatewayStrategy": "Проверяем {name} · {strategy}"
+  "setup.checkingGatewayStrategy": "Проверяем {name} · {strategy}",
+  "Updating subscription after connection failure": "Обновление подписки после потери соединения",
+  "Checking gateways after subscription update": "Проверка шлюзов после обновления подписки",
+  "Subscription updated; connection restored": "Подписка обновлена, соединение восстановлено",
+  "Subscription updated; some gateways are still unavailable": "Подписка обновлена, часть шлюзов пока недоступна",
+  "Subscription has not changed; retry postponed": "Подписка не изменилась, повторная попытка отложена",
+  "Could not update subscription; previous configurations kept": "Не удалось обновить подписку, прежние конфиги сохранены",
+  "Subscription updated; connection not yet confirmed": "Подписка обновлена, работа соединения пока не подтверждена",
+  "The subscription contains no connections.": "В подписке нет конфигураций."
 }

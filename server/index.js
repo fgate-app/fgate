@@ -1,3 +1,4 @@
+import {SubscriptionRecovery} from './subscription-recovery.js';
 import {setupServices} from '../shared/setup-services.js';
 import {setupGatewayId} from '../shared/setup-gateways.js';
 import {SetupManager} from './setup-manager.js';
@@ -105,7 +106,7 @@ moduleVersions.frp=JSON.parse(readFileSync(new URL('./access-points/assets.json'
 moduleVersions.outline = modulesLock.bundledModules?.find(module=>module.id==='outline')?.version || '—';
 moduleVersions.zapret = modulesLock.sourceModules?.find(module => module.id === 'zapret2')?.commit?.slice(0, 7) || '—';
 moduleVersions['domain-lists'] = modulesLock.sourceModules?.find(module => module.id === 'metacube-rules')?.commit?.slice(0, 7) || '—';
-export function createServer(store, { supervisor = null, filter = null, interfaces = listInterfaces, zapretProbe = null, zapretApply = applyZapret, networkApply = applyNetwork, networkSuspend = suspendTransit, networkStop = stopNetwork, domainListUpdate = updateDomainLists, accessPoints = null, gatewayDeployments = null, inlineDelay = 5000, modulesHelper = moduleCommand, networkTraffic = null, diagnosticUplink = probeUplink, diagnosticEndpoint = probeGatewayEndpoint, diagnosticEndpointDns = probeEndpointDns, diagnosticDns = probeDnsMatrix, diagnosticSni = probeSni, diagnosticStrategies = diagnoseProxyStrategies, diagnosticFingerprints = compareTlsFingerprints, diagnosticRecords = compareTlsRecords, diagnosticRoute = probeEndpointRoute, diagnosticMtu = probeMtu, diagnosticComparison = compareProxyPaths, diagnosticBlocklist = null, diagnosticListFetch = null,resourceFetch = null, diagnosticCdn = null, maintenanceRuntime = null, cloudRestoreCheck = null, setupOptions = {}, telegramOptions = {}, iconOptions = {} } = {}) {
+export function createServer(store, { supervisor = null, filter = null, interfaces = listInterfaces, zapretProbe = null, zapretApply = applyZapret, networkApply = applyNetwork, networkSuspend = suspendTransit, networkStop = stopNetwork, domainListUpdate = updateDomainLists, accessPoints = null, gatewayDeployments = null, inlineDelay = 5000, modulesHelper = moduleCommand, networkTraffic = null, diagnosticUplink = probeUplink, diagnosticEndpoint = probeGatewayEndpoint, diagnosticEndpointDns = probeEndpointDns, diagnosticDns = probeDnsMatrix, diagnosticSni = probeSni, diagnosticStrategies = diagnoseProxyStrategies, diagnosticFingerprints = compareTlsFingerprints, diagnosticRecords = compareTlsRecords, diagnosticRoute = probeEndpointRoute, diagnosticMtu = probeMtu, diagnosticComparison = compareProxyPaths, diagnosticBlocklist = null, diagnosticListFetch = null,resourceFetch = null, diagnosticCdn = null, maintenanceRuntime = null, cloudRestoreCheck = null, subscriptionRecoveryOptions = {}, setupOptions = {}, telegramOptions = {}, iconOptions = {} } = {}) {
   let maintenanceBusy=false,activeWrites=0;let setupManager;const setupBootstrap=new SetupBootstrap();
   if(supervisor){supervisor.networkSetup ??= store.networkSettings();store.activeNetworkSettings=()=>supervisor.networkSetup;}
   const backups=new ConfigurationBackups(store);
@@ -139,13 +140,16 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   const telegram=new TelegramNotifications(store,{fetchImpl:resourceDownload,...telegramOptions});
   const telegramTimer=setInterval(()=>{if(!maintenanceBusy)telegram.tick(n=>observeTelegramRuntime(n,{store,supervisor,filter,accessPoints,modulesHelper:async()=>{const result=await modulesHelper('status');if(result.ok)result.modules.push(domainUpdates.snapshot(),diagnosticListUpdates.snapshot(),cdnUpdates.snapshot());return result;},networkStatus:process.platform==='linux'?networkStatus:null})).catch(()=>{});},5000);telegramTimer.unref();
   diagnosticBlocklist ||= new DiagnosticBlocklist({fetchImpl:diagnosticListFetch || resourceDownload});
-  const gatewaySubscriptions=new GatewaySubscriptions(store,{fetchImpl:resourceDownload,probeLocation:createSubscriptionLocationProbe({egressFor:()=>{const direct=store.profiles().find(p=>p.engine==='direct'),endpoint=direct && supervisor?.locationEndpoints?.get(direct.id);return endpoint?{port:endpoint.port,username:'fg-geo',password:endpoint.secret}:null;}}),knownLocation:id=>{const profile=store.profiles().find(p=>p.id===id),value=profile && supervisor?.gatewayLocations?.get(profile);return value?.status==='ok'?{countryCode:value.countryCode}:null;},serialize:action=>inlineChanges.enqueue(action),apply:()=>applyRoutesIfReady(store,supervisor),validate:snapshot=>assertNoResolvedAccessPointGateway([snapshot],()=>accessPoints.repository.all())});
+  const gatewaySubscriptions=new GatewaySubscriptions(store,{now:subscriptionRecoveryOptions.now || Date.now,fetchImpl:resourceDownload,probeLocation:createSubscriptionLocationProbe({egressFor:()=>{const direct=store.profiles().find(p=>p.engine==='direct'),endpoint=direct && supervisor?.locationEndpoints?.get(direct.id);return endpoint?{port:endpoint.port,username:'fg-geo',password:endpoint.secret}:null;}}),knownLocation:id=>{const profile=store.profiles().find(p=>p.id===id),value=profile && supervisor?.gatewayLocations?.get(profile);return value?.status==='ok'?{countryCode:value.countryCode}:null;},serialize:action=>inlineChanges.enqueue(action),apply:()=>applyRoutesIfReady(store,supervisor),validate:snapshot=>assertNoResolvedAccessPointGateway([snapshot],()=>accessPoints.repository.all())});
   const canCheckGateways=()=>!maintenanceBusy && !diagnosticRunning && !['pending','applying'].includes(inlineChanges.status().state);
   const automaticGateways=new AutoGateway(store,supervisor,{serialize:action=>inlineChanges.enqueue(action),canRun:canCheckGateways});
   const regionalGateways=new RegionalGateways(store,supervisor,{serialize:action=>inlineChanges.enqueue(action),canRun:canCheckGateways});
   const regionTimer=setInterval(()=>regionalGateways.tick(),5000);regionTimer.unref();
   const autoTimer=setInterval(()=>automaticGateways.tick(),5000);autoTimer.unref();
-  const subscriptionTimer=setInterval(()=>{if(!maintenanceBusy && !diagnosticRunning)gatewaySubscriptions.tick().catch(()=>{});},60000);subscriptionTimer.unref();
+  const subscriptionRecovery=new SubscriptionRecovery(store,gatewaySubscriptions,supervisor,{...subscriptionRecoveryOptions,stateDir:backups.stateDir,canRun:()=>canCheckGateways() && server.runtimeReady!==false && !activeWrites});
+  let subscriptionTask=null;
+  const tickSubscriptions=()=>{if(subscriptionTask)return subscriptionTask;subscriptionTask=(async()=>{if(!canCheckGateways() || activeWrites)return;await subscriptionRecovery.tick();if(canCheckGateways() && !activeWrites)await gatewaySubscriptions.tick();})().catch(()=>{}).finally(()=>{subscriptionTask=null;});return subscriptionTask;};
+  const subscriptionTimer=setInterval(tickSubscriptions,60000);subscriptionTimer.unref();
   const transitClients=createTransitClients();
   function clientSetup(){
     const setup=supervisor?.networkSetup || store.networkSettings();
@@ -361,7 +365,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
           const safety=await backups.create();
           inlineChanges.close();
           try{
-            await Promise.all([automaticGateways.close(),regionalGateways.close(),gatewaySubscriptions.close(),accessPoints.close(),gatewayDeployments.close()]);
+            await Promise.all([automaticGateways.close(),regionalGateways.close(),subscriptionRecovery.close(),gatewaySubscriptions.close(),accessPoints.close(),gatewayDeployments.close()]);
             await maintenanceRuntime.stop();
             telegram.cancel();
             backups.apply(snapshot);
@@ -756,7 +760,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
         }
         finally{try{await releaseGateway?.();}catch{console.error('FreedomGate: failed to restore gateway after diagnostics.');}diagnosticRunning=false;res.removeListener('close',abort);}
       }
-      if(key==='GET /api/profiles/telemetry') return send(200,supervisor?.telemetry ? await supervisor.telemetry(store.profiles(),automaticGateways.groups()) : {available:false,profiles:{},groups:{}});
+      if(key==='GET /api/profiles/telemetry') return send(200,{...(supervisor?.telemetry ? await supervisor.telemetry(store.profiles(),automaticGateways.groups()) : {available:false,profiles:{},groups:{}}),subscriptionRecovery:subscriptionRecovery.snapshot()});
       if(key==='POST /api/connection-groups' || /^\/api\/connection-groups\/[\w-]+$/.test(url.pathname) && ['PUT','DELETE'].includes(req.method)) {
         try {
           const result=await inlineChanges.enqueue(async()=>{
@@ -929,15 +933,16 @@ export function createServer(store, { supervisor = null, filter = null, interfac
     if(!result.ok){if(result.status===409)return false;throw Error('Automatic update check is unavailable.');}
     return true;
   };
+  server.tickSubscriptions=tickSubscriptions;
   server.accessPoints=accessPoints;
-  server.once('close',()=>{clearInterval(journalTimer);clearInterval(blockedTimer);clearInterval(subscriptionTimer);clearInterval(autoTimer);clearInterval(regionTimer);automaticGateways.close();regionalGateways.close();gatewaySubscriptions.close();blockedJournal.stop();});
+  server.once('close',()=>{clearInterval(journalTimer);clearInterval(blockedTimer);clearInterval(subscriptionTimer);clearInterval(autoTimer);clearInterval(regionTimer);automaticGateways.close();regionalGateways.close();subscriptionRecovery.close();gatewaySubscriptions.close();blockedJournal.stop();});
   server.once('close',()=>{setupManager.close();inlineChanges.close();serviceIcons.close();ruleOverlaps.close();});
   server.once('close',()=>{clearInterval(telegramTimer);telegram.stop();clearInterval(trafficHistoryTimer);collectTrafficHistory(true);});
   server.telegram=telegram;
   server.recoverSetup=()=>setupManager.recover();
   server.refreshDomainCatalog=()=>inlineChanges.enqueue(async()=>{if(maintenanceBusy || server.maintenancePending)return;return refreshDomainRouting(store,()=>routeChange(()=>{}));});
   server.cleanup=Promise.resolve();
-  server.once('close',()=>{server.cleanup=Promise.allSettled([automaticGateways.close(),regionalGateways.close(),accessPoints.close(),gatewayDeployments.close(),gatewaySubscriptions.close()]);});
+  server.once('close',()=>{server.cleanup=Promise.allSettled([automaticGateways.close(),regionalGateways.close(),subscriptionRecovery.close(),accessPoints.close(),gatewayDeployments.close(),gatewaySubscriptions.close()]);});
   return server;
 }
 if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {

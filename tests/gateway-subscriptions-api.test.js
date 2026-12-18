@@ -43,3 +43,18 @@ test('gateway DELETE API preserves configuration after failed apply and supports
 
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r));store.close();if(old===undefined)delete process.env.FREEDOMGATE_STATE_DIR;else process.env.FREEDOMGATE_STATE_DIR=old;rmSync(dir,{recursive:true,force:true});}
 });
+
+test('minute subscription controller publishes recovery through existing telemetry and respects manual engine stop',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'fg-sub-recovery-api-')),old=process.env.FREEDOMGATE_STATE_DIR;process.env.FREEDOMGATE_STATE_DIR=dir;const store=new Store(':memory:');let now=Date.now(),loads=0,data='socks5://old.example.com:1080#VPN';const metrics=new Map();
+ const supervisor={status:()=>({state:'running'}),recoveryWanted:true,httpHealthTransport:()=>({state:'ready'}),httpHealth:{get:p=>metrics.get(p.id)},telemetry:async()=>({available:true,profiles:{},groups:{}}),setRoutes(devices,groups,profiles,configs,connectionGroups){this._routes={devices,groups,profiles,configs,connectionGroups};},reapply:async()=>({ok:true})};
+ const server=createServer(store,{supervisor,subscriptionRecoveryOptions:{now:()=>now},resourceFetch:async()=>{loads++;return new Response(data);}});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ try{
+  const base='http://127.0.0.1:'+server.address().port,setup=await fetch(base+'/api/auth/setup',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:'admin',password:'Fixture password 12345'})}),cookie=setup.headers.get('set-cookie').split(';')[0],auth=await setup.json();
+  const request=(path,method='GET',body)=>fetch(base+'/api/'+path,{method,headers:{cookie,'content-type':'application/json','x-csrf-token':auth.csrf},...(body?{body:JSON.stringify(body)}:{})});
+  const preview=await(await request('gateway-subscriptions/preview','POST',{name:'Provider',url:'https://source.example.com/PRIVATE_TOKEN',intervalHours:24})).json(),source=await(await request('gateway-subscriptions','POST',{token:preview.token,selected:preview.selected})).json(),id=(await(await request('gateway-subscriptions/'+source.id)).json()).records[0].profileId;
+  store.updateProfile(id,{enabled:true});supervisor._routes.profiles=store.profiles();now+=360000;metrics.set(id,{httpStatus:'error',measuredAt:new Date(now).toISOString(),httpHistory:[{time:new Date(now-60000).toISOString(),delay:null},{time:new Date(now).toISOString(),delay:null}]});data='socks5://new.example.com:1080#VPN';await server.tickSubscriptions();assert.equal(loads,2);assert.ok(store.profileSnapshot(id).config.config.includes('new.example.com'));
+  let telemetry=await(await request('profiles/telemetry')).json();assert.equal(telemetry.subscriptionRecovery[source.id].recovery.state,'checking');assert.ok(!JSON.stringify(telemetry).includes('PRIVATE_TOKEN'));
+  now+=60000;metrics.set(id,{httpStatus:'ok',measuredAt:new Date(now).toISOString()});await server.tickSubscriptions();telemetry=await(await request('profiles/telemetry')).json();assert.equal(telemetry.subscriptionRecovery[source.id].recovery.state,'recovered');
+  supervisor.recoveryWanted=false;now+=360000;metrics.set(id,{httpStatus:'error',measuredAt:new Date(now).toISOString(),httpHistory:[{time:new Date(now-60000).toISOString(),delay:null},{time:new Date(now).toISOString(),delay:null}]});await server.tickSubscriptions();assert.equal(loads,2);
+ }finally{await new Promise(resolve=>server.close(resolve));await server.cleanup;store.close();if(old===undefined)delete process.env.FREEDOMGATE_STATE_DIR;else process.env.FREEDOMGATE_STATE_DIR=old;rmSync(dir,{recursive:true,force:true});}
+});

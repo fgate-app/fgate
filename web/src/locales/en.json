@@ -2962,5 +2962,13 @@
   "Setup readiness could not be confirmed.": "Setup readiness could not be confirmed.",
   "Setup was rolled back. Review the settings and try again.": "Setup was rolled back. Review the settings and try again.",
   "setup.preparingGateways": "Preparing gateway checks…",
-  "setup.checkingGatewayStrategy": "Checking {name} · {strategy}"
+  "setup.checkingGatewayStrategy": "Checking {name} · {strategy}",
+  "Updating subscription after connection failure": "Updating subscription after connection failure",
+  "Checking gateways after subscription update": "Checking gateways after subscription update",
+  "Subscription updated; connection restored": "Subscription updated; connection restored",
+  "Subscription updated; some gateways are still unavailable": "Subscription updated; some gateways are still unavailable",
+  "Subscription has not changed; retry postponed": "Subscription has not changed; retry postponed",
+  "Could not update subscription; previous configurations kept": "Could not update subscription; previous configurations kept",
+  "Subscription updated; connection not yet confirmed": "Subscription updated; connection not yet confirmed",
+  "The subscription contains no connections.": "The subscription contains no connections."
 }

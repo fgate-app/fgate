@@ -34,3 +34,8 @@ test('expired resource deadlines remain timeouts before a path starts and after 
  const controller=new AbortController(),during=createResourceFetch({gateways:()=>gateways,request:async()=>{calls++;controller.abort(new DOMException('PRIVATE','TimeoutError'));throw Error('PRIVATE');}});
  await assert.rejects(during('https://example.com',{signal:controller.signal}),{message:'The download timed out.'});assert.equal(calls,1);
 });
+
+test('subscription recovery skips failed gateway paths while retaining direct and other gateway fallback',async()=>{
+ const paths=[],fetch=createResourceFetch({gateways:()=>gateways,request:async(url,{gateway})=>{paths.push(gateway?.id || 'direct');if(gateway?.id==='two')return response(200,'updated');throw Error('unavailable');}});
+ assert.equal(await(await fetch('https://example.com/subscription',{excludeGatewayIds:['one']})).text(),'updated');assert.deepEqual(paths,['direct','two']);
+});

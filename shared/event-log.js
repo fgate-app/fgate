@@ -1,6 +1,14 @@
 // Only these static action templates may enter the audit log. Never log bodies,
 // query strings, arbitrary paths, profile links or exported client credentials.
 export const eventLabels = {
+  'SYSTEM subscription-recovery-refreshing':'Updating subscription after connection failure',
+  'SYSTEM subscription-recovery-checking':'Checking gateways after subscription update',
+  'SYSTEM subscription-recovery-recovered':'Subscription updated; connection restored',
+  'SYSTEM subscription-recovery-partial':'Subscription updated; some gateways are still unavailable',
+  'SYSTEM subscription-recovery-unchanged':'Subscription has not changed; retry postponed',
+  'SYSTEM subscription-recovery-failed':'Could not update subscription; previous configurations kept',
+  'SYSTEM subscription-recovery-unconfirmed':'Subscription updated; connection not yet confirmed',
+
   'POST /api/auth/tokens':'Creating an API token',
   'DELETE /api/auth/tokens/:id':'Revoking an API token',
   'POST /api/telegram/chats':'Detecting Telegram chats',

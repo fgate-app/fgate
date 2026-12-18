@@ -77,7 +77,7 @@ export function curlRequest(url,{gateway,signal,maxBytes,timeoutMs=25000,headers
 // bounded before returning, so a truncated download can retry on another path.
 export function createResourceFetch({gateways=()=>[],request=curlRequest,maxBytes=128*1024*1024,allowDirect=true}={}){
  return async (input,options={})=>{
-  const original=resourceUrl(String(input)),paths=[...(allowDirect?[null]:[]),...validDownloadGateways(await gateways())],limit=options.maxBytes ?? maxBytes;
+  const original=resourceUrl(String(input)),paths=[...(allowDirect?[null]:[]),...validDownloadGateways(await gateways()).filter(gateway=>!options.excludeGatewayIds?.includes(gateway.id))],limit=options.maxBytes ?? maxBytes;
   let lastError;
   for(const gateway of paths){
    if(options.signal?.aborted)throw downloadAbortError(options.signal);

@@ -3079,5 +3079,13 @@
   "Setup readiness could not be confirmed.": "无法确认新设置可用，正在恢复原有设置。",
   "Setup was rolled back. Review the settings and try again.": "已恢复原有设置，请检查所选参数后重试。",
   "setup.preparingGateways": "正在准备网关检查…",
-  "setup.checkingGatewayStrategy": "正在检查 {name} · {strategy}"
+  "setup.checkingGatewayStrategy": "正在检查 {name} · {strategy}",
+  "Updating subscription after connection failure": "连接失败后正在更新订阅",
+  "Checking gateways after subscription update": "订阅更新后正在检查网关",
+  "Subscription updated; connection restored": "订阅已更新，连接已恢复",
+  "Subscription updated; some gateways are still unavailable": "订阅已更新，部分网关仍不可用",
+  "Subscription has not changed; retry postponed": "订阅未更改，已推迟重试",
+  "Could not update subscription; previous configurations kept": "无法更新订阅，已保留原有配置",
+  "Subscription updated; connection not yet confirmed": "订阅已更新，尚未确认连接恢复",
+  "The subscription contains no connections.": "订阅不包含任何配置。"
 }
