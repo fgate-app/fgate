@@ -1,4 +1,4 @@
-import {setupBuiltinGateways as setupConnectionDefaults,normalizeSetupGateway,setupGatewaySignature} from './setup-gateways.js';
+import {setupBuiltinGateways as setupConnectionDefaults,normalizeSetupGateway,setupGatewaySignature,isSetupVpnGateway} from './setup-gateways.js';
 export {setupBuiltinGateways as setupConnectionDefaults} from './setup-gateways.js';
 export function mergeSetupConnections(previous,incoming){
  const saved=new Map(previous.map(row=>[row.id,row]));
@@ -12,7 +12,7 @@ export function mergeSetupConnections(previous,incoming){
 export function availableSetupConnections(rows){return rows.filter(row=>row.status==='available');}
 export function setupConnectionSelection(rows,preferred){
  const available=availableSetupConnections(rows),ids=available.map(row=>row.id),direct=available.find(row=>row.engine==='direct');
- return {gateway:ids.includes(preferred)?preferred:available.find(row=>row.engine!=='direct')?.id || ((!preferred || preferred===direct?.id)?direct?.id:'') || '',availableGateways:ids};
+ return {gateway:ids.includes(preferred)?preferred:available.find(isSetupVpnGateway)?.id || available.find(row=>row.engine!=='direct')?.id || ((!preferred || preferred===direct?.id)?direct?.id:'') || '',availableGateways:ids};
 }
 export function setupImportOutcome(rows,ids){
  const selected=new Set(ids),matches=rows.filter(row=>selected.has(row.id));

@@ -97,3 +97,10 @@ test('DPI hooks must provide the same verified domain evidence as other gateway 
  let report={ok:true};const probe=createSetupServiceProbe(async()=>({domains:['a.example']}),{probeStrategy:async()=>report});const request={service:{id:'youtube'},gateway:{id:'dpi'},strategy:'nfqws2'};assert.equal((await probe(request)).ok,false);
  report={strategy:'youtube',progress:{state:'completed'},targetReports:[{domain:'a.example',path:{engineVerified:true,chain:[{id:'dpi'}]},attempts:[{outcome:'ok'}]}]};assert.equal((await probe(request)).ok,false);report.strategy='nfqws2';assert.equal((await probe(request)).ok,true);
 });
+
+test('a working VPN precedes Geph and other built-in networks for every service',async()=>{
+ const gateways=[{id:'geph',engine:'geph'},{id:'tor',engine:'tor'},{id:'dpi',engine:'zapret'},{id:'lantern',engine:'lantern'},{id:'vpn',engine:'xray'}];
+ for(const video of [true,false]){
+  const tried=[];const result=await selectServiceGateway({video},gateways,{probe:async({gateway})=>{tried.push(gateway.id);return {ok:true};}});assert.deepEqual(tried,['vpn']);assert.equal(result.gatewayId,'vpn');
+ }
+});

@@ -48,3 +48,15 @@ test('corrupt catalog rows are skipped; relabeling retains proof but a new revis
  const updated=mergeSetupConnections(previous,[{id:'vpn',engine:'xray',revision:'b',name:'Renamed'}]);assert.equal(updated[1].status,'pending');
  const invalidBuiltin=mergeSetupConnections([], [{id:'builtin-direct',engine:'xray'},{id:'builtin-tor',engine:'xray'},{id:'good',engine:'xray'}]);assert.deepEqual(invalidBuiltin.map(row=>[row.id,row.engine]),[['builtin-direct','direct'],['good','xray']]);
 });
+
+test('a verified VPN wins the recommendation regardless of builtin ordering and engine',()=>{
+ for(const engine of ['xray','mihomo','outline','socks5','VLESS']){
+  const rows=[{id:'tor',engine:'tor',status:'available'},{id:'geph',engine:'geph',status:'available'},{id:'lantern',engine:'lantern',status:'available'},{id:'dpi',engine:'zapret',status:'available'},{id:'direct',engine:'direct',status:'available'},{id:'vpn',engine,gatewayId:'tor',status:'available'}];
+  assert.equal(setupConnectionSelection(rows).gateway,'vpn');assert.equal(setupConnectionSelection([...rows].reverse()).gateway,'vpn');
+ }
+});
+test('an imported VPN replaces the automatic builtin recommendation only after a successful check',()=>{
+ const rows=[{id:'tor',engine:'tor',status:'available'},{id:'vpn',engine:'xray',status:'checking'}];assert.equal(setupConnectionSelection(rows).gateway,'tor');rows[1].status='unavailable';assert.equal(setupConnectionSelection(rows).gateway,'tor');rows[1].status='available';assert.equal(setupConnectionSelection(rows).gateway,'vpn');
+ // Within one priority tier, retain list order; do not imply a speed comparison.
+ rows.push({id:'vpn-2',engine:'outline',status:'available'});assert.equal(setupConnectionSelection(rows).gateway,'vpn');assert.equal(setupConnectionSelection(rows,'vpn-2').gateway,'vpn-2');
+});

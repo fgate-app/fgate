@@ -127,14 +127,14 @@ function serviceChange(id,on){draft.value.services=on?[...new Set([...draft.valu
    <section v-else class="form-section setup-content setup-complete" role="status"><h2>{{t(applyPlan?'setup.applied':'setup.finished')}}</h2><p>{{t('setup.finishedHelp')}}</p></section>
   </div>
   <template #footer>
-   <AppButton v-if="!completed" class="setup-restore" variant="secondary" data-testid="setup-restore" :disabled="creatingUser||applying" @click="restoreOpen=true">{{t('setup.restoreFromBackup')}}</AppButton>
+   <AppButton v-if="!completed && initialLaunch" class="setup-restore" variant="secondary" data-testid="setup-restore" :disabled="creatingUser||applying" @click="restoreOpen=true">{{t('setup.restoreFromBackup')}}</AppButton>
    <AppButton v-if="userCreated" variant="blanc" :disabled="applying" @click="completed?close():skip()">{{t(completed?'setup.close':'setup.skip')}}</AppButton>
    <AppButton v-if="!completed && key!=='review' && key!=='account'" :disabled="!canNext" @click="step++">{{t('setup.next')}}</AppButton>
    <AppButton v-else-if="!completed && key==='account'" :disabled="!canCreateUser || creatingUser" @click="createAccount">{{t(creatingUser?'setup.creatingUser':'setup.createUser')}}</AppButton>
    <AppButton v-else-if="!completed" :disabled="!canFinish" @click="finish">{{t(applyPlan?'Применить':'setup.previewPlan')}}</AppButton>
   </template>
  </AppDialog>
- <ConfigurationRestoreDialog :open="open&&restoreOpen" :api="configurationApi" @close="restoreOpen=false" @restored="restored"/>
+ <ConfigurationRestoreDialog :open="open&&initialLaunch&&restoreOpen" :api="configurationApi" @close="restoreOpen=false" @restored="restored"/>
 </template>
 <style scoped>
 .setup-restore{margin-inline-end:auto}

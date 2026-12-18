@@ -17,7 +17,7 @@ export function createSetupApiAdapter(api,{onContext=()=>{}}={}){
  return {
   probeTimeoutMs:300000,serviceTimeoutMs:90000,serviceBudgetMs:420000,
   async list({signal}={}){let context;for(let i=0;i<90;i++){context=await api('setup/context',{signal});if(context.runtimeReady&&!['applying','awaiting-confirmation','rolling-back'].includes(context.operation?.state))break;await wait(1000,signal);}onContext(context);return context.profiles;},
-  async probe(gateway,{signal}={}){const domains=['www.gstatic.com'];for(const strategy of gateway.engine==='zapret'?ZAPRET_PRESETS.map(row=>row.id):[null]){signal?.throwIfAborted();const report=await api('setup/probe',{method:'POST',body:JSON.stringify({gatewayId:gateway.id,domains,...(strategy?{strategy}:{})}),signal});if(successfulServiceReport(report,domains,gateway.id))return {ok:true};}return {ok:false};},
+  async probe(gateway,{signal,onProgress=()=>{}}={}){const domains=['www.gstatic.com'];for(const strategy of gateway.engine==='zapret'?ZAPRET_PRESETS.map(row=>row.id):[null]){signal?.throwIfAborted();onProgress({strategy});const report=await api('setup/probe',{method:'POST',body:JSON.stringify({gatewayId:gateway.id,domains,...(strategy?{strategy}:{})}),signal});if(successfulServiceReport(report,domains,gateway.id))return {ok:true};}return {ok:false};},
   probeService,
   async add(payload){const result=await api('profiles/import',{method:'POST',body:JSON.stringify(payload)});return {gatewayIds:(result.profiles || [result]).map(row=>row.id)};},
   subscriptionApi:(...args)=>api(...args),

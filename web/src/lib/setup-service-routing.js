@@ -1,4 +1,5 @@
 import {abortableOperation,defaultOperationTimeoutMs,operationTimeout} from './abortable-operation.js';
+import {isSetupVpnGateway} from './setup-gateways.js';
 import {ZAPRET_PRESETS} from '../../../shared/zapret.js';
 import {normalizeRouteEntry,routeEntrySelection} from '../../../shared/route-preset-entries.js';
 import {normalizeDiagnosticDomains} from '../../../shared/diagnostic-targets.js';
@@ -6,7 +7,7 @@ export const setupServiceLimits=Object.freeze({attemptMs:defaultOperationTimeout
 export const setupProbeNow=()=>globalThis.performance?.now() ?? Date.now();
 export function serviceCandidates(service,gateways){
  const seen=new Set(),available=gateways.filter(row=>row && typeof row.id==='string' && typeof row.engine==='string' && row.engine!=='direct' && row.enabled!==false && (!row.status || row.status==='available') && !seen.has(row.id) && seen.add(row.id));
- const rank=row=>!['zapret','tor','lantern'].includes(row.engine)?0:service.video?{zapret:1,tor:2,lantern:3}[row.engine]:{lantern:1,tor:2,zapret:3}[row.engine];
+ const rank=row=>isSetupVpnGateway(row)?0:row.engine==='geph'?1:service.video?{zapret:2,tor:3,lantern:4}[row.engine]:{lantern:2,tor:3,zapret:4}[row.engine];
  return available.map((row,index)=>({row,index})).sort((a,b)=>rank(a.row)-rank(b.row)||a.index-b.index).flatMap(({row})=>row.engine==='zapret'?ZAPRET_PRESETS.map(strategy=>({gateway:row,strategy:strategy.id})):[{gateway:row,strategy:null}]);
 }
 export async function selectServiceGateway(service,gateways,{probe,signal,onProgress=()=>{},attemptTimeoutMs=setupServiceLimits.attemptMs,budgetMs=setupServiceLimits.budgetMs,now=setupProbeNow,preferredGatewayId}){

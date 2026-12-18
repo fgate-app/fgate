@@ -2960,5 +2960,7 @@
   "No working DNS resolver was found.": "No working DNS resolver was found.",
   "The setup plan has expired. Review the settings again.": "The setup plan has expired. Review the settings again.",
   "Setup readiness could not be confirmed.": "Setup readiness could not be confirmed.",
-  "Setup was rolled back. Review the settings and try again.": "Setup was rolled back. Review the settings and try again."
+  "Setup was rolled back. Review the settings and try again.": "Setup was rolled back. Review the settings and try again.",
+  "setup.preparingGateways": "Preparing gateway checks…",
+  "setup.checkingGatewayStrategy": "Checking {name} · {strategy}"
 }

@@ -21,7 +21,7 @@ export function createSetupConnectionsFixture({scenario=()=> 'success',probeMs=7
    return {ok:!['offline','dns-error','services-unavailable'].includes(state) && !(state==='video-strategies' && service.video && strategy!=='youtube') && !(gateway.engine==='zapret' && (state==='dpi-failed' || strategy!==(service.video?'youtube':'nfqws2'))) && !(state==='gateway-error' && !['direct','zapret'].includes(gateway.engine))};
   },
   list:async()=>{if(scenario()==='list-error-once' && !listFailed){listFailed=true;throw Error('Catalog unavailable.');}return rows.map(row=>({...row}));},
-  async probe(row,{signal}={}){await delay(probeMs,signal);return {ok:!(scenario()==='subscription-unavailable' && row.id.startsWith('setup-sub-')) &&scenario()!=='offline' && !(row.engine==='zapret' && scenario()==='dpi-failed') && !(row.engine==='lantern') && !(scenario()==='gateway-error' && !['direct','zapret'].includes(row.engine))};},
+  async probe(row,{signal,onProgress=()=>{}}={}){if(row.engine==='zapret')onProgress({strategy:'md5sum'});await delay(probeMs,signal);return {ok:!(scenario()==='subscription-unavailable' && row.id.startsWith('setup-sub-')) &&scenario()!=='offline' && !(row.engine==='zapret' && scenario()==='dpi-failed') && !(row.engine==='lantern') && !(scenario()==='gateway-error' && !['direct','zapret'].includes(row.engine))};},
   async add(payload){const records=configRecords(payload.value),gatewayIds=[];for(const config of records){const name=payload.name || profileLinkName(config) || configKind(config),id='setup-import-'+(++nextId);rows.push({id,name,engine:configKind(config)});gatewayIds.push(id);}return {gatewayIds};},
   async subscriptionApi(path,options={}){
    if(options.signal?.aborted)throw new DOMException('Aborted','AbortError');

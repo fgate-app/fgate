@@ -2960,5 +2960,7 @@
   "No working DNS resolver was found.": "Не найден доступный DNS-сервер. Проверьте подключение и повторите проверку.",
   "The setup plan has expired. Review the settings again.": "План настройки устарел. Откройте итоговый шаг заново.",
   "Setup readiness could not be confirmed.": "Не удалось подтвердить работу новых настроек. Восстанавливаем прежние настройки.",
-  "Setup was rolled back. Review the settings and try again.": "Прежние настройки восстановлены. Проверьте выбранные параметры и повторите попытку."
+  "Setup was rolled back. Review the settings and try again.": "Прежние настройки восстановлены. Проверьте выбранные параметры и повторите попытку.",
+  "setup.preparingGateways": "Подготавливаем проверку шлюзов…",
+  "setup.checkingGatewayStrategy": "Проверяем {name} · {strategy}"
 }

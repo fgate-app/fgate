@@ -3077,5 +3077,7 @@
   "No working DNS resolver was found.": "未找到可用的 DNS 服务器，请检查连接后重试。",
   "The setup plan has expired. Review the settings again.": "设置方案已过期，请重新查看设置。",
   "Setup readiness could not be confirmed.": "无法确认新设置可用，正在恢复原有设置。",
-  "Setup was rolled back. Review the settings and try again.": "已恢复原有设置，请检查所选参数后重试。"
+  "Setup was rolled back. Review the settings and try again.": "已恢复原有设置，请检查所选参数后重试。",
+  "setup.preparingGateways": "正在准备网关检查…",
+  "setup.checkingGatewayStrategy": "正在检查 {name} · {strategy}"
 }

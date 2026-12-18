@@ -18,3 +18,7 @@ export function setupGatewayOptions(rows,t,{includeDirect=false}={}){
  for(const row of rows){const gateway=normalizeSetupGateway(row);if(gateway)selected.set(gateway.id,gateway);}
  return [...selected.values()].map(row=>({value:row.id,label:setupGatewayLabel(row,t)}));
 }
+// User VPN/proxy profiles take precedence over built-in access networks.
+// Classify by engine so wrapped VPNs and imported subscription profiles keep
+// their priority even when the presentation model omits the builtin flag.
+export const isSetupVpnGateway=row=>typeof row?.engine==='string' && !['direct','zapret','tor','lantern','geph'].includes(row.engine);
