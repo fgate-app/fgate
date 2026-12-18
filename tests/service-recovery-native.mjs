@@ -7,7 +7,7 @@ filter.setSettingsResolver(()=>({protectionEnabled:false}));
 try{
  assert.equal((await supervisor.restore(defaultDnsSettings)).ok,true);assert.equal((await filter.restore()).ok,true);
  for(const service of[supervisor,filter]){
-  const job=serviceRecovery(service,{delays:[20,50,100],run:()=>service===supervisor?supervisor.restore(defaultDnsSettings,{recovery:true}):filter.ensure({recovery:true})});jobs.push(job);
+  const job=serviceRecovery(service,{delays:[20,50,100],run:context=>service===supervisor?supervisor.restore(defaultDnsSettings,{recovery:true,...context}):filter.ensure({recovery:true,...context})});jobs.push(job);
   const pid=service.process.pid;process.kill(pid,'SIGTERM');await wait(()=>service.process?.pid!==pid&&service.status().state==='running'&&job.state==='ready');assert.equal(parseRcode(await requestLoopbackDns(53053,'fixture.test')),0);assert.equal(filter.status().protectionEnabled,false);
   await service.stop();await new Promise(r=>setTimeout(r,100));assert.equal(service.process,null);assert.equal(service.status().state,'stopped');assert.equal(service.recoveryWanted,false);job.request();assert.equal(job.timer,null);
   assert.equal((await(service===supervisor?supervisor.restore(defaultDnsSettings):filter.restore())).ok,true);

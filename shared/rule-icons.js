@@ -1,5 +1,4 @@
 import catalog from './service-icon-map.json' with {type:'json'};
-export const serviceIconRevision=catalog.revision;
 export const serviceIconFormat=id=>Object.hasOwn(catalog.formats,id)?catalog.formats[id]:null;
 export const serviceIconVersion=id=>id.startsWith('simple-icons--')?catalog.fallbackRevision:catalog.revision;
 export const serviceIconRemoteUrl=id=>id.startsWith('simple-icons--')?`https://raw.githubusercontent.com/simple-icons/simple-icons/${catalog.fallbackRevision}/icons/${id.slice(14)}.svg`:`https://raw.githubusercontent.com/homarr-labs/dashboard-icons/${catalog.revision}/${serviceIconFormat(id)}/${id}.${serviceIconFormat(id)}`;

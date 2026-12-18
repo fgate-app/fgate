@@ -4,17 +4,21 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {isIP} from 'node:net';
+import {BoundedBytes} from '../bounded-bytes.js';
 import {AccessPointError} from './model.js';
-export function execute(binary,args,{input='',timeout=15000,maxOutput=65536,env=process.env}={}){
+export function execute(binary,args,{input='',timeout=15000,maxOutput=65536,env=process.env}={},spawnProcess=spawn){
  return new Promise((resolve,reject)=>{
-  const child=spawn(binary,args,{stdio:['pipe','pipe','pipe'],env});let output='',error='',settled=false;
-  const finish=(failure,result)=>{if(settled)return;settled=true;clearTimeout(timer);failure?reject(failure):resolve(result);};
-  const timer=setTimeout(()=>{child.kill('SIGKILL');finish(new AccessPointError('SSH operation timed out.',504));},timeout);
-  child.stdout.on('data',data=>{output+=data;if(Buffer.byteLength(output)>maxOutput){child.kill('SIGKILL');finish(new AccessPointError('SSH response is too large.',502));}});
-  child.stderr.on('data',data=>{if(error.length<8192)error+=data;});
-  child.stdin.on('error',()=>{});child.stdin.end(input);
-  child.once('error',()=>finish(new AccessPointError('SSH tools are unavailable.',503)));
-  child.once('close',code=>finish(null,{code,output,error}));
+  const output=new BoundedBytes(maxOutput),error=new BoundedBytes(8192),child=spawnProcess(binary,args,{stdio:['pipe','pipe','pipe'],env});let failure=null;
+  function stop(reason){if(failure)return;failure=reason;clearTimeout(timer);try{child.kill('SIGKILL');}catch{}}
+  const timer=setTimeout(()=>stop(new AccessPointError('SSH operation timed out.',504)),timeout);
+  child.stdout.on('data',data=>{if(!failure && !output.push(data))stop(new AccessPointError('SSH response is too large.',502));});
+  child.stderr.on('data',data=>{if(!failure)error.push(data.subarray(0,8192-error.length));});
+  child.stdout.on('error',()=>stop(new AccessPointError('SSH response could not be read.',502)));
+  child.stderr.on('error',()=>stop(new AccessPointError('SSH response could not be read.',502)));
+  child.stdin.on('error',()=>{});
+  child.once('error',()=>stop(new AccessPointError('SSH tools are unavailable.',503)));
+  child.once('close',code=>{clearTimeout(timer);failure?reject(failure):resolve({code,output:output.buffer().toString('utf8'),error:error.buffer().toString('utf8')});});
+  try{child.stdin.end(input);}catch{stop(new AccessPointError('SSH tools are unavailable.',503));}
  });
 }
 export function fingerprint(hostKey){

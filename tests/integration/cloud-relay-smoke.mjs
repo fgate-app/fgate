@@ -1,3 +1,5 @@
+import {OUTLINE_PREFIX} from '../../shared/outline-prefix.js';
+const outlinePrefixHex=Buffer.from(OUTLINE_PREFIX,'latin1').toString('hex');
 // Run on the Linux FreedomGate test host. Uses a fresh isolated identity,
 // Outline SDK client and production config generators; no LAN/TUN changes.
 import {mkdtempSync,writeFileSync,rmSync,readFileSync,existsSync} from 'node:fs';
@@ -26,7 +28,7 @@ try{
  service=new AccessPointService(store,{stateDir:folder,runtime,enroll:async()=>r});service.repository.save({...p,enabled:true});await service.restore();await Promise.all(service.jobs.values());
  await until(async()=>await runtime.status(p.id)==='active','reverse tunnel');
  if(process.env.FG_CLOUD_EXTERNAL_CLIENT==='1'){
-  const cfg={port:44880,node:{id:'smoke',name:'Smoke',server:r.host,port:r.publicPort,cipher:'chacha20-ietf-poly1305',password:p.clients[0].password,prefix_hex:'16030100a80101',enabled:true}};
+  const cfg={port:44880,node:{id:'smoke',name:'Smoke',server:r.host,port:r.publicPort,cipher:'chacha20-ietf-poly1305',password:p.clients[0].password,prefix_hex:outlinePrefixHex,enabled:true}};
   const file=join(tmpdir(),'fg-cloud-smoke-client.json');writeFileSync(file,JSON.stringify(cfg),{mode:0o600});
   console.log('EXTERNAL_READY PID='+process.pid);
   process.on('SIGUSR1',()=>{runtime.entries.get(p.id)?.frpc?.kill('SIGKILL');console.log('TUNNEL_KILLED');});
@@ -35,7 +37,7 @@ try{
   rmSync(file,{force:true});
  }else{
  const socksPort=await unusedPort(),cfg=join(folder,'outline.json');
- writeFileSync(cfg,JSON.stringify({port:socksPort,node:{id:'smoke',name:'Smoke',server:r.host,port:r.publicPort,cipher:'chacha20-ietf-poly1305',password:p.clients[0].password,prefix_hex:'16030100a80101',enabled:true}}),{mode:0o600});
+ writeFileSync(cfg,JSON.stringify({port:socksPort,node:{id:'smoke',name:'Smoke',server:r.host,port:r.publicPort,cipher:'chacha20-ietf-poly1305',password:p.clients[0].password,prefix_hex:outlinePrefixHex,enabled:true}}),{mode:0o600});
  children.push(spawn(outlineBinary(),[cfg],{stdio:'ignore'}));await wait(400);
  const curl=async(url,timeout=12)=>execute('curl',['-4','-f','-sS','--max-time',String(timeout),'--socks5-hostname','127.0.0.1:'+socksPort,url],{timeout:(timeout+2)*1000});
  const target='http://'+r.host+':28080/';const ip=await curl(target);assert.equal(ip.code,0);assert.ok(ip.output.trim() && ip.output.trim()!==r.host);console.log('PASS TCP: external exit='+ip.output.trim()+' (not cloud)');

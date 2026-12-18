@@ -62,7 +62,7 @@ Outline/Shadowsocks and VLESS client connections can use access points and cloud
 
 ## Users and access
 
-The first administrator becomes the owner with full access. Assign other users a role and section viewing/editing restrictions. These control panel access; they do not isolate individual gateways or rules between users.
+The first administrator becomes the owner with full access. Assign other users a role and section viewing/editing restrictions. These control panel access; they do not isolate individual gateways or rules between users. Read-only access does not reveal the Wi-Fi password.
 
 Change passwords through the user row menu. An administrator can change another user’s password; an ordinary user changing their own must supply the current password. Management actions depend on assigned permissions.
 
@@ -70,7 +70,7 @@ Change passwords through the user row menu. An administrator can change another 
 
 Export settings to an encrypted file and keep the secret string. The backup includes connections, routes, subscriptions, network settings and users, not the operating system. After restoring on another device, check its network interfaces and connection availability.
 
-An administrator starts updates under Settings → Modules and Integrations. The system checks available versions automatically, but installation requires a user action. Save an export first; see [the installation guide](installation.md#updating-from-the-web-interface).
+An administrator starts updates under Settings → Modules and Integrations. The system checks available versions automatically, but installation requires a user action. Incomplete or oversized downloads are rejected. A retry starts after the previous download has stopped. Save an export first; see [the installation guide](installation.md#updating-from-the-web-interface).
 
 ## Telegram notifications
 
@@ -81,3 +81,5 @@ Tests go only to the saved recipient. Restoring a backup disables the integratio
 ## Automation API
 
 Create scoped, expiring tokens under Settings → API for your scripts. The [OpenAPI contract](../server/public-api.openapi.json) describes operations and request examples. Treat a token like a password.
+
+When the panel is served through your HTTPS reverse proxy, configure it to preserve the browser Host and enable secure cookies on the service. Session and request protection remain required. During unusually heavy login or backup activity, a temporary busy response may ask you to retry shortly.

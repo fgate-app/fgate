@@ -1,3 +1,4 @@
+import {validateConfigurationRepositories,validateConfigurationProfiles,CONFIGURATION_SECRET_TABLES as SECRET_TABLES} from './configuration-repositories.js';
 import {validateSectionAccess,fullAdministrator} from '../shared/section-access.js';
 import {trafficHistoryTables} from './rule-traffic-history.js';
 import {validateTrafficPreferences} from '../shared/traffic-preferences.js';
@@ -14,8 +15,8 @@ import {replaceConfigurationFile,beginConfigurationFiles,commitConfigurationFile
 import {telegramRepository,readTelegram,writeTelegram,normalizeTelegram} from './telegram-settings.js';
 import {expandConnectionGroup} from '../shared/connection-groups.js';
 import {CATALOG_FILE,configurationCatalog,compactConfigurationCatalog,mergeConfigurationCatalog} from './configuration-catalog.js';
-import {randomBytes,randomUUID,scrypt as derive,createCipheriv,createDecipheriv} from 'node:crypto';
-import {promisify} from 'node:util';
+import {randomBytes,randomUUID,createCipheriv,createDecipheriv} from 'node:crypto';
+import {boundedScrypt as scrypt} from './scrypt-budget.js';
 import {mkdirSync,readFileSync,writeFileSync,readdirSync,unlinkSync,lstatSync,statfsSync,rmSync} from 'node:fs';
 import {join,dirname} from 'node:path';
 import {Store,normalizeTransitClientName} from './store.js';
@@ -24,9 +25,7 @@ import {AccessPointRepository} from './access-points/repository.js';
 import {transaction} from './database.js';
 import {readRoutePresets,hydrateSavedRoutePresets} from './route-presets.js';
 import {HttpError} from './http.js';
-const scrypt=promisify(derive);
 const TABLES=['profiles','settings','profile_configs','dns_settings','zapret_settings','filter_rule_state','network_settings','route_groups','device_routes','local_routes','adguard_settings','static_leases','transit_client_names','connection_groups','users'];
-const SECRET_TABLES=['access_points','gateway_deployments','gateway_subscriptions','geph_credentials'];
 const FILES=CONFIGURATION_FILES;
 export const BACKUP_LIMIT=64*1024*1024;
 const fail=(message,status=400)=>new HttpError(status,message);
@@ -110,6 +109,7 @@ export class ConfigurationBackups{
    for(const row of snapshot.tables.users)if(!/^[a-f0-9]{32}$/.test(row.id)||!['admin','operator','viewer'].includes(row.role)||! /^[a-f0-9]{32}:[a-f0-9]{128}$/.test(row.password_hash))throw fail('Invalid configuration file.');
    const gatewayMap=new Map(snapshot.tables.profiles.map(row=>[row.id,row.gateway_id]));
    for(const id of gatewayMap.keys()){const visited=new Set();let current=id;while(current){if(visited.has(current))throw fail('Invalid gateway references in configuration.');visited.add(current);current=gatewayMap.get(current);}}
+   const validateGateway=validateConfigurationProfiles(snapshot.tables);
    this.writeTables(temp.db,snapshot.tables);
    const normalizedUsers=new Auth(temp.db).users(),ownerId=normalizedUsers.find(user=>user.isOwner)?.id;for(const row of snapshot.tables.users)row.is_owner=Number(row.id===ownerId);
    if(!factory&&(!ownerId || !normalizedUsers.some(fullAdministrator)))throw fail('The configuration must contain an active administrator.');
@@ -125,7 +125,7 @@ export class ConfigurationBackups{
    const nestedGroups=snapshot.tables.connection_groups.map(row=>({...row,...(row.id===AUTO_GROUP_ID?{autoSettings:normalizeAutoSettings(JSON.parse(row.auto_settings || '{}'))}:{}),selection:normalizeGroupSelection(JSON.parse(row.selection_settings || '{}')),members:JSON.parse(row.members),enabled:row.enabled!==0,...(row.kind==='region'?{regionSettings:normalizeRegionSettings(JSON.parse(row.region_settings || '{}'))}:{})}));
    for(const row of nestedGroups){validateGroupSelection(row,nestedGroups,snapshot.tables.profiles);if(isRegionalGroup(row) && (row.members.length || row.regionSettings.fallbackId && !ids.has(row.regionSettings.fallbackId) && !groups.has(row.regionSettings.fallbackId)))throw fail('Invalid regional gateway references.');if(!Array.isArray(row.members)||(!row.members.length && !isAutoGroup(row) && !isRegionalGroup(row))||row.members.length>100||row.members.some(id=>typeof id!=='string'||(!ids.has(id)&&!groups.has(id))))throw fail('Invalid gateway references in configuration.');expandConnectionGroup(nestedGroups,row.id,{rejectCycles:true});}
    for(const row of [...snapshot.tables.route_groups,...snapshot.tables.device_routes])if(row.route_id&&!['block','direct','reject'].includes(row.route_id)&&!ids.has(row.route_id)&&!groups.has(row.route_id))throw fail('Invalid gateway references in configuration.');
-   for(const table of SECRET_TABLES){const rows=snapshot.repositories[table];if(!Array.isArray(rows)||rows.length>10000||new Set(rows.map(r=>r?.id)).size!==rows.length||rows.some(r=>!r||typeof r.id!=='string'||!r.id.length))throw fail('Invalid encrypted repository contents.');}
+   snapshot.repositories=validateConfigurationRepositories(snapshot.repositories,snapshot.tables,{validateGateway});
    for(const row of snapshot.repositories.geph_credentials)if(!snapshot.tables.profiles.some(profile=>profile.id===row.id && profile.engine==='geph') || typeof row.secrets?.key!=='string' || !row.secrets.key.trim() || row.secrets.key.length>512 || /[\x00-\x1f\x7f]/.test(row.secrets.key))throw fail('Invalid Geph account key in configuration.');
    for(const value of Object.values(snapshot.files))base64(value);
    snapshot.files[UPDATE_SOURCE_FILE]=Buffer.from(JSON.stringify({channel:snapshot.files[UPDATE_SOURCE_FILE]===undefined?'release':parseUpdateSource(base64(snapshot.files[UPDATE_SOURCE_FILE]).toString('utf8'))})).toString('base64');
@@ -179,7 +179,8 @@ export class ConfigurationBackups{
  }
  path(id){if(!/^[a-f0-9-]{36}$/.test(id))throw fail('Backup not found.',404);return join(this.folder,id+'.fgbackup');}
  list(){try{return readdirSync(this.folder).filter(f=>/^[a-f0-9-]{36}\.fgbackup$/.test(f)).map(file=>{const stat=lstatSync(join(this.folder,file));if(!stat.isFile())throw fail('Invalid backup file.');return {id:file.slice(0,-9),createdAt:stat.mtime.toISOString(),size:stat.size};}).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));}catch(error){if(error.code==='ENOENT')return [];throw error;}}
- async create(){if(this.list().length>=20)throw fail('The backup limit has been reached. Delete an old backup first.',409);const id=randomUUID(),file=await encryptConfiguration(this.capture(),this.localSecret({create:true}));const data=JSON.stringify(file),space=statfsSync(this.folder);if(space.bavail*space.bsize<Buffer.byteLength(data)+16*1024*1024)throw fail('Not enough space to save a configuration backup.',507);replaceConfigurationFile(this.path(id),data);return this.list().find(row=>row.id===id);}
+ checkLimit(){if(this.list().length>=20)throw fail('The backup limit has been reached. Delete an old backup first.',409);}
+ async create(){this.checkLimit();const id=randomUUID(),file=await encryptConfiguration(this.capture(),this.localSecret({create:true}));this.checkLimit();const data=JSON.stringify(file),space=statfsSync(this.folder);if(space.bavail*space.bsize<Buffer.byteLength(data)+16*1024*1024)throw fail('Not enough space to save a configuration backup.',507);replaceConfigurationFile(this.path(id),data);return this.list().find(row=>row.id===id);}
  async read(id){let file;try{const path=this.path(id);if(!lstatSync(path).isFile()||lstatSync(path).size>90*1024*1024)throw fail('Invalid backup file.');file=JSON.parse(readFileSync(path,'utf8'));}catch(error){if(error.code==='ENOENT')throw fail('Backup not found.',404);if(error instanceof SyntaxError)throw fail('Invalid backup file.');throw error;}return this.validate(await decryptConfiguration(file,this.localSecret()));}
  remove(id){try{unlinkSync(this.path(id));}catch(error){if(error.code==='ENOENT')throw fail('Backup not found.',404);throw error;}}
 }

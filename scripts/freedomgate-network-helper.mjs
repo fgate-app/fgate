@@ -40,6 +40,7 @@ import {fileURLToPath} from 'node:url';
 import {validateNetworkSetup, listInterfaces} from '../server/network.js';
 import {runtimeNetworks, primaryNetworkSetup, multiDnsmasqConfig, multiNftConfig} from '../server/network-runtime.js';
 import { canReuseNetwork } from '../server/network-reuse.js';
+import { NetworkFirewall } from '../server/network-firewall.js';
 import { strategyProfiles, portList, udpQueuePorts, zapretBlobArgs } from '../server/zapret.js';
 
 const exec = promisify(execFile);
@@ -50,6 +51,7 @@ const NAT_TABLE = 'freedomgate_nat';
 const HOSTAPD_CONF = join(RUN_DIR, 'hostapd.conf');
 const DNSMASQ_CONF = join(RUN_DIR, 'dnsmasq.conf');
 const NFT_CONF = join(RUN_DIR, 'nft.conf');
+const networkFirewall = new NetworkFirewall({run,file:NFT_CONF,table:NAT_TABLE});
 const ZAPRET_TABLE = 'freedomgate_zapret';
 const ZAPRET_NFT = join(RUN_DIR, 'zapret.nft');
 const ZAPRET_PID = join(RUN_DIR, 'nfqws2.pid');
@@ -376,18 +378,11 @@ async function applyNetwork(config,{automatic=false}={}) {
   const apConfig=parsed.clientType==='ap'?hostapdConfig(validated.client.ssid,validated.client.password,parsed.client):null;
   if(await canReuseNetwork({current,parsed,apConfig,
     savedApConfig:await readFile(HOSTAPD_CONF,'utf8').catch(()=>null),daemonRunning,run})) {
-    // Refresh only the owned firewall transaction when generator rules change.
-    // Keep AP, DHCP, addresses and VPN processes intact.
+    // Lost rules do not require restarting healthy interfaces or daemons.
     const expectedNft=parsed.networks?multiNftConfig(networks,parsed.uplink,current.uplinkSubnet):nftConfig(parsed.client,parsed.uplink,parsed.subnet,current.uplinkSubnet);
-    const savedNft=await readFile(NFT_CONF,'utf8').catch(()=>null);
-    const firewallChanged=expectedNft!==savedNft;
-    if(firewallChanged){
-      const staged=join(RUN_DIR,'network.refresh.nft');
-      await writeFile(staged,`delete table inet ${NAT_TABLE}\n`+expectedNft);
-      await run('nft',['--check','-f',staged]);
-      await run('nft',['-f',staged]);
-      await writeFile(NFT_CONF,expectedNft);
-    }
+    const firewall=await networkFirewall.ensure({rules:expectedNft,signature:current.firewallSignature});
+    const firewallChanged=firewall.changed;
+    current.firewallSignature=firewall.signature;
     const expectedDns=parsed.networks?multiDnsmasqConfig(networks,staticLeases):dnsmasqConfig(parsed.client,parsed.address,parsed.dhcpStart,parsed.dhcpEnd,staticLeases);
     const savedDns=await readFile(DNSMASQ_CONF,'utf8').catch(()=>null);
     const result=expectedDns===savedDns?{ok:true,applied:[],unchanged:true}:await applyLeases(staticLeases);
@@ -443,12 +438,11 @@ async function applyNetwork(config,{automatic=false}={}) {
   await writeFile(DNSMASQ_CONF, dnsConfig);
   if(networks.length)await run('dnsmasq', ['-C', DNSMASQ_CONF]);
 
-  await writeFile(NFT_CONF, nftRules);
-  await run('nft', ['-f', NFT_CONF]);
+  const firewall=await networkFirewall.ensure({rules:nftRules});
   await run('sysctl', ['-w', 'net.ipv4.ip_forward=1']);
 
   await transit.apply({...transitConfig(validated,listInterfaces()),suspended:config.suspendTransit===true});
-  current = { transit:transit.config, ...parsed, client: parsed.client, address: parsed.address, prefix: parsed.prefix, uplinkSubnet, staticLeases, ownedVlans:[...new Set([...ownedVlans,...createdVlans])].filter(iface=>networks.some(n=>n.interface===iface)) };
+  current = { transit:transit.config, ...parsed, client: parsed.client, address: parsed.address, prefix: parsed.prefix, uplinkSubnet, firewallSignature:firewall.signature, staticLeases, ownedVlans:[...new Set([...ownedVlans,...createdVlans])].filter(iface=>networks.some(n=>n.interface===iface)) };
   await saveCurrent();
   await appliedNetwork.applied({...validated,staticLeases});appliedNetworkInvalid=false;
   for(const iface of ownedVlans.filter(iface=>!current.ownedVlans.includes(iface))) await exec('ip',['link','del',iface]).catch(()=>{});
@@ -629,8 +623,8 @@ async function main() {
   try{await appliedNetwork.load();}catch{appliedNetworkInvalid=true;networkRecovery={state:'failed',code:'APPLIED_NETWORK_INVALID'};}
   restoreJob=new RecoveryJob({repeat:true,delays:[1000,5000,15000,30000,60000],allowed:()=>!helperStopping&&!appliedNetworkInvalid&&!appliedNetwork.stopped,
     onState:value=>{networkRecovery=appliedNetworkInvalid?{...value,state:'failed',code:'APPLIED_NETWORK_INVALID'}:value;},shouldRetry:error=>error.retryable===true || /Network is (down|unreachable)|Cannot find device/.test(error.message),
-    run:()=>serializeNetwork(async()=>{
-      if(helperStopping||appliedNetwork.stopped)return {ok:true};
+    run:({isCurrent})=>serializeNetwork(async()=>{
+      if(!isCurrent()||helperStopping||appliedNetwork.stopped)return {ok:true};
       if(appliedNetwork.record)return appliedNetwork.record.config?applyNetwork(appliedNetwork.record.config,{automatic:true}):{ok:true};
       await transit.recover(config=>{const available=listInterfaces();requireNetworkInterfaces({transit:config},available);return transitConfig({transit:validateTransit(config,{interfaces:available})},available);});return {ok:true};
     })});
@@ -656,7 +650,7 @@ async function main() {
     if(moduleUpdates.interrupted.length)exec('systemctl',['is-active','--quiet','freedomgate.service']).then(()=>exec('systemctl',['restart','freedomgate.service'])).catch(()=>{});
   });
   const shutdown = async () => {
-    helperStopping=true;restoreJob.stop();
+    helperStopping=true;void restoreJob.close();
     console.log('FreedomGate network helper: shutting down...');
     await strategyDiagnostics.stop().catch(()=>{});
     await stopOutlineDpi().catch(()=>{});

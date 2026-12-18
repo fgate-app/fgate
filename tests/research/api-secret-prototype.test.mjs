@@ -1,0 +1,11 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
+import {publicRoute} from '../../server/public-api.js';import {API_TOKEN_SCOPES} from '../../shared/api-tokens.js';import {subscriptionMetadata,subscriptionSecret} from './api-secret-prototype.mjs';
+const source={id:'synthetic',name:'Example',origin:'https://HOST_SECRET.example',url:'https://example.com/URL_SECRET',enabled:true,count:1,unknownFutureSecret:'FUTURE_SECRET',records:[{key:'k',label:'Node',type:'vless',profileId:'p',enabled:true,config:'CONFIG_SECRET',password:'PASSWORD_SECRET',usage:{routes:['PRIVATE_ROUTE']}}]};
+const read={role:'viewer',scopes:['read'],canView:true,canEdit:false};
+test('current v1 read mapping and scopes remain compatible',()=>{assert.equal(publicRoute('GET','/subscriptions/synthetic').scope,'read');assert.equal(API_TOKEN_SCOPES.some(row=>row.value==='subscriptions:secrets:read'),false);const spec=JSON.parse(readFileSync(new URL('../../server/public-api.openapi.json',import.meta.url),'utf8'));assert.ok(JSON.stringify(spec).includes('url'));});
+test('v2 allowlist omits structured secrets, origin and future unknown fields',()=>{const value=subscriptionMetadata(source,read);assert.equal(value.name,'Example');assert.equal(value.records[0].profileId,'p');assert.equal(JSON.stringify(value).includes('SECRET'),false);assert.equal(JSON.stringify(value).includes('PRIVATE_ROUTE'),false);});
+test('secret endpoint requires explicit scopes, role and current section edit rights',()=>{
+ for(const access of [read,{...read,scopes:['read','gateways:write']},{...read,scopes:['subscriptions:secrets:read']},{...read,role:'admin',scopes:['read','subscriptions:secrets:read']},{...read,role:'admin',canEdit:true,canView:false,scopes:['read','subscriptions:secrets:read']}])assert.throws(()=>subscriptionSecret(source,access),{status:403});
+ for(const role of ['admin','operator'])assert.deepEqual(subscriptionSecret(source,{...read,role,canEdit:true,scopes:['read','subscriptions:secrets:read']}),{url:source.url});
+});
+test('old read token receives safe v2 metadata and does not inherit a new secret permission',()=>{assert.equal(subscriptionMetadata(source,read).count,1);assert.throws(()=>subscriptionSecret(source,{...read,role:'admin',canEdit:true}),{status:403});});

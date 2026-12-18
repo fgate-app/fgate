@@ -14,15 +14,6 @@ export const ZAPRET_STRATEGIES = [
   { id: 'youtube', mode: 'nfqws', protocols: ['http', 'https', 'quic', 'udp'], label: 'YouTube (TLS + QUIC)' },
 ];
 
-export const TEST_TARGETS = [
-  'youtube.com',
-  'rutracker.org',
-  'discord.com',
-  'telegram.org',
-  'wikipedia.org',
-  'instagram.com',
-];
-
 const MODE_PREFERENCES = {
   auto: ['md5sum', 'autottl', 'ipid', 'tpws2', 'nfqws2', 'youtube'],
   tpws: ['tpws2', 'md5sum', 'autottl', 'ipid'],

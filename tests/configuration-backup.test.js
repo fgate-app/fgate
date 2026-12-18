@@ -1,3 +1,4 @@
+import {managedPoint} from '../server/access-points/managed.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync,readFileSync,writeFileSync,mkdirSync,statSync,unlinkSync,readdirSync,existsSync} from 'node:fs';
@@ -13,8 +14,8 @@ async function fixture(action){const dir=mkdtempSync(join(tmpdir(),'fg-backup-')
 test('portable encrypted configuration restores every configuration table and secrets with a different device key',()=>fixture(async({dir,store,auth,backups})=>{
  const profile=store.importProfile({value:'socks5://account:VERY_SECRET_PASSWORD@proxy.example.com:1080#Fixture'});const group=store.saveConnectionGroup(null,{name:'Group',members:[profile.id]});store.addRouteGroup({name:'Rule',entries:['example.org'],routeId:group.id});
  const lantern=store.profiles().find(row=>row.engine==='lantern');store.updateProfile(lantern.id,{gatewayId:profile.id});
- const source=new AccessPointRepository(store.db,{stateDir:dir,present:value=>value});source.save({id:'point',secrets:{password:'SSH_PASSWORD',privateKey:'PRIVATE_KEY',instanceId:'preserved-instance'},clients:[{password:'CLIENT_KEY'}]});
- new AccessPointRepository(store.db,{stateDir:dir,present:value=>value,table:'gateway_subscriptions'}).save({id:'source',url:'https://example.org/SECRET_TOKEN'});
+ const source=new AccessPointRepository(store.db,{stateDir:dir,present:value=>value}),point=managedPoint();Object.assign(point.secrets,{password:'SSH_PASSWORD',privateKey:'PRIVATE_KEY'});point.clients[0].password='CLIENT_KEY';source.save(point);
+ new AccessPointRepository(store.db,{stateDir:dir,present:value=>value,table:'gateway_subscriptions'}).save({id:'source',name:'Fixture subscription',enabled:false,intervalHours:6,members:[],secrets:{url:'https://example.org/SECRET_TOKEN'}});
  store.db.prepare('INSERT INTO network_settings VALUES (1,?)').run(JSON.stringify({client:{password:'WIFI_PASSWORD'}}));mkdirSync(join(dir,'adguard'));writeFileSync(join(dir,'adguard/AdGuardHome.yaml'),'users:\n - password: HASHED_PASSWORD');
  writeFileSync(join(dir,'system-update-source.json'),JSON.stringify({channel:'alpha'}));
  const before=backups.capture(),secret=generateBackupSecret(),encrypted=await encryptConfiguration(before,secret),serialized=JSON.stringify(encrypted);assert.equal(secret.length,43);for(const sensitive of ['VERY_SECRET_PASSWORD','PRIVATE_KEY','SECRET_TOKEN','WIFI_PASSWORD','HASHED_PASSWORD','password_hash'])assert.ok(!serialized.includes(sensitive));assert.notDeepEqual(await encryptConfiguration(before,secret),encrypted);

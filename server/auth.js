@@ -2,9 +2,10 @@ import {roles,validateSectionAccess,fullAdministrator,storedSectionAccess} from 
 export {roles} from '../shared/section-access.js';
 import {normalizeTrafficPreferences,validateTrafficPreferences} from '../shared/traffic-preferences.js';
 import {validUsername,validPassword} from '../shared/account-validation.js';
-import { randomBytes, scrypt as scryptCallback, timingSafeEqual, createHash } from 'node:crypto';
-import { promisify } from 'node:util';
-const scrypt = promisify(scryptCallback);
+import {randomBytes,timingSafeEqual,createHash} from 'node:crypto';
+import {boundedScrypt as scrypt} from './scrypt-budget.js';
+const dummyHash='0'.repeat(32)+':'+ '0'.repeat(128);
+export const LOGIN_ADDRESS_LIMIT=4096;
 export class AuthError extends Error { constructor(status, message) { super(message); this.status = status; } }
 export const hashToken = token => createHash('sha256').update(token).digest('hex');
 async function passwordHash(password, salt = randomBytes(16).toString('hex')) {
@@ -23,7 +24,6 @@ export class Auth {
     if(!db.prepare('PRAGMA table_info(users)').all().some(column=>column.name==='is_owner'))db.exec('ALTER TABLE users ADD COLUMN is_owner INTEGER NOT NULL DEFAULT 0');
     db.exec('CREATE UNIQUE INDEX IF NOT EXISTS one_system_owner ON users(is_owner) WHERE is_owner=1');
     if(!db.prepare('SELECT 1 FROM users WHERE is_owner=1').get())db.exec("UPDATE users SET is_owner=1 WHERE id=(SELECT id FROM users WHERE role='admin' ORDER BY rowid LIMIT 1)");
-    this.dummy = passwordHash(randomBytes(32).toString('hex'));
     this.attempts = new Map();
   }
   dashboardPreferences(id){let value;try{value=JSON.parse(this.db.prepare('SELECT dashboard_preferences FROM users WHERE id=?').get(id)?.dashboard_preferences || '{}');}catch{}return normalizeTrafficPreferences(value);}
@@ -31,6 +31,7 @@ export class Auth {
   needsSetup() { return this.db.prepare('SELECT count(*) AS n FROM users').get().n === 0; }
   users() { return this.db.prepare('SELECT id,username,role,disabled,section_access,is_owner FROM users ORDER BY username').all().map(({section_access,is_owner,...u})=>({...u,disabled:!!u.disabled,isOwner:is_owner===1,sectionAccess:storedSectionAccess(u.role,section_access,is_owner===1)})); }
   async create(input, setup=false) {
+    if (setup && !this.needsSetup()) throw new AuthError(409, "An administrator has already been created.");
     if (!input || !validUsername(input.username)) throw new AuthError(400, "Username: 3–40 Latin letters, digits, or _ . -");
     if(Object.hasOwn(input,'isOwner') || Object.hasOwn(input,'is_owner'))throw new AuthError(400,'System ownership cannot be changed.');
     validatePassword(input.password);
@@ -47,21 +48,25 @@ export class Auth {
     return this.users().find(u=>u.id===id);
   }
   async login(username, password, address) {
-    const now=Date.now(), bucket=this.attempts.get(address);
-    if(bucket && bucket.until>now && bucket.count>=10) throw new AuthError(429,"Too many attempts. Try again in 15 minutes.");
-    const attempt=bucket?.until>now ? bucket : {count:0,until:now+900000};
+    const now=Date.now();
+    // Expiration is request-driven; never evict a live blocked peer for a new one.
+    for(const [key,value] of this.attempts)if(value.until<=now)this.attempts.delete(key);
+    const bucket=this.attempts.get(address);
+    if(bucket && bucket.count>=10 || !bucket && this.attempts.size>=LOGIN_ADDRESS_LIMIT)throw new AuthError(429,"Too many attempts. Try again in 15 minutes.");
+    const attempt=bucket || {count:0,until:now+900000};
     attempt.count++;this.attempts.set(address,attempt);
-    // Bound limiter memory; address is the direct socket peer, never a forwarded header.
-    for(const [key,value] of this.attempts) if(value.until<now) this.attempts.delete(key);
     const user=typeof username==='string' ? this.db.prepare('SELECT * FROM users WHERE username=?').get(username.toLowerCase()) : null;
-    const stored=user?.password_hash || await this.dummy;
+    const stored=user?.password_hash || dummyHash;
     const candidate=await passwordHash(typeof password==='string' && password.length<=256 ? password : '',stored.split(':')[0]);
-    if(!timingSafeEqual(Buffer.from(candidate),Buffer.from(stored)) || !user || user.disabled) throw new AuthError(401,"Incorrect username or password.");
+    // Password resets revoke sessions while hashing is in flight. Do not issue
+    // a new session from the stale row after that revocation has completed.
+    const current=user ? this.db.prepare('SELECT * FROM users WHERE id=?').get(user.id) : null;
+    if(!timingSafeEqual(Buffer.from(candidate),Buffer.from(stored)) || !current || current.disabled || current.password_hash!==stored) throw new AuthError(401,"Incorrect username or password.");
     this.attempts.delete(address);
     const token=randomBytes(32).toString('hex'), csrf=randomBytes(32).toString('hex');
     this.db.prepare('DELETE FROM sessions WHERE expires<?').run(now);
-    this.db.prepare('INSERT INTO sessions VALUES (?,?,?,?)').run(hashToken(token),user.id,csrf,now+8*3600000);
-    return {token,csrf,user:{id:user.id,username:user.username,role:user.role,isOwner:user.is_owner===1,sectionAccess:storedSectionAccess(user.role,user.section_access,user.is_owner===1)}};
+    this.db.prepare('INSERT INTO sessions VALUES (?,?,?,?)').run(hashToken(token),current.id,csrf,now+8*3600000);
+    return {token,csrf,user:{id:current.id,username:current.username,role:current.role,isOwner:current.is_owner===1,sectionAccess:storedSectionAccess(current.role,current.section_access,current.is_owner===1)}};
   }
   session(token) {
     if(!token || !/^[a-f0-9]{64}$/.test(token)) return null;

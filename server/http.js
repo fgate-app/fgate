@@ -18,7 +18,9 @@ export function sendJson(res,status,data){
 
 export async function readJsonBody(req){
   if(!['POST','PUT'].includes(req.method))return {};
-  const limit=(req.url.startsWith('/api/configuration/') || req.url.startsWith('/api/auth/restore/'))?90*1024*1024:(req.url.startsWith('/api/routes/groups') || req.url.startsWith('/api/v1/rules/groups'))?4*1024*1024:300000;
+  const path=req.url.split('?')[0];
+  const restore=req.method==='POST' && ['/api/configuration/preview','/api/configuration/restore','/api/auth/restore/preview','/api/auth/restore/apply'].includes(path);
+  const limit=restore?90*1024*1024:(path.startsWith('/api/routes/groups') || path.startsWith('/api/v1/rules/groups'))?4*1024*1024:300000;
   const chunks=[];
   let size=0;
   for await(const chunk of req){

@@ -1,6 +1,6 @@
 import {isIP} from 'node:net';
 import {randomBytes,randomUUID,generateKeyPairSync} from 'node:crypto';
-export const outlinePrefix='16030100a80101';
+import {OUTLINE_PREFIX} from '../../shared/outline-prefix.js';
 export class AccessPointError extends Error{constructor(message,status=400){super(message);this.status=status;}}
 export const defaultCloudRealityName='www.gstatic.com';
 export function normalizeRealityName(value){
@@ -35,7 +35,7 @@ export function publicServer(server){
  return {...settings,clients:clients.map(({id,name,enabled,createdAt})=>({id,name,enabled,createdAt}))};
 }
 export function clientLink(server,client){
- if(server.protocol==='shadowsocks'){if(!server.host || !server.publicPort)throw new AccessPointError("Enable cloud access first.");return `ss://${Buffer.from('chacha20-ietf-poly1305:'+client.password).toString('base64url')}@${server.host}:${server.publicPort}/?outline=1&prefix=${encodeURIComponent('\x16\x03\x01\x00\u00a8\x01\x01')}#${encodeURIComponent(client.name)}`;}
+ if(server.protocol==='shadowsocks'){if(!server.host || !server.publicPort)throw new AccessPointError("Enable cloud access first.");return `ss://${Buffer.from('chacha20-ietf-poly1305:'+client.password).toString('base64url')}@${server.host}:${server.publicPort}/?outline=1&prefix=${encodeURIComponent(OUTLINE_PREFIX)}#${encodeURIComponent(client.name)}`;}
  const query=new URLSearchParams({encryption:'none',security:'reality',sni:server.serverName,fp:'chrome',pbk:server.secrets.realityPublic,sid:server.secrets.shortId,type:'tcp',flow:'xtls-rprx-vision',...(server.managed?{'support-x25519mlkem768':'true'}:{})});
  const host=isIP(server.host)===6?'['+server.host+']':server.host;
  return `vless://${client.id}@${host}:${server.publicPort}?${query}#${encodeURIComponent(client.name)}`;

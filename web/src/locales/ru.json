@@ -2972,5 +2972,12 @@
   "Subscription updated; connection not yet confirmed": "Подписка обновлена, работа соединения пока не подтверждена",
   "The subscription contains no connections.": "В подписке нет конфигураций.",
   "Subscription preview cancelled.": "Предпросмотр подписки отменён.",
-  "Could not restore routing after a failed subscription update. Check the routing engine and retry.": "Не удалось восстановить маршрутизацию после сбоя обновления подписки. Проверьте работу движка маршрутизации и повторите попытку."
+  "Could not restore routing after a failed subscription update. Check the routing engine and retry.": "Не удалось восстановить маршрутизацию после сбоя обновления подписки. Проверьте работу движка маршрутизации и повторите попытку.",
+  "Could not save the downloaded file.": "Не удалось сохранить загруженный файл.",
+  "Could not remove the partial download.": "Не удалось удалить незавершённую загрузку.",
+  "Invalid download size limit.": "Некорректное ограничение размера загрузки.",
+  "SSH response could not be read.": "Не удалось прочитать ответ SSH.",
+  "System changes are unavailable while the system is stopping.": "Изменения недоступны во время остановки системы.",
+  "Password processing is busy. Try again shortly.": "Система занята обработкой паролей. Повторите попытку чуть позже.",
+  "Domain preset search is unavailable. Try again shortly.": "Поиск списков доменов временно недоступен. Повторите попытку чуть позже."
 }

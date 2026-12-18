@@ -28,7 +28,7 @@ test('all own networks can be disabled, with only uplink/transit remaining',asyn
  assert.deepEqual(clientNetworks(off),[]);assert.deepEqual(runtimeNetworks(off),[]);assert.deepEqual(requiredNetworkInterfaces(off),['wan0']);assert.equal(off.transit.enabled,true);assert.ok(!transitConfig(off).excludedSources.includes('10.20.0.0/24'));assert.throws(()=>validateNetworkSetup({...setup,client:{...setup.client,enabled:'false'}},interfaces),/boolean/);assert.equal(off.wired.interface,'lan0');
  assert.equal(await clientPresence(off,{run:()=>{throw Error('Disabled network must not be probed')}}),null);
  const parsed={uplink:'wan0',client:null,clientType:null,networks:[]};let probes=0;
- assert.equal(await canReuseNetwork({current:{...parsed,uplinkSubnet:'192.0.2.2/24'},parsed,apConfig:null,savedApConfig:null,daemonRunning:()=>{throw Error('No DHCP/AP daemon expected')},run:async(command,args)=>{probes++;if(command==='ip'){assert.ok(!args.includes(null));return 'inet 192.0.2.2/24 scope global';}return command==='sysctl'?'1':'';}}),true);assert.equal(probes,3);
+ assert.equal(await canReuseNetwork({current:{...parsed,uplinkSubnet:'192.0.2.2/24'},parsed,apConfig:null,savedApConfig:null,daemonRunning:()=>{throw Error('No DHCP/AP daemon expected')},run:async(command,args)=>{probes++;if(command==='ip'){assert.ok(!args.includes(null));return 'inet 192.0.2.2/24 scope global';}return command==='sysctl'?'1':'';}}),true);assert.equal(probes,2);
 });
 
 test('AP credentials reach the launch configuration but not runtime inventory; wired primary has no AP secrets',()=>{

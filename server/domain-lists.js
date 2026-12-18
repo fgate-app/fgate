@@ -4,6 +4,7 @@ import {openCatalogDatabase,isCatalogDatabaseError} from './domain-catalog-db.js
 import {spawn,spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {normalizeRouteEntry} from '../shared/route-preset-entries.js';
+import {DomainSearch} from './domain-search.js';
 import {PublicError} from './public-error.js';
 import {createGunzip} from 'node:zlib';
 import {Readable} from 'node:stream';
@@ -171,6 +172,27 @@ export function domainListsStatus({prepare=true}={}){
   presets:presets.map(preset=>({id:preset.id,label:preset.label || DOMAIN_PRESETS.find(item=>item.id===preset.id)?.label || preset.id,kind:preset.kind || 'service',hidden:!!preset.hidden,combined:!!preset.combined,attribute:preset.attribute || null,categories:[preset.id],count:counts.get(preset.id) || 0,available:!!counts.get(preset.id)}))};
 }
 export function searchDomainPresets(query){return readCatalog(catalog=>catalog.search(query),[]);}
+// HTTP owns its worker; the synchronous helper above is retained for offline callers.
+export function createDomainPresetSearch(){
+ const worker=new DomainSearch();
+ return {close:()=>worker.close(),search:async(query,{signal}={})=>{
+  if(!String(query || '').trim() || String(query).length>1024)return [];
+  for(let attempt=0;attempt<2;attempt++){
+   const catalog=storedCatalog({prepare:false});
+   if(!catalog){requestCatalogPreparation();return [];}
+   const {path,database}=catalogPaths(),signature=catalogCache.key;
+   try{
+    const result=await worker.search({path:database,signature,query},{signal});
+    try{if(catalogSignature(path)===signature)return result;}catch(error){if(error.code==='ENOENT')return [];throw error;}
+   }catch(error){
+    if(!isCatalogDatabaseError(error))throw error;
+    try{if(catalogSignature(path)!==signature)continue;}catch(readError){if(readError.code==='ENOENT')return [];throw readError;}
+    invalidateCatalog();rmSync(database,{force:true});requestCatalogPreparation();return [];
+   }
+  }
+  return [];
+ }};
+}
 export function domainListExclusions(id){return ID.test(id)?readCatalog(catalog=>catalog.entries('exclude:'+id),[]):[];}
 export function domainListDomains(id){
  if(!ID.test(id))return null;

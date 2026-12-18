@@ -52,7 +52,7 @@ export function startRuntime(createServer) {
   server.runtimeReady=false;
   for(const service of [supervisor,filter]){
     recoveries.push(serviceRecovery(service,{allowed:()=>server.runtimeReady && !maintenancePaused && !startupAbort.signal.aborted,
-      run:()=>service===supervisor?supervisor.restore(store.dnsSettings(),{recovery:true}):filter.ensure({recovery:true})}));
+      run:context=>service===supervisor?supervisor.restore(store.dnsSettings(),{recovery:true,...context}):filter.ensure({recovery:true,...context})}));
   }
   const host=process.env.HOST || '127.0.0.1';
   server.listen(Number(process.env.PORT || 8787),host,()=>{
@@ -72,7 +72,7 @@ export function startRuntime(createServer) {
   });
   let stopping=false;
   for(const signal of ['SIGINT','SIGTERM']) process.on(signal,()=>{
-    if(stopping)return;stopping=true;for(const job of recoveries)job.stop();dailyUpdates.stop();server.runtimeReady=false;startupAbort.abort();
+    if(stopping)return;stopping=true;for(const job of recoveries)void job.close();dailyUpdates.stop();server.runtimeReady=false;startupAbort.abort();
     server.close(async()=>{
       await server.startup;
       const results=await Promise.allSettled([server.cleanup,filter.stop(),supervisor.stop()]);

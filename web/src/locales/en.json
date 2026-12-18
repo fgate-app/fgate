@@ -2972,5 +2972,12 @@
   "Subscription updated; connection not yet confirmed": "Subscription updated; connection not yet confirmed",
   "The subscription contains no connections.": "The subscription contains no connections.",
   "Subscription preview cancelled.": "Subscription preview cancelled.",
-  "Could not restore routing after a failed subscription update. Check the routing engine and retry.": "Could not restore routing after a failed subscription update. Check the routing engine and retry."
+  "Could not restore routing after a failed subscription update. Check the routing engine and retry.": "Could not restore routing after a failed subscription update. Check the routing engine and retry.",
+  "Could not save the downloaded file.": "Could not save the downloaded file.",
+  "Could not remove the partial download.": "Could not remove the partial download.",
+  "Invalid download size limit.": "Invalid download size limit.",
+  "SSH response could not be read.": "SSH response could not be read.",
+  "System changes are unavailable while the system is stopping.": "System changes are unavailable while the system is stopping.",
+  "Password processing is busy. Try again shortly.": "Password processing is busy. Try again shortly.",
+  "Domain preset search is unavailable. Try again shortly.": "Domain preset search is unavailable. Try again shortly."
 }

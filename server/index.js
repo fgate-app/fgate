@@ -1,3 +1,4 @@
+import {isInterfaceOrigin} from './interface-origin.js';
 import {SubscriptionRecovery} from './subscription-recovery.js';
 import {setupServices} from '../shared/setup-services.js';
 import {setupGatewayId} from '../shared/setup-gateways.js';
@@ -93,7 +94,7 @@ import { statusesFor } from './dns-probe.js';
 import { FilterPolicy } from './filter-policy.js';
 import { buildNetworkPlan, listInterfaces, NetworkError, validateNetworkSetup } from './network.js';
 import { moduleCommand, applyLeases, applyNetwork, applyZapret, NetworkHelperError, networkStatus, networkRecoveryWarnings, stopNetwork, systemAction, zapretStatus, stopZapret } from './network-helper.js';
-import { useBackgroundDomainCatalog,domainCatalogPreparation,searchDomainPresets,domainListSnapshot,restoreDomainListSnapshot,domainListsStatus, domainListDomains, updateDomainLists } from './domain-lists.js';
+import { useBackgroundDomainCatalog,domainCatalogPreparation,createDomainPresetSearch,domainListSnapshot,restoreDomainListSnapshot,domainListsStatus, domainListDomains, updateDomainLists } from './domain-lists.js';
 export const modules = [
   ['mihomo','TUN и маршрутизация'], ['xray','VLESS / REALITY'], ['outline','Shadowsocks с prefix'], ['zapret','Обход DPI'], ['adguard','Фильтрация DNS'], ['domain-lists','Пресеты доменов'], ['diagnostic-blocklist','Diagnostic domain list'], ['frp','Обратный туннель VPS'],['lantern','Lantern proxy network'],['geph','Geph proxy network']
 ].map(([id,description]) => ({id, description, status:'unknown'}));
@@ -110,6 +111,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   let maintenanceBusy=false,activeWrites=0;let setupManager;const setupBootstrap=new SetupBootstrap();
   if(supervisor){supervisor.networkSetup ??= store.networkSettings();store.activeNetworkSettings=()=>supervisor.networkSetup;}
   const backups=new ConfigurationBackups(store);
+  const presetSearch=createDomainPresetSearch();
   recoverConfigurationFiles(store.db,backups.stateDir);
   const root = resolve('web/dist');
   let diagnosticRunning=false;
@@ -236,7 +238,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
     };
     try {
       if (!isAdminHost(req.headers.host)) return send(403,{error:"Only local access is allowed."});
-      if (req.headers.origin && !['http://'+req.headers.host,'http://127.0.0.1:5173','http://localhost:5173'].includes(req.headers.origin)) return send(403,{error:"Invalid request origin."});
+      if (!isInterfaceOrigin(req.headers.origin,req.headers.host)) return send(403,{error:"Invalid request origin."});
       const url = new URL(req.url,'http://localhost');
       let publicTarget=null;
       if(publicRequest){
@@ -263,6 +265,19 @@ export function createServer(store, { supervisor = null, filter = null, interfac
       actor=session?.username || null;
       if(url.pathname.startsWith('/api/configuration') && !bootstrapRestore && session?.role!=='admin')return send(session?403:401,{error:session?'Insufficient permissions.':'Please sign in.'});
       if(maintenanceBusy && !['POST /api/setup/apply','POST /api/setup/confirm','POST /api/setup/rollback'].includes(key) && (server.maintenancePending || !['GET','HEAD'].includes(req.method)))return send(503,{error:'System maintenance is in progress.'});
+      const anonymousRequest=['GET /api/health','GET /api/auth/session','POST /api/auth/setup','POST /api/auth/login'].includes(key);
+      if(url.pathname.startsWith('/api/') && !bootstrapRestore && !anonymousRequest) {
+        if(!session) return send(401,{error:"Please sign in."});
+        if(!requestAllowed(session,url.pathname,req.method))return send(403,{error:'Insufficient permissions.'});
+        if(!['GET','HEAD'].includes(req.method)) {
+          if(!publicUser && req.headers['x-csrf-token']!==session.csrf) return send(403,{error:"Invalid security token. Refresh the page."});
+          let permission='settings:write';
+          if((url.pathname.startsWith('/api/gateway-subscriptions') || url.pathname.startsWith('/api/profiles') || url.pathname.startsWith('/api/connection-groups') || url.pathname.startsWith('/api/connection-journal'))) permission='profiles:write';
+          if(url.pathname.startsWith('/api/users')) permission='users:write';
+          if(!url.pathname.startsWith('/api/auth/') && !roles[session.role].includes(permission)) return send(403,{error:"Insufficient permissions."});
+        }
+      }
+      if(key==='POST /api/auth/setup' && !auth.needsSetup())return send(409,{error:'An administrator has already been created.'});
       const body=await readJsonBody(req);
       const cookie=(value,age)=>res.setHeader('Set-Cookie',`fg_session=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}${process.env.FREEDOMGATE_SECURE_COOKIE==='1'?'; Secure':''}`);
       if(key==='GET /api/health'){const engine=supervisor?.status(),dns=filter?.status();return send(200,{ready:server.runtimeReady!==false && engine?.state!=='error' && engine?.xray?.state!=='error' && dns?.state!=='error'});}
@@ -278,17 +293,6 @@ export function createServer(store, { supervisor = null, filter = null, interfac
         actor=result.user.username;
         cookie(result.token,8*3600);
         return send(200,{user:result.user,csrf:result.csrf,permissions:roles[result.user.role]});
-      }
-      if(url.pathname.startsWith('/api/') && !bootstrapRestore) {
-        if(!session) return send(401,{error:"Please sign in."});
-        if(!requestAllowed(session,url.pathname,req.method))return send(403,{error:'Insufficient permissions.'});
-        if(!['GET','HEAD'].includes(req.method)) {
-          if(!publicUser && req.headers['x-csrf-token']!==session.csrf) return send(403,{error:"Invalid security token. Refresh the page."});
-          let permission='settings:write';
-          if((url.pathname.startsWith('/api/gateway-subscriptions') || url.pathname.startsWith('/api/profiles') || url.pathname.startsWith('/api/connection-groups') || url.pathname.startsWith('/api/connection-journal'))) permission='profiles:write';
-          if(url.pathname.startsWith('/api/users')) permission='users:write';
-          if(!url.pathname.startsWith('/api/auth/') && !roles[session.role].includes(permission)) return send(403,{error:"Insufficient permissions."});
-        }
       }
       if(key==='GET /api/auth/dashboard-preferences')return send(200,auth.dashboardPreferences(session.id));
       if(key==='PUT /api/auth/dashboard-preferences')return send(200,auth.saveDashboardPreferences(session.id,body));
@@ -363,7 +367,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
           // Serialize with deferred routing writes before capturing the safety copy.
           await inlineChanges.enqueue(()=>{});
           const safety=await backups.create();
-          inlineChanges.close();
+          await inlineChanges.close();
           try{
             await Promise.all([automaticGateways.close(),regionalGateways.close(),subscriptionRecovery.close(),gatewaySubscriptions.close(),accessPoints.close(),gatewayDeployments.close()]);
             await maintenanceRuntime.stop();
@@ -507,7 +511,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
         if(!bytes){res.setHeader('Cache-Control','no-store');res.setHeader('Retry-After','60');return send(503,{error:'Service icon is unavailable.'});}
         res.writeHead(200,{...headers,'Content-Type':{svg:'image/svg+xml',png:'image/png',webp:'image/webp'}[match[3]],'Content-Length':bytes.length,'Content-Security-Policy':"sandbox; default-src 'none'; style-src 'unsafe-inline'"});return res.end(bytes);
       }
-      if(key==='GET /api/domain-lists/search'){const presets=searchDomainPresets(url.searchParams.get('q'));return send(200,{presets,preparation:domainCatalogPreparation()});}
+      if(key==='GET /api/domain-lists/search'){const abort=new AbortController();const disconnected=()=>{if(!res.writableEnded)abort.abort();};res.once('close',disconnected);try{const presets=await presetSearch.search(url.searchParams.get('q'),{signal:abort.signal});if(!res.destroyed)return send(200,{presets,preparation:domainCatalogPreparation()});return;}catch(error){if(res.destroyed)return;throw error;}finally{res.removeListener('close',disconnected);}}
       if(key==='GET /api/domain-lists') return send(200,domainListsStatus());
       if(key==='POST /api/domain-lists/update') { try { return send(200,await refreshDomainLists()); } catch(error) { return send(502,{error:error.message}); } }
       if(req.method==='GET' && /^\/api\/domain-lists\/[\w!@%-]+$/.test(url.pathname)) { const id=decodeURIComponent(url.pathname.split('/').pop()); const domains=domainListDomains(id); return domains===null ? send(404,{error:"Preset not found."}) : send(200,{id,domains}); }
@@ -872,13 +876,14 @@ export function createServer(store, { supervisor = null, filter = null, interfac
       if(key==='GET /api/network') {
         const available=interfaces();
         const stored=store.networkSettings(available);
+        const present=setup=>roles[session.role].includes('settings:write') && sectionAllowed(session,'settings','edit') ? setup : {...setup,client:{...setup.client,password:''}};
         const recoveryWarnings=process.platform==='linux' && process.env.FREEDOMGATE_APPLY_NETWORK_ON_START==='1'?networkRecoveryWarnings(await networkStatus({timeout:1500}).catch(()=>null)):[];
-        if(!available.length) return send(200,{interfaces:[],setup:stored,plan:[],warnings:['No network interfaces were found on this host.']});
+        if(!available.length) return send(200,{interfaces:[],setup:present(stored),plan:[],warnings:['No network interfaces were found on this host.']});
         try {
           const setup=validateNetworkSetup(stored,available);
-          return send(200,{interfaces:available,setup,plan:buildNetworkPlan(setup),warnings:[...(setup.warnings||[]),...recoveryWarnings]});
+          return send(200,{interfaces:available,setup:present(setup),plan:buildNetworkPlan(setup),warnings:[...(setup.warnings||[]),...recoveryWarnings]});
         } catch(error) {
-          return send(200,{interfaces:available,setup:stored,plan:[],warnings:[error.message,...recoveryWarnings]});
+          return send(200,{interfaces:available,setup:present(stored),plan:[],warnings:[error.message,...recoveryWarnings]});
         }
       }
       if(key==='PUT /api/network')return await inlineChanges.enqueue(()=>{const available=interfaces(),setup=store.updateNetworkSettings(body,available);return send(200,{setup,plan:buildNetworkPlan(setup),interfaces:available});});
@@ -917,7 +922,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
       await serveInterface(req,res,url,root);
     } catch(error) {
       if(error.code===TRANSIT_DNS_ERROR)return send(400,{error:error.message,...dnsErrorDetails(error)});
-      if(error instanceof HttpError)return send(error.status,{error:error.message});
+      if(error instanceof HttpError)return send(error.status,{error:error.message,...(['KDF_BUSY','CHANGES_QUEUE_CLOSED'].includes(error.code)?{code:error.code}:{})});
       if(error instanceof AccessPointError)return send(error.status,{error:error.message});
       if(error instanceof AuthError) return send(error.status,{error:error.message});
       if(error instanceof ValidationError) return send(400,{error:error.message});
@@ -942,7 +947,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   server.recoverSetup=()=>setupManager.recover();
   server.refreshDomainCatalog=()=>inlineChanges.enqueue(async()=>{if(maintenanceBusy || server.maintenancePending)return;return refreshDomainRouting(store,()=>routeChange(()=>{}));});
   server.cleanup=Promise.resolve();
-  server.once('close',()=>{server.cleanup=Promise.allSettled([automaticGateways.close(),regionalGateways.close(),subscriptionRecovery.close(),accessPoints.close(),gatewayDeployments.close(),gatewaySubscriptions.close()]);});
+  server.once('close',()=>{server.cleanup=Promise.allSettled([presetSearch.close(),inlineChanges.close(),automaticGateways.close(),regionalGateways.close(),subscriptionRecovery.close(),accessPoints.close(),gatewayDeployments.close(),gatewaySubscriptions.close()]);});
   return server;
 }
 if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {

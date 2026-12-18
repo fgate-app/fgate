@@ -404,10 +404,9 @@ export class MihomoSupervisor {
   }
 
   // Serialised: two saves in a row must not restart the engine twice in parallel.
-  apply(settings,{recovery=false}={}) {
-    if(!recovery)this.onExplicitStart?.();
-    this.recoveryWanted=true;
-    const run = () => this.#apply(settings);
+  apply(settings,{recovery=false,isCurrent=()=>true}={}) {
+    if(!recovery){this.onExplicitStart?.();this.recoveryWanted=true;}
+    const run = () => recovery && (this.recoveryWanted===false || !isCurrent())?{ok:true,cancelled:true}:this.#apply(settings);
     this.queue = this.queue.then(run, run);
     return this.queue;
   }

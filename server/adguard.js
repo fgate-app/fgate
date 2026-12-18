@@ -229,10 +229,9 @@ export class AdGuardSupervisor {
     return this.queue;
   }
 
-  apply({recovery=false}={}) {
-    if(!recovery)this.onExplicitStart?.();
-    this.recoveryWanted=true;
-    const run = () => this.#apply();
+  apply({recovery=false,isCurrent=()=>true}={}) {
+    if(!recovery){this.onExplicitStart?.();this.recoveryWanted=true;}
+    const run = () => recovery && (this.recoveryWanted===false || !isCurrent())?{ok:true,cancelled:true}:this.#apply();
     this.queue = this.queue.then(run, run);
     return this.queue;
   }

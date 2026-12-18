@@ -1,3 +1,4 @@
+import {subscriptionSettings as settings} from './subscription-settings.js';
 import {connectionGroupContains} from '../shared/connection-groups.js';
 import {randomUUID,createHash} from 'node:crypto';
 import {dirname} from 'node:path';
@@ -10,7 +11,7 @@ import {resourceUrl} from './resource-fetch.js';
 import {transaction} from './database.js';
 const RESTORE_FAILURE='Could not restore routing after a failed subscription update. Check the routing engine and retry.';
 const fail=(message,status=400)=>{throw Object.assign(new PublicError(message),{status});};
-function settings(input){if(!input || typeof input!=='object' || input.enabled!==undefined && typeof input.enabled!=='boolean')fail('Select a valid subscription update interval.');const name=String(input.name || '').trim(),intervalHours=Number(input.intervalHours ?? 6);if(!name || name.length>100)fail('Enter a subscription name up to 100 characters.');if(![1,6,12,24].includes(intervalHours))fail('Select a valid subscription update interval.');return {name,intervalHours,enabled:input.enabled!==false};}
+
 const publicRow=row=>({id:row.id,name:row.name,origin:new URL(row.secrets.url).origin,intervalHours:row.intervalHours || 6,enabled:row.enabled!==false,updatedAt:row.updatedAt || null,nextAt:row.nextAt || null,error:row.error || null,count:row.members.length,configCount:Array.isArray(row.secrets.records)?row.secrets.records.length:row.members.length,missing:row.members.filter(m=>m.missing).length});
 // Compare normalized connection data without the provider's display label.
 // Sorting object keys makes JSON/YAML key order irrelevant; arrays retain order.

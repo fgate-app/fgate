@@ -3089,5 +3089,12 @@
   "Subscription updated; connection not yet confirmed": "订阅已更新，尚未确认连接恢复",
   "The subscription contains no connections.": "订阅不包含任何配置。",
   "Subscription preview cancelled.": "订阅预览已取消。",
-  "Could not restore routing after a failed subscription update. Check the routing engine and retry.": "订阅更新失败后无法恢复路由。请检查路由引擎后重试。"
+  "Could not restore routing after a failed subscription update. Check the routing engine and retry.": "订阅更新失败后无法恢复路由。请检查路由引擎后重试。",
+  "Could not save the downloaded file.": "无法保存下载的文件。",
+  "Could not remove the partial download.": "无法删除未完成的下载。",
+  "Invalid download size limit.": "下载大小限制无效。",
+  "SSH response could not be read.": "无法读取 SSH 响应。",
+  "System changes are unavailable while the system is stopping.": "系统停止期间无法进行更改。",
+  "Password processing is busy. Try again shortly.": "系统正忙于处理密码，请稍后重试。",
+  "Domain preset search is unavailable. Try again shortly.": "域名预设搜索暂时不可用，请稍后重试。"
 }

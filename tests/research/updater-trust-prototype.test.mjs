@@ -1,0 +1,16 @@
+// Research-only integrity/repair prototype. No production cache is touched.
+import test from 'node:test';import assert from 'node:assert/strict';import {mkdtempSync,writeFileSync,readFileSync,chmodSync,lstatSync,existsSync,renameSync,rmSync,symlinkSync} from 'node:fs';import {join} from 'node:path';import {tmpdir} from 'node:os';import {createHash,randomUUID} from 'node:crypto';import {execFileSync} from 'node:child_process';
+const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
+function trustedBytes(path,digest){const info=lstatSync(path);if(!info.isFile()||info.isSymbolicLink()||info.mode&0o022)throw Error('Unsafe runtime material');const bytes=readFileSync(path);if(sha(bytes)!==digest)throw Error('Unverified runtime material');return bytes;}
+function prepare(cache,source,digest){
+ const bytes=trustedBytes(source,digest);try{trustedBytes(cache,digest);return {repaired:false};}catch{}
+ const pending=cache+'.pending-'+randomUUID();try{writeFileSync(pending,bytes,{mode:0o755,flag:'wx',flush:true});trustedBytes(pending,digest);renameSync(pending,cache);return {repaired:true};}finally{rmSync(pending,{force:true});}
+}
+function fixture(action){const dir=mkdtempSync(join(tmpdir(),'fg-updater-trust-'));try{action(dir);}finally{rmSync(dir,{recursive:true,force:true});}}
+test('version output alone executes untrusted cache; trusted repair rejects it before any execution',()=>fixture(dir=>{
+ const good=join(dir,'trusted'),cache=join(dir,'node'),badMarker=join(dir,'bad-ran'),goodMarker=join(dir,'good-ran'),goodBytes=Buffer.from('#!/bin/sh\nprintf ok > "'+goodMarker+'"\nprintf "v26.8.1\\n"\n'),bad=Buffer.from('#!/bin/sh\nprintf bad > "'+badMarker+'"\nprintf "v26.8.1\\n"\n');
+ writeFileSync(good,goodBytes,{mode:0o755});writeFileSync(cache,bad,{mode:0o755});assert.equal(execFileSync(cache,['--version'],{encoding:'utf8'}).trim(),'v26.8.1');assert.equal(existsSync(badMarker),true);rmSync(badMarker);
+ writeFileSync(cache+'.json',JSON.stringify({sha256:sha(bad)}));assert.deepEqual(prepare(cache,good,sha(goodBytes)),{repaired:true});assert.equal(existsSync(badMarker),false);assert.equal(execFileSync(cache,['--version'],{encoding:'utf8'}).trim(),'v26.8.1');assert.equal(existsSync(goodMarker),true);assert.equal(existsSync(badMarker),false);
+}));
+test('untrusted repair source never replaces cache or runs either candidate',()=>fixture(dir=>{const good=join(dir,'source'),cache=join(dir,'node');writeFileSync(good,'corrupt',{mode:0o755});writeFileSync(cache,'old',{mode:0o755});assert.throws(()=>prepare(cache,good,sha(Buffer.from('expected'))),/Unverified/);assert.equal(readFileSync(cache,'utf8'),'old');}));
+test('regular file/mode validation rejects symlink and writable source; correct cache reused',()=>fixture(dir=>{const good=join(dir,'source'),cache=join(dir,'node'),bytes=Buffer.from('fixture');writeFileSync(good,bytes,{mode:0o755});writeFileSync(cache,bytes,{mode:0o755});assert.equal(prepare(cache,good,sha(bytes)).repaired,false);rmSync(good);symlinkSync(cache,good);assert.throws(()=>prepare(cache,good,sha(bytes)),/Unsafe/);rmSync(good);writeFileSync(good,bytes,{mode:0o777});chmodSync(good,0o777);assert.throws(()=>prepare(cache,good,sha(bytes)),/Unsafe/);}));

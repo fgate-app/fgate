@@ -1,3 +1,5 @@
+import {OUTLINE_PREFIX} from '../../shared/outline-prefix.js';
+const outlinePrefixHex=Buffer.from(OUTLINE_PREFIX,'latin1').toString('hex');
 // External Outline SDK client for cloud-relay-smoke.mjs (EXTERNAL_READY mode).
 // Usage: node ... /private/client.json [admin@test-gateway gateway-pid]
 import {readFileSync,mkdtempSync,writeFileSync,rmSync} from 'node:fs';
@@ -7,7 +9,7 @@ import {outlineBinary} from '../../server/ss-profile.js';
 import {unusedPort} from '../../server/xray.js';
 import {execute} from '../../server/access-points/ssh.js';
 const config=JSON.parse(readFileSync(process.argv[2])),folder=mkdtempSync(join(tmpdir(),'fg-cloud-client-'));
-const port=await unusedPort();config.port=port;config.node.prefix_hex='16030100a80101';
+const port=await unusedPort();config.port=port;config.node.prefix_hex=outlinePrefixHex;
 writeFileSync(join(folder,'client.json'),JSON.stringify(config),{mode:0o600});
 const child=spawn(outlineBinary(),[join(folder,'client.json')],{stdio:'ignore'});
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));

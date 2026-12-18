@@ -2,7 +2,7 @@ import {isIP} from 'node:net';
 import {randomUUID,randomBytes,generateKeyPairSync} from 'node:crypto';
 import {AccessPointError} from '../access-points/model.js';
 import {fingerprint} from '../access-points/ssh.js';
-export function newDeployment(input){
+export function normalizeDeployment(input){
  const name=String(input.name || '').trim(),host=String(input.host || '').trim(),username=String(input.username || 'root').trim();
  const sshPort=Number(input.sshPort ?? 22),publicPort=Number(input.publicPort ?? 443),protocol=input.protocol;
  if(!name || name.length>100)throw new AccessPointError('Specify a name of up to 100 characters.');
@@ -12,8 +12,11 @@ export function newDeployment(input){
  if(!['vless','shadowsocks'].includes(protocol))throw new AccessPointError('Select a supported VPN protocol.');
  const serverName=String(input.serverName || 'www.microsoft.com').trim().toLowerCase();
  if(protocol==='vless' && !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(serverName))throw new AccessPointError('Enter a valid REALITY server name.');
- const credentials=sshCredentials(input),keys=generateKeyPairSync('x25519');
- return {id:randomUUID(),name,host,username,sshPort,publicPort,protocol,serverName:protocol==='vless'?serverName:null,hostKey:input.hostKey,fingerprint:input.fingerprint,createdAt:new Date().toISOString(),state:'pending',stage:'checking',profileId:null,error:null,secrets:{...credentials,realityPrivate:keys.privateKey.export({format:'jwk'}).d,realityPublic:keys.publicKey.export({format:'jwk'}).x,shortId:randomBytes(8).toString('hex'),clientId:randomUUID(),password:randomBytes(32).toString('base64url')}};
+ return {name,host,username,sshPort,publicPort,protocol,serverName:protocol==='vless'?serverName:null};
+}
+export function newDeployment(input){
+ const settings=normalizeDeployment(input),credentials=sshCredentials(input),keys=generateKeyPairSync('x25519');
+ return {id:randomUUID(),...settings,hostKey:input.hostKey,fingerprint:input.fingerprint,createdAt:new Date().toISOString(),state:'pending',stage:'checking',profileId:null,error:null,secrets:{...credentials,realityPrivate:keys.privateKey.export({format:'jwk'}).d,realityPublic:keys.publicKey.export({format:'jwk'}).x,shortId:randomBytes(8).toString('hex'),clientId:randomUUID(),password:randomBytes(32).toString('base64url')}};
 }
 export function sshCredentials(input){
  if(fingerprint(input.hostKey)!==input.fingerprint)throw new AccessPointError('SSH fingerprint mismatch.');
