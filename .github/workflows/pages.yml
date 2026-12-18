@@ -12,7 +12,10 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      PAGES_ARTIFACT_NAME: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
     permissions:
+      actions: read
       pages: write
       id-token: write
     environment:
@@ -34,7 +37,37 @@ jobs:
           cp docs/images/*.png _site/assets/
       - uses: actions/upload-pages-artifact@v3
         with:
+          name: ${{ env.PAGES_ARTIFACT_NAME }}
           path: _site
+      - name: Wait for Pages artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'NODE'
+          const url = new URL(`${process.env.GITHUB_API_URL}/repos/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}/artifacts`);
+          url.searchParams.set('name', process.env.PAGES_ARTIFACT_NAME);
+          url.searchParams.set('per_page', '100');
+          const deadline = Date.now() + 60000;
+          for (let attempt = 0; attempt < 30; attempt++) {
+            const response = await fetch(url, {
+              headers: {Authorization: `Bearer ${process.env.GH_TOKEN}`, Accept: 'application/vnd.github+json'},
+              signal: AbortSignal.timeout(Math.min(5000, Math.max(1, deadline - Date.now())))
+            });
+            if (!response.ok) throw new Error(`Pages artifact lookup failed: HTTP ${response.status}`);
+            const {artifacts} = await response.json();
+            if (!Array.isArray(artifacts)) throw new Error('Invalid Pages artifact response.');
+            const matches = artifacts.filter(row => row.name === process.env.PAGES_ARTIFACT_NAME && !row.expired);
+            if (matches.length > 1) throw new Error('Multiple artifacts found for this Pages attempt.');
+            if (matches.length === 1) {
+              console.log('Pages artifact is available.');
+              break;
+            }
+            if (attempt === 29 || Date.now() >= deadline) throw new Error('Pages artifact did not become available in time.');
+            await new Promise(resolve => setTimeout(resolve, Math.min(2000, Math.max(0, deadline - Date.now()))));
+          }
+          NODE
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT_NAME }}
