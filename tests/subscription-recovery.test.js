@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync,readFileSync,statSync} from 'node:fs';
+import {mkdtempSync,rmSync,readFileSync,statSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {Store} from '../server/store.js';
@@ -131,3 +131,51 @@ test('semantically unchanged JSON retains live bytes and health fingerprints whi
   const before=f.store.profileSnapshot(f.id),applies=f.applies();f.set(JSON.stringify({proxies:[Object.fromEntries(Object.entries(proxy).reverse())]}));f.advance();f.fail();await f.recovery.tick();assert.equal(f.state(),'unchanged');assert.equal(f.applies(),applies);assert.deepEqual(f.store.profileSnapshot(f.id),before);const calls=f.calls();f.advance();f.fail();await f.recovery.tick();assert.equal(f.calls(),calls+1,'unchanged cache must not make future health appear to belong to another config');assert.equal(f.applies(),applies);
  },{initialBody:JSON.stringify({proxies:[proxy]})});
 });
+
+
+test('unchanged subscription recovers its status on fresh cached health without another download',()=>fixture(async f=>{
+ f.advance();f.fail();await f.recovery.tick();assert.equal(f.state(),'unchanged');const calls=f.calls();
+ f.metrics.set(f.id,{httpStatus:'ok',measuredAt:new Date(f.now()).toISOString()});await f.recovery.tick();assert.equal(f.state(),'unchanged');
+ f.advance(60000);f.metrics.set(f.id,{httpStatus:'ok',measuredAt:new Date(f.now()).toISOString()});await f.recovery.tick();assert.equal(f.state(),'recovered');assert.equal(f.calls(),calls);
+}));
+
+test('manual subscription edits clear stale recovery overlays while preserving same-source cooldown',()=>fixture(async f=>{
+ f.advance();f.fail();await f.recovery.tick();const attempts=f.recovery.entry(f.service.repository.get(f.source.id)).lastAttempt;let details=f.service.details(f.source.id);
+ await f.service.configure(f.source.id,{name:'Renamed',url:details.url,intervalHours:12,enabled:true,states:details.records.map(r=>({key:r.key,enabled:r.enabled}))});assert.equal(f.state(),undefined);assert.equal(f.recovery.entry(f.service.repository.get(f.source.id)).lastAttempt,attempts);assert.equal(f.recovery.allowed(f.service.repository.get(f.source.id)),false);
+ f.advance();f.fail();await f.recovery.tick();assert.equal(f.state(),'unchanged');
+ const preview=await f.service.preview({id:f.source.id,name:'New source',url:'https://new-source.example.com/SECRET',intervalHours:6});details=f.service.details(f.source.id);
+ await f.service.configure(f.source.id,{name:'New source',url:'https://new-source.example.com/SECRET',intervalHours:6,enabled:true,token:preview.token,states:details.records.map(r=>({key:r.key,enabled:r.enabled}))});assert.equal(f.state(),undefined);assert.equal(f.recovery.entries.has(f.source.id),false);
+}));
+
+test('subscription and member deletion clear recovery immediately without relying on a running engine',()=>fixture(async f=>{
+ f.advance();f.fail();await f.recovery.tick();assert.equal(f.state(),'unchanged');await f.service.removeGateway(f.id);assert.equal(f.state(),undefined);
+ const row=f.service.repository.get(f.source.id);assert.equal(row.members.length,0);f.recovery.entries.set(row.id,{id:row.id,state:'failed',source:{count:1}});f.sup.recoveryWanted=false;f.service.remove(row.id);assert.equal(f.state(),undefined);assert.equal(f.recovery.entries.has(row.id),false);
+}));
+
+test('invalid runtime elements do not discard a valid persisted subscription backoff',()=>fixture(async f=>{
+ for(const interval of [360000,360000,660000]){f.advance(interval);f.fail();await f.recovery.tick();}
+ const path=join(f.dir,'subscription-recovery.json'),state=JSON.parse(readFileSync(path,'utf8')),entry=state.entries[0],calls=f.calls();assert.equal(entry.attempts,3);
+ state.entries=[null,{...entry,id:'invalid',nextAt:-1},...state.entries];writeFileSync(path,JSON.stringify(state));await f.restart();f.advance(360000);f.fail();await f.recovery.tick();assert.equal(f.calls(),calls);assert.equal(f.recovery.entry(f.service.repository.get(f.source.id)).nextAt,entry.nextAt);
+}));
+
+test('never-attempted failing subscriptions precede an eligible repeated failure without extra downloads',()=>fixture(async f=>{
+ f.advance();f.fail();await f.recovery.tick();const last=f.recovery.entry(f.service.repository.get(f.source.id)).lastAttempt;
+ const preview=await f.service.preview({name:'Second',url:'https://second.example.com/SECRET',intervalHours:6}),source=await f.service.save(null,{token:preview.token,selected:preview.selected}),id=f.service.repository.get(source.id).members[0].profileId;f.store.updateProfile(id,{enabled:true});f.routes();
+ f.advance();f.fail([f.id,id]);const before=f.calls();await f.recovery.tick();assert.equal(f.calls(),before+1);assert.equal(f.recovery.entry(f.service.repository.get(f.source.id)).lastAttempt,last);assert.equal(f.recovery.entry(f.service.repository.get(source.id)).lastAttempt,f.now());
+}));
+
+test('fresh success from a later wrapper configuration is not attributed to an earlier automatic update',()=>fixture(async f=>{
+ f.advance();f.fail();f.set('socks5://new.example.com:1080#VPN');await f.recovery.tick();assert.equal(f.state(),'checking');
+ const wrapper=f.store.importProfile({value:'socks5://wrapper.example.com:1080#Wrapper'});f.store.updateProfile(wrapper.id,{enabled:true});f.store.updateProfile(f.id,{gatewayId:wrapper.id});f.routes();f.advance(60000);f.metrics.set(f.id,{httpStatus:'ok',measuredAt:new Date(f.now()).toISOString()});await f.recovery.tick();assert.equal(f.state(),'checking');
+ f.advance(300000);f.metrics.set(f.id,{httpStatus:'ok',measuredAt:new Date(f.now()).toISOString()});await f.recovery.tick();assert.equal(f.state(),'unconfirmed');
+}));
+
+test('failed routing rollback surfaces its actual failure while restoring stored subscription configs',()=>fixture(async f=>{
+ const before=f.store.profileSnapshot(f.id);f.advance();f.fail();f.set('socks5://new.example.com:1080#VPN');let applies=0;f.service.apply=async()=>{applies++;throw Error('Private transport details');};await f.recovery.tick();assert.equal(applies,2);assert.equal(f.state(),'failed');assert.match(f.recovery.snapshot()[f.source.id].error,/Could not restore routing/);assert.deepEqual(f.store.profileSnapshot(f.id),before);assert.ok(!JSON.stringify(f.recovery.snapshot()).includes('Private transport'));
+}));
+
+
+test('long-running subscription preview keeps its reserved slot while another preview prunes expired tokens',()=>fixture(async f=>{
+ let started,release,calls=0;const ready=new Promise(resolve=>started=resolve),wait=new Promise(resolve=>release=resolve);f.service.probeLocation=async()=>{if(++calls===1){started();await wait;}return {countryCode:'US'};};
+ const slow=f.service.preview({name:'Slow',url:'https://slow.example.com/source'});await ready;f.advance(360000);const fast=await f.service.preview({name:'Fast',url:'https://fast.example.com/source'});assert.ok(f.service.previews.has(fast.token));release();const result=await slow;assert.ok(f.service.previews.has(result.token));assert.equal(f.service.previews.get(result.token).pending,false);assert.equal(f.service.previews.size,2);
+}));

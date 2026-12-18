@@ -2970,5 +2970,7 @@
   "Subscription has not changed; retry postponed": "Подписка не изменилась, повторная попытка отложена",
   "Could not update subscription; previous configurations kept": "Не удалось обновить подписку, прежние конфиги сохранены",
   "Subscription updated; connection not yet confirmed": "Подписка обновлена, работа соединения пока не подтверждена",
-  "The subscription contains no connections.": "В подписке нет конфигураций."
+  "The subscription contains no connections.": "В подписке нет конфигураций.",
+  "Subscription preview cancelled.": "Предпросмотр подписки отменён.",
+  "Could not restore routing after a failed subscription update. Check the routing engine and retry.": "Не удалось восстановить маршрутизацию после сбоя обновления подписки. Проверьте работу движка маршрутизации и повторите попытку."
 }

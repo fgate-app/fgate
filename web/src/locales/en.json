@@ -2970,5 +2970,7 @@
   "Subscription has not changed; retry postponed": "Subscription has not changed; retry postponed",
   "Could not update subscription; previous configurations kept": "Could not update subscription; previous configurations kept",
   "Subscription updated; connection not yet confirmed": "Subscription updated; connection not yet confirmed",
-  "The subscription contains no connections.": "The subscription contains no connections."
+  "The subscription contains no connections.": "The subscription contains no connections.",
+  "Subscription preview cancelled.": "Subscription preview cancelled.",
+  "Could not restore routing after a failed subscription update. Check the routing engine and retry.": "Could not restore routing after a failed subscription update. Check the routing engine and retry."
 }

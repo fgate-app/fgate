@@ -3087,5 +3087,7 @@
   "Subscription has not changed; retry postponed": "订阅未更改，已推迟重试",
   "Could not update subscription; previous configurations kept": "无法更新订阅，已保留原有配置",
   "Subscription updated; connection not yet confirmed": "订阅已更新，尚未确认连接恢复",
-  "The subscription contains no connections.": "订阅不包含任何配置。"
+  "The subscription contains no connections.": "订阅不包含任何配置。",
+  "Subscription preview cancelled.": "订阅预览已取消。",
+  "Could not restore routing after a failed subscription update. Check the routing engine and retry.": "订阅更新失败后无法恢复路由。请检查路由引擎后重试。"
 }

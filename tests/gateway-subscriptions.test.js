@@ -153,3 +153,23 @@ test('subscription cannot disappear during a pending gateway deletion and locks 
  let release,started;const ready=new Promise(resolve=>{started=resolve;});service.apply=()=>new Promise(resolve=>{release=resolve;started();});
  const removal=service.removeGateway(id);await ready;assert.throws(()=>service.remove(source.id),/already updating/);release();assert.equal(await removal,true);assert.equal(service.busy.has(source.id),false);service.remove(source.id);assert.equal(service.list().length,0);
 }));
+
+
+test('cancelled and invalid previews release reserved slots before retrying',()=>fixture(async({service})=>{
+ for(let index=0;index<22;index++){
+  const controller=new AbortController();service.probeLocation=async()=>{controller.abort();throw Error('Cancelled fixture probe');};
+  await assert.rejects(service.preview({name:'Fixture',url:'https://example.com/TOKEN'},{signal:controller.signal}));assert.equal(service.previews.size,0);
+ }
+ service.probeLocation=null;
+ await assert.rejects(service.preview({id:'missing-source',name:'Fixture',url:'https://example.com/TOKEN'}),/Subscription not found/);assert.equal(service.previews.size,0);
+ assert.ok((await preview(service)).token);assert.equal(service.previews.size,1);
+}));
+
+test('shutdown during location preview cannot publish a late token',()=>fixture(async({service})=>{
+ let started,release;const ready=new Promise(resolve=>started=resolve),waiting=new Promise(resolve=>release=resolve);service.probeLocation=async()=>{started();await waiting;return {countryCode:'US'};};
+ const pending=preview(service);await ready;const closed=service.close();release();await assert.rejects(pending);await closed;assert.equal(service.previews.size,0);
+}));
+
+test('subscription observer failure cannot undo a successfully applied update',()=>fixture(async({service,store,set})=>{
+ const p=await preview(service),source=await service.save(null,{token:p.token,selected:p.selected}),id=service.repository.get(source.id).members[0].profileId;service.onChange=()=>{throw Error('Observer failure');};set(vless().replace('proxy.example.com','updated.example.com'));await service.refresh(source.id);assert.ok(store.profileSnapshot(id).config.config.includes('updated.example.com'));assert.equal(service.repository.get(source.id).error,null);
+}));
