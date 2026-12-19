@@ -2979,5 +2979,11 @@
   "SSH response could not be read.": "SSH response could not be read.",
   "System changes are unavailable while the system is stopping.": "System changes are unavailable while the system is stopping.",
   "Password processing is busy. Try again shortly.": "Password processing is busy. Try again shortly.",
-  "Domain preset search is unavailable. Try again shortly.": "Domain preset search is unavailable. Try again shortly."
+  "Domain preset search is unavailable. Try again shortly.": "Domain preset search is unavailable. Try again shortly.",
+  "Track device state": "Track device state",
+  "Track whether this device is online and whether its assigned gateway is available. Enable device notifications in Telegram settings to receive messages.": "Track whether this device is online and whether its assigned gateway is available. Enable device notifications in Telegram settings to receive messages.",
+  "Device and gateway state changes": "Device and gateway state changes",
+  "Send notifications for devices with state tracking enabled, including when their assigned gateway becomes unavailable or recovers.": "Send notifications for devices with state tracking enabled, including when their assigned gateway becomes unavailable or recovers.",
+  "Invalid device tracking preference.": "Invalid device tracking preference.",
+  "Device tracking limit reached.": "Device tracking limit reached."
 }

@@ -3096,5 +3096,11 @@
   "SSH response could not be read.": "无法读取 SSH 响应。",
   "System changes are unavailable while the system is stopping.": "系统停止期间无法进行更改。",
   "Password processing is busy. Try again shortly.": "系统正忙于处理密码，请稍后重试。",
-  "Domain preset search is unavailable. Try again shortly.": "域名预设搜索暂时不可用，请稍后重试。"
+  "Domain preset search is unavailable. Try again shortly.": "域名预设搜索暂时不可用，请稍后重试。",
+  "Track device state": "跟踪设备状态",
+  "Track whether this device is online and whether its assigned gateway is available. Enable device notifications in Telegram settings to receive messages.": "跟踪设备是否在线以及分配给它的网关是否可用。要接收消息，请在 Telegram 设置中启用设备通知。",
+  "Device and gateway state changes": "设备及其网关的状态变化",
+  "Send notifications for devices with state tracking enabled, including when their assigned gateway becomes unavailable or recovers.": "为已启用状态跟踪的设备发送通知，包括分配的网关不可用或恢复时。",
+  "Invalid device tracking preference.": "设备跟踪设置无效。",
+  "Device tracking limit reached.": "已达到设备跟踪数量上限。"
 }

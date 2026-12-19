@@ -74,7 +74,7 @@ An administrator starts updates under Settings → Modules and Integrations. The
 
 ## Telegram notifications
 
-An administrator configures the bot under Settings → Telegram. Create a bot with @BotFather, open a conversation and send `/start`. Enter its token, find the chat with the detection button or enter its ID, select events and save. Then send a test notification.
+An administrator configures the bot under Settings → Telegram. Create a bot with @BotFather, open a conversation and send `/start`. Enter its token, select the chat from the recipient suggestions or enter its ID, select events and save. Then send a test notification.
 
 Tests go only to the saved recipient. Restoring a backup disables the integration until explicitly enabled. The bot sends notifications rather than system management commands; delivery requires internet access.
 
@@ -83,3 +83,9 @@ Tests go only to the saved recipient. Restoring a backup disables the integratio
 Create scoped, expiring tokens under Settings → API for your scripts. The [OpenAPI contract](../server/public-api.openapi.json) describes operations and request examples. Treat a token like a password.
 
 When the panel is served through your HTTPS reverse proxy, configure it to preserve the browser Host and enable secure cookies on the service. Session and request protection remain required. During unusually heavy login or backup activity, a temporary busy response may ask you to retry shortly.
+
+### Device notifications
+
+Enable “Track device state” in the device dialog, then select “Device and gateway state changes” under Settings → Telegram → Events. This works for devices on FreedomGate's own network and for transit devices. Messages report confirmed changes in presence and availability of the gateway or group explicitly assigned to the device. A shared gateway outage is combined into one notification for the affected tracked devices.
+
+When a device does not answer network checks and evidence is insufficient, it is not declared offline. Transit devices are identified by IP: reserve their address on your home router so it cannot be reassigned. Enabling notifications establishes a baseline without replaying past events. After restoring a backup, enable Telegram again.

@@ -77,7 +77,8 @@ function savePin(payload) {
         body: JSON.stringify({
           ...(!transit?{mac: pinDialog.value.client.mac}:{}),
           ip: payload.ip,
-          hostname: payload.hostname
+          hostname: payload.hostname,
+          trackState:payload.trackState
         })
       });
 

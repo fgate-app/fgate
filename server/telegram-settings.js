@@ -1,9 +1,9 @@
 import {dirname} from 'node:path';
 import {AccessPointRepository} from './access-points/repository.js';
 import {HttpError} from './http.js';
-export const telegramCategories=['gateways','services','cloud','updates','backups'];
+export const telegramCategories=['gateways','services','cloud','updates','backups','devices'];
 export const isTelegramChatId=value=>typeof value==='string' && /^-?[0-9]{1,20}$/.test(value);
-export const telegramDefaults={enabled:false,systemName:'FreedomGate',chatId:'',language:'en',categories:telegramCategories};
+export const telegramDefaults={enabled:false,systemName:'FreedomGate',chatId:'',language:'en',categories:telegramCategories.filter(key=>key!=='devices')};
 export function normalizeTelegram(input={}){
  if(!input || typeof input!=='object' || Array.isArray(input))throw new HttpError(400,'Invalid Telegram settings.');
  const value={...telegramDefaults,...input};
@@ -26,7 +26,7 @@ export function readTelegram(repo){
  const saved=repo.all().find(x=>x.id==='settings');
  if(!saved)return normalizeTelegram();
  const language=['en','ru','zh'].includes(saved.language)?saved.language:'en';
- const categories=Array.isArray(saved.categories)?saved.categories.filter(x=>telegramCategories.includes(x)):telegramCategories;
+ const categories=Array.isArray(saved.categories)?saved.categories.filter(x=>telegramCategories.includes(x)):telegramDefaults.categories;
  try{return normalizeTelegram({...saved,language,categories});}
  catch{return normalizeTelegram();} // Invalid stored configuration must fail closed, not stop the host.
 }

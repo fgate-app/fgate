@@ -1,3 +1,5 @@
+import {DeviceStateMonitor} from './device-state-monitor.js';
+import {deviceTrackingId} from '../shared/device-tracking.js';
 import {isInterfaceOrigin} from './interface-origin.js';
 import {SubscriptionRecovery} from './subscription-recovery.js';
 import {setupServices} from '../shared/setup-services.js';
@@ -79,7 +81,7 @@ import {gatewayEditor} from './gateway-editor.js';
 import {auditAction,moduleAuditDetail} from '../shared/event-log.js';
 import {AccessPointService} from './access-points/service.js';
 import {AccessPointError} from './access-points/model.js';
-import {clientPresence,clientActivity} from './client-status.js';
+import {createClientPresenceCache,clientActivity} from './client-status.js';
 import {createDashboardTraffic,connectedDeviceCount} from './dashboard.js';
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
@@ -139,8 +141,9 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   const inlineChanges=new InlineChanges(async()=>{await filterPolicy.change(()=>{});await applyRoutesIfReady(store,supervisor);},{delay:inlineDelay,onSettled:status=>apiOperations.settle(status)});
   const resourceDownload=resourceFetch || createResourceFetch({gateways:()=>downloadGateways(store,supervisor)});
   const serviceIcons=new ServiceIconCache({fetchImpl:resourceDownload,...iconOptions});
+  const deviceStateMonitor=new DeviceStateMonitor({now:telegramOptions.now,...telegramOptions.deviceMonitor});
   const telegram=new TelegramNotifications(store,{fetchImpl:resourceDownload,...telegramOptions});
-  const telegramTimer=setInterval(()=>{if(!maintenanceBusy)telegram.tick(n=>observeTelegramRuntime(n,{store,supervisor,filter,accessPoints,modulesHelper:async()=>{const result=await modulesHelper('status');if(result.ok)result.modules.push(domainUpdates.snapshot(),diagnosticListUpdates.snapshot(),cdnUpdates.snapshot());return result;},networkStatus:process.platform==='linux'?networkStatus:null})).catch(()=>{});},5000);telegramTimer.unref();
+  const telegramTimer=setInterval(()=>{if(!maintenanceBusy)telegram.tick(async n=>{await deviceStateMonitor.tick(n,{store,supervisor,setup:clientSetup,clients:()=>localClients({includeTraffic:false})});return observeTelegramRuntime(n,{store,supervisor,filter,accessPoints,modulesHelper:async()=>{const result=await modulesHelper('status');if(result.ok)result.modules.push(domainUpdates.snapshot(),diagnosticListUpdates.snapshot(),cdnUpdates.snapshot());return result;},networkStatus:process.platform==='linux'?networkStatus:null});}).catch(()=>{});},5000);telegramTimer.unref();
   diagnosticBlocklist ||= new DiagnosticBlocklist({fetchImpl:diagnosticListFetch || resourceDownload});
   const gatewaySubscriptions=new GatewaySubscriptions(store,{now:subscriptionRecoveryOptions.now || Date.now,fetchImpl:resourceDownload,probeLocation:createSubscriptionLocationProbe({egressFor:()=>{const direct=store.profiles().find(p=>p.engine==='direct'),endpoint=direct && supervisor?.locationEndpoints?.get(direct.id);return endpoint?{port:endpoint.port,username:'fg-geo',password:endpoint.secret}:null;}}),knownLocation:id=>{const profile=store.profiles().find(p=>p.id===id),value=profile && supervisor?.gatewayLocations?.get(profile);return value?.status==='ok'?{countryCode:value.countryCode}:null;},serialize:action=>inlineChanges.enqueue(action),apply:()=>applyRoutesIfReady(store,supervisor),validate:snapshot=>assertNoResolvedAccessPointGateway([snapshot],()=>accessPoints.repository.all())});
   const canCheckGateways=()=>!maintenanceBusy && !diagnosticRunning && !['pending','applying'].includes(inlineChanges.status().state);
@@ -153,13 +156,15 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   const tickSubscriptions=()=>{if(subscriptionTask)return subscriptionTask;subscriptionTask=(async()=>{if(!canCheckGateways() || activeWrites)return;await subscriptionRecovery.tick();if(canCheckGateways() && !activeWrites)await gatewaySubscriptions.tick();})().catch(()=>{}).finally(()=>{subscriptionTask=null;});return subscriptionTask;};
   const subscriptionTimer=setInterval(tickSubscriptions,60000);subscriptionTimer.unref();
   const transitClients=createTransitClients();
+  const readClientPresence=createClientPresenceCache();
   function clientSetup(){
     const setup=supervisor?.networkSetup || store.networkSettings();
     return {...setup,...(supervisor?._routes?.transit?{transit:supervisor._routes.transit}:{})};
   }
   async function localClients({includeTraffic=true}={}){
-    const setup=clientSetup(),presence=await clientPresence(setup);
-    return transitClients(setup,clientActivity(clientsView(store),presence,includeTraffic?supervisor?.routeTraffic?.():null),supervisor?.architecturePaths?.(),store.transitClientNames());
+    const setup=clientSetup(),presence=await readClientPresence(setup);
+    const tracking=store.deviceTracking(),tracked=new Set(tracking.map(row=>row.id));
+    return transitClients(setup,clientActivity(clientsView(store),presence,includeTraffic?supervisor?.routeTraffic?.():null),supervisor?.architecturePaths?.(),store.transitClientNames(),tracking.filter(row=>row.kind==='transit').map(row=>row.identifier)).map(client=>({...client,trackState:tracked.has(deviceTrackingId(client))}));
   }
   supervisor?.setClientResolver?.(()=>clientsView(store));
   const collectMetrics=createMetricsCollector();
@@ -497,9 +502,9 @@ export function createServer(store, { supervisor = null, filter = null, interfac
       if(key==='GET /api/clients') return send(200,{clients:[...await localClients(),...await accessPoints.remoteClients()]});
       if(key==='PUT /api/clients/name') {
         if(!transitContains(clientSetup(),body?.ip))return send(400,{error:'The address is outside the transit client network.'});
-        try{return send(200,store.renameTransitClient(body));}catch(error){return send(400,{error:error.message});}
+        try{return send(200,store.saveClientSettings(body,{transit:true}));}catch(error){return send(400,{error:error.message});}
       }
-      if(key==='POST /api/clients/static') { try { const lease=await filterPolicy.mutate(()=>store.pinStaticLease(body)); await applyLeases(store.staticLeases()).catch(error=>console.error('FreedomGate: leases apply failed:', error.message)); return send(200,lease); } catch(error) { return send(400,{error:error.message}); } }
+      if(key==='POST /api/clients/static') { try { const lease=await filterPolicy.mutate(()=>store.saveClientSettings(body)); await applyLeases(store.staticLeases()).catch(error=>console.error('FreedomGate: leases apply failed:', error.message)); return send(200,lease); } catch(error) { return send(400,{error:error.message}); } }
       if(req.method==='DELETE' && /^\/api\/clients\/static\/[0-9a-f:]+$/i.test(url.pathname)) { const mac=decodeURIComponent(url.pathname.split('/').pop()); const ok=await filterPolicy.mutate(()=>store.unpinStaticLease(mac)); await applyLeases(store.staticLeases()).catch(error=>console.error('FreedomGate: leases apply failed:', error.message)); return send(ok?200:404,{ok}); }
       if(req.method==='GET' && url.pathname.startsWith('/api/service-icons/')){
         const match=/^\/api\/service-icons\/([a-f0-9]{40})\/([a-z0-9][a-z0-9-]*)\.(svg|png|webp)$/.exec(url.pathname);
@@ -942,8 +947,9 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   server.accessPoints=accessPoints;
   server.once('close',()=>{clearInterval(journalTimer);clearInterval(blockedTimer);clearInterval(subscriptionTimer);clearInterval(autoTimer);clearInterval(regionTimer);automaticGateways.close();regionalGateways.close();subscriptionRecovery.close();gatewaySubscriptions.close();blockedJournal.stop();});
   server.once('close',()=>{setupManager.close();inlineChanges.close();serviceIcons.close();ruleOverlaps.close();});
-  server.once('close',()=>{clearInterval(telegramTimer);telegram.stop();clearInterval(trafficHistoryTimer);collectTrafficHistory(true);});
+  server.once('close',()=>{clearInterval(telegramTimer);deviceStateMonitor.stop();telegram.stop();clearInterval(trafficHistoryTimer);collectTrafficHistory(true);});
   server.telegram=telegram;
+  server.deviceStateMonitor=deviceStateMonitor;
   server.recoverSetup=()=>setupManager.recover();
   server.refreshDomainCatalog=()=>inlineChanges.enqueue(async()=>{if(maintenanceBusy || server.maintenancePending)return;return refreshDomainRouting(store,()=>routeChange(()=>{}));});
   server.cleanup=Promise.resolve();

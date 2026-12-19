@@ -1,3 +1,4 @@
+import {DEVICE_TRACKING_LIMIT} from '../shared/device-tracking.js';
 import {validateConfigurationRepositories,validateConfigurationProfiles,CONFIGURATION_SECRET_TABLES as SECRET_TABLES} from './configuration-repositories.js';
 import {validateSectionAccess,fullAdministrator} from '../shared/section-access.js';
 import {trafficHistoryTables} from './rule-traffic-history.js';
@@ -25,7 +26,7 @@ import {AccessPointRepository} from './access-points/repository.js';
 import {transaction} from './database.js';
 import {readRoutePresets,hydrateSavedRoutePresets} from './route-presets.js';
 import {HttpError} from './http.js';
-const TABLES=['profiles','settings','profile_configs','dns_settings','zapret_settings','filter_rule_state','network_settings','route_groups','device_routes','local_routes','adguard_settings','static_leases','transit_client_names','connection_groups','users'];
+const TABLES=['profiles','settings','profile_configs','dns_settings','zapret_settings','filter_rule_state','network_settings','route_groups','device_routes','local_routes','adguard_settings','static_leases','transit_client_names','device_tracking','connection_groups','users'];
 const FILES=CONFIGURATION_FILES;
 export const BACKUP_LIMIT=64*1024*1024;
 const fail=(message,status=400)=>new HttpError(status,message);
@@ -83,6 +84,7 @@ export class ConfigurationBackups{
   if(Object.keys(snapshot.tables).some(t=>!TABLES.includes(t))||Object.keys(snapshot.repositories).some(t=>!SECRET_TABLES.includes(t))||Object.keys(snapshot.files).some(f=>!FILES.includes(f)))throw fail('Unsupported configuration file contents.');
   snapshot.repositories.geph_credentials ??= [];
   if(snapshot.tables.transit_client_names===undefined)snapshot.tables.transit_client_names=[];
+  if(snapshot.tables.device_tracking===undefined)snapshot.tables.device_tracking=[];
   if(snapshot.telegram!==undefined)normalizeTelegram({...snapshot.telegram,enabled:false});
   const temp=new Store(':memory:');new Auth(temp.db);
   try{
@@ -101,6 +103,11 @@ export class ConfigurationBackups{
     if(!Array.isArray(refs)||refs.length>64||readRoutePresets(row.domain_presets).length!==refs.length||new Set(refs.map(ref=>ref.id)).size!==refs.length)throw fail('Invalid configuration file.');
    }
    for(const row of snapshot.tables.transit_client_names){const value=normalizeTransitClientName(row);if(!value.hostname || value.ip!==row.ip || value.hostname!==row.hostname)throw fail('Invalid configuration file.');}
+   if(snapshot.tables.device_tracking.length>DEVICE_TRACKING_LIMIT)throw fail('Invalid device tracking configuration.');
+   for(const row of snapshot.tables.device_tracking){
+    const valid=row.kind==='local'?/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(row.identifier):row.kind==='transit' && isIP(row.identifier)===4;
+    if(!valid || row.id!==(row.kind==='local'?'mac:':'ip:')+row.identifier)throw fail('Invalid device tracking configuration.');
+   }
    snapshot.tables.users=ownerAccessRows(snapshot.tables.users);
    for(const row of snapshot.tables.users){if(row.dashboard_preferences!==undefined && row.dashboard_preferences!=='{}')validateTrafficPreferences(JSON.parse(row.dashboard_preferences));}
    const ownershipRows=snapshot.tables.users.filter(row=>Object.hasOwn(row,'is_owner'));

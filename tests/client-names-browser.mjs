@@ -30,7 +30,7 @@ try{
     const dialog=page.getByRole('dialog',{name:'Static address',exact:true}),name=dialog.getByLabel('Client',{exact:true});
     await expect(name).toBeEditable();await expect(dialog.getByLabel('Hostname',{exact:true})).toHaveCount(0);
     const value=(engine===chromium?'Телефон Ильи':'Living room phone')+(mobile?' mobile':' desktop');
-    await name.fill(value);await dialog.getByTestId('dialog-save-static').click();await expect(dialog).not.toBeVisible();await expect(row.locator('strong')).toHaveText(value);
+    await name.fill(value);assert.equal(await dialog.getByRole('switch',{name:'Track device state',exact:true}).isChecked(),store.deviceTracking().some(row=>row.id==='mac:aa:bb:cc:dd:ee:ff'));await dialog.getByRole('switch',{name:'Track device state',exact:true}).setChecked(true);await dialog.getByTestId('dialog-save-static').click();await expect(dialog).not.toBeVisible();await expect(row.locator('strong')).toHaveText(value);
     await page.reload({waitUntil:'networkidle'});await expect(row.locator('strong')).toHaveText(value);
     assert.equal(store.staticLease('aa:bb:cc:dd:ee:ff').hostname,value);assert.equal(readFileSync(file,'utf8'),lease);
     await expect(page.getByTestId('client-list').getByRole('columnheader',{name:'Static address',exact:true})).toHaveCount(0);
@@ -38,9 +38,9 @@ try{
     await routed.locator('strong').click();
     const rename=page.getByRole('dialog',{name:'Rename',exact:true});
     await expect(rename.getByLabel('MAC address',{exact:true})).toHaveCount(0);await expect(rename.getByLabel('IP address',{exact:true})).toBeDisabled();
-    await rename.getByLabel('Client',{exact:true}).fill('Routed '+value);await rename.getByTestId('dialog-save-static').click();await expect(rename).not.toBeVisible();
+    assert.equal(await rename.getByRole('switch',{name:'Track device state',exact:true}).isChecked(),store.deviceTracking().some(row=>row.id==='ip:'+transitIp));await rename.getByRole('switch',{name:'Track device state',exact:true}).setChecked(true);await rename.getByLabel('Client',{exact:true}).fill('Routed '+value);await rename.getByTestId('dialog-save-static').click();await expect(rename).not.toBeVisible();
     await expect(routed.locator('strong')).toHaveText('Routed '+value);await page.reload({waitUntil:'networkidle'});await expect(routed.locator('strong')).toHaveText('Routed '+value);
-    await routed.getByRole('button',{name:'Actions',exact:true}).click();await expect(page.getByRole('menuitem').first()).toHaveText('Edit');await page.getByRole('menuitem',{name:'Edit',exact:true}).click();await expect(rename).toBeVisible();await rename.getByRole('button',{name:'Cancel',exact:true}).click();
+    await routed.getByRole('button',{name:'Actions',exact:true}).click();await expect(page.getByRole('menuitem').first()).toHaveText('Edit');await page.getByRole('menuitem',{name:'Edit',exact:true}).click();await expect(rename).toBeVisible();await expect(rename.getByRole('switch',{name:'Track device state',exact:true})).toBeChecked();await rename.getByRole('button',{name:'Cancel',exact:true}).click();
     await row.locator('strong').click();await expect(page.getByRole('dialog',{name:'Static address',exact:true})).toBeVisible();await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();
     const auth=await (await page.request.get(base+'/api/auth/session')).json();
     const existing=store.deviceRoutes().find(device=>device.identifier==='aa:bb:cc:dd:ee:ff');

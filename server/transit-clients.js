@@ -3,7 +3,7 @@ import {transitContains} from '../shared/network-transit.js';
 // the Ethernet neighbour is their router: never report that MAC as theirs.
 export function createTransitClients({now=Date.now}={}){
  const remembered=new Map();
- return (setup,local,observations,names=[])=>{
+ return (setup,local,observations,names=[],monitored=[])=>{
   if(!setup.transit?.enabled){remembered.clear();return local;}
   const active=new Map();
   if(observations?.available)for(const path of observations.paths || []){
@@ -13,7 +13,8 @@ export function createTransitClients({now=Date.now}={}){
   for(const ip of active.keys())remembered.set(ip,now());
   for(const [ip,time] of remembered)if(now()-time>300000 || !transitContains(setup,ip))remembered.delete(ip);
   const known=new Set(local.map(client=>client.ip));
+  const visible=new Set([...remembered.keys(),...monitored.filter(ip=>transitContains(setup,ip))]);
   const aliases=new Map(names.map(row=>[row.ip,row.hostname]));
-  return [...local,...[...remembered.keys()].filter(ip=>!known.has(ip)).map(ip=>({ip,mac:'',hostname:aliases.get(ip) || '',clientId:'',staticIp:null,expiresAt:null,transit:true,online:observations?.available?active.has(ip):null,traffic:active.get(ip) || null}))];
+  return [...local,...[...visible].filter(ip=>!known.has(ip)).map(ip=>({ip,mac:'',hostname:aliases.get(ip) || '',clientId:'',staticIp:null,expiresAt:null,transit:true,online:observations?.available?active.has(ip):null,traffic:active.get(ip) || null}))];
  };
 }

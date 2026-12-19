@@ -1,5 +1,7 @@
 <script setup>
 import AppFieldLabel from '../components/AppFieldLabel.vue';
+import AppFieldHelp from '../components/AppFieldHelp.vue';
+import {DEVICE_EVENT_LABEL,DEVICE_EVENT_HELP} from '../../../shared/device-tracking.js';
 import {ref,computed,onMounted,onUnmounted,watch} from 'vue';
 import {usePreferences} from '../preferences.js';
 import {notify} from '../lib/toasts.js';
@@ -27,7 +29,7 @@ function selectRecipients(ids){
 }
 function selectChat(option){selectRecipients([...settings.value.chatIds,option.value]);}
 
-const categories={gateways:'Gateway failures, recovery and failover',services:'Service failures and recovery',cloud:'Cloud access changes',updates:'Update installation results',backups:'Configuration backup failures'};
+const categories={gateways:'Gateway failures, recovery and failover',services:'Service failures and recovery',cloud:'Cloud access changes',updates:'Update installation results',backups:'Configuration backup failures',devices:DEVICE_EVENT_LABEL};
 const dirty=computed(()=>!!token.value || JSON.stringify(settings.value)!==saved.value);
 let timer,closed=false;const controller=new AbortController();
 async function load(){
@@ -67,7 +69,7 @@ onMounted(async()=>{await load();if(!closed)timer=setInterval(load,5000);});onUn
 
    <p v-if="chatNotice" role="status">{{t(chatNotice)}}</p>
    <label>{{t('Notification language')}}<AppSelect v-model="settings.language" :options="[{value:'en',label:'English'},{value:'ru',label:'Русский'},{value:'zh',label:'中文'}]" :disabled="busy" /></label>
-   <fieldset class="form-section"><legend>{{t('Events')}}</legend><AppCheckbox v-for="(label,key) in categories" :key="key" :label="t(label)" :model-value="settings.categories.includes(key)" :disabled="busy" @update:model-value="settings.categories=$event?[...settings.categories,key]:settings.categories.filter(x=>x!==key)" /></fieldset>
+   <fieldset class="form-section"><legend>{{t('Events')}}</legend><AppCheckbox v-for="(label,key) in categories" :key="key" :label="t(label)" :model-value="settings.categories.includes(key)" :disabled="busy" @update:model-value="settings.categories=$event?[...settings.categories,key]:settings.categories.filter(x=>x!==key)"><AppFieldHelp v-if="key==='devices'" :label="t(DEVICE_EVENT_LABEL)" :text="t(DEVICE_EVENT_HELP)" /></AppCheckbox></fieldset>
    <AppInfoBlock variant="warning">{{t('Notifications cannot be sent while the internet or FreedomGate is down. Recent queued events are delivered after recovery. Restoring a configuration disables this integration until you enable it again.')}}</AppInfoBlock>
    <p v-if="delivery" role="status">{{delivery.error?t(delivery.error):delivery.pending?t('Notifications queued: {count}',{count:delivery.pending}):delivery.lastDelivered?t('Last notification: {time}',{time:new Date(delivery.lastDelivered).toLocaleString()}):t('No notifications sent yet.')}}</p>
    <p v-if="error" class="alert" role="alert">{{error}}</p>

@@ -2979,5 +2979,11 @@
   "SSH response could not be read.": "Не удалось прочитать ответ SSH.",
   "System changes are unavailable while the system is stopping.": "Изменения недоступны во время остановки системы.",
   "Password processing is busy. Try again shortly.": "Система занята обработкой паролей. Повторите попытку чуть позже.",
-  "Domain preset search is unavailable. Try again shortly.": "Поиск списков доменов временно недоступен. Повторите попытку чуть позже."
+  "Domain preset search is unavailable. Try again shortly.": "Поиск списков доменов временно недоступен. Повторите попытку чуть позже.",
+  "Track device state": "Отслеживать состояние устройства",
+  "Track whether this device is online and whether its assigned gateway is available. Enable device notifications in Telegram settings to receive messages.": "Отслеживать присутствие устройства в сети и доступность назначенного ему шлюза. Для получения сообщений включите уведомления об устройствах в настройках Telegram.",
+  "Device and gateway state changes": "Состояние устройств и их шлюзов",
+  "Send notifications for devices with state tracking enabled, including when their assigned gateway becomes unavailable or recovers.": "Отправлять уведомления для устройств с включённым отслеживанием, в том числе об отказе и восстановлении назначенного шлюза.",
+  "Invalid device tracking preference.": "Некорректная настройка отслеживания устройства.",
+  "Device tracking limit reached.": "Достигнут лимит отслеживаемых устройств."
 }

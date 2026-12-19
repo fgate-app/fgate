@@ -1,3 +1,4 @@
+import {DEVICE_TRACKING_LIMIT,deviceTrackingId} from '../shared/device-tracking.js';
 import {normalizeGroupHealth,readGroupHealth} from '../shared/group-health.js';
 import {validateGroupSelection,normalizeGroupSelection,readGroupSelection} from '../shared/group-selection.js';
 import {isRegionalGroup,normalizeRegionSettings} from '../shared/geography.js';
@@ -58,6 +59,7 @@ export class Store {
     this.db.exec('CREATE TABLE IF NOT EXISTS filter_rule_state (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL)');
     this.db.exec(`CREATE TABLE IF NOT EXISTS network_settings (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL);`);
     this.db.exec('CREATE TABLE IF NOT EXISTS transit_client_names (ip TEXT PRIMARY KEY, hostname TEXT NOT NULL)');
+    this.db.exec('CREATE TABLE IF NOT EXISTS device_tracking (id TEXT PRIMARY KEY, kind TEXT NOT NULL, identifier TEXT NOT NULL)');
     this.db.exec('CREATE TABLE IF NOT EXISTS system_journal_state (id INTEGER PRIMARY KEY CHECK(id=1), cursor TEXT NOT NULL)');
     this.db.exec(`CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp TEXT NOT NULL, actor TEXT, action TEXT NOT NULL, status INTEGER NOT NULL);`);
     if(!this.db.prepare('PRAGMA table_info(events)').all().some(column=>column.name==='detail'))this.db.exec("ALTER TABLE events ADD COLUMN detail TEXT NOT NULL DEFAULT ''");
@@ -501,6 +503,19 @@ export class Store {
     return this.db.prepare('DELETE FROM device_routes WHERE id=?').run(id).changes > 0;
   }
 
+  deviceTracking(){return this.db.prepare('SELECT id,kind,identifier FROM device_tracking ORDER BY id').all();}
+  saveClientSettings(input,{transit=false}={}){
+    if(Object.hasOwn(input || {},'trackState') && typeof input.trackState!=='boolean')throw Error('Invalid device tracking preference.');
+    return transaction(this.db,()=>{
+      const value=transit?this.renameTransitClient(input):this.pinStaticLease(input);
+      const id=deviceTrackingId({...value,transit});
+      if(input.trackState===true){
+        if(!this.db.prepare('SELECT 1 FROM device_tracking WHERE id=?').get(id) && this.db.prepare('SELECT count(*) AS n FROM device_tracking').get().n>=DEVICE_TRACKING_LIMIT)throw Error('Device tracking limit reached.');
+        this.db.prepare('INSERT OR IGNORE INTO device_tracking VALUES(?,?,?)').run(id,transit?'transit':'local',transit?value.ip:value.mac);
+      }else if(input.trackState===false)this.db.prepare('DELETE FROM device_tracking WHERE id=?').run(id);
+      return {...value,trackState:!!this.db.prepare('SELECT 1 FROM device_tracking WHERE id=?').get(id)};
+    });
+  }
   staticLeases() {
     return this.db.prepare('SELECT mac,ip,hostname,created_at AS createdAt FROM static_leases ORDER BY ip').all();
   }

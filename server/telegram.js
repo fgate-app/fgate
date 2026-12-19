@@ -1,3 +1,4 @@
+import {deviceEventDetails,deviceEventKinds,DEVICE_EVENT_TTL} from '../shared/device-tracking.js';
 import {telegramState,TELEGRAM_QUEUE_LIMIT as MAX_QUEUE,TELEGRAM_TTL as TTL} from './telegram-state.js';
 import {telegramChats} from './telegram-chats.js';
 import {telegramRepository,readTelegram,writeTelegram,publicTelegram,normalizeTelegram} from './telegram-settings.js';
@@ -19,11 +20,18 @@ export class TelegramNotifications{
  configure(input){const old=readTelegram(this.repo);writeTelegram(this.repo,{...old,...input,...(Object.hasOwn(input,'chatId') && !Object.hasOwn(input,'chatIds')?{chatIds:input.chatId?[input.chatId]:[]}:{}),token:input.token || old.token});this.cancel();this.state.queue=[];this.state.observations={};this.state.error=null;this.state.retryAt=0;this.state.enabledSince=this.now();this.state.cursor=Number(this.store.db.prepare('SELECT max(id) AS id FROM events').get().id)||0;this.persist();return this.status();}
  cancel(){this.generation++;this.controller?.abort();this.testController?.abort();this.discoveryController?.abort();}
  stop(){this.closed=true;this.cancel();}
- enqueue(category,kind,component,key=component){const cfg=readTelegram(this.repo);if(!cfg.enabled || !cfg.categories.includes(category))return;
-  const at=this.now();this.state.queue=this.state.queue.filter(e=>at-e.at<TTL);
+ pruneDeviceEvents(enabled,matches=()=>true){this.state.queue=this.state.queue.flatMap(event=>{
+  if(event.category!=='devices')return [event];
+  const devices=event.details?.devices.filter(device=>enabled.has(device.id) && matches(event,device)) || [];
+  return devices.length?[{...event,details:{...event.details,devices}}]:[];
+ });}
+ enqueue(category,kind,component,key=component,details){const cfg=readTelegram(this.repo);if(!cfg.enabled || !cfg.categories.includes(category))return;
+  const detail=deviceEventKinds.has(kind)?deviceEventDetails(details):null;if(category==='devices' && !detail)return;
+  const at=this.now();this.state.queue=this.state.queue.filter(e=>at-e.at<(e.category==='devices'?DEVICE_EVENT_TTL:TTL));
   for(const chatId of cfg.chatIds){
+   if(category==='devices')this.state.queue=this.state.queue.filter(e=>!(e.key===key && e.category==='devices' && e.chatId===chatId));
    if(this.state.queue.some(e=>e.key===key && e.kind===kind && (e.chatId || cfg.chatId)===chatId))continue;
-   this.state.queue.push({category,kind,component,key,chatId,at,attempts:0,nextAt:at});if(this.state.queue.length>MAX_QUEUE)this.state.queue.shift();
+   this.state.queue.push({category,kind,component,key,chatId,at,attempts:0,nextAt:at,...(detail?{details:detail}:{})});if(this.state.queue.length>MAX_QUEUE)this.state.queue.shift();
   }
  }
  observe(key,value,{category,component,kind='changed',failed=false}={}){
@@ -82,7 +90,8 @@ export class TelegramNotifications{
   catch{if(generation===this.generation){this.state.error='Could not send the Telegram test notification.';this.persist();}throw new HttpError(502,'Could not send the Telegram test notification.');}finally{this.testBusy=false;}
  }
  async deliver(){
-  const cfg=readTelegram(this.repo),at=this.now();this.state.queue=this.state.queue.filter(e=>at-e.at<TTL && cfg.categories.includes(e.category));
+  if(this.state.queue.some(event=>event.category==='devices'))this.pruneDeviceEvents(new Set(this.store.deviceTracking().map(row=>row.id)));
+  const cfg=readTelegram(this.repo),at=this.now();this.state.queue=this.state.queue.filter(e=>at-e.at<(e.category==='devices'?DEVICE_EVENT_TTL:TTL) && cfg.categories.includes(e.category));
   if(!cfg.enabled || !this.state.queue.length || at-this.state.lastAttempt<RATE || at<this.state.retryAt)return;
   const event=this.state.queue.find(item=>item.nextAt<=at);if(!event)return;const generation=this.generation;this.controller=new AbortController();this.state.lastAttempt=at;this.persist();
   try{await this.send(cfg,event,this.controller.signal);if(generation!==this.generation || this.closed)return;this.state.queue=this.state.queue.filter(item=>item!==event);this.state.lastDelivered=this.now();this.state.error=null;this.store.recordEvent('system','SYSTEM telegram-delivered',200);}
