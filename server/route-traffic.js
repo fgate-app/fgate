@@ -7,9 +7,10 @@ export function createRouteTrafficCollector(request,{now=Date.now,clients=()=>[]
  let paused=false,observations=[];
  let owners=[],revision=0,indexRevision=-1,index=new Map(),previous=new Map(),pending=null;
  const totals=kind=>Object.fromEntries(Object.entries(saved?.[kind] || {}).filter(([,value])=>Number.isFinite(value?.upload) && value.upload>=0 && Number.isFinite(value?.download) && value.download>=0));
- let result={available:false,startedAt,sampledAt:null,groups:totals('groups'),devices:totals('devices'),clients:totals('clients')};
+ const unmatched=Object.fromEntries(['upload','download'].map(field=>[field,Number.isFinite(saved?.unmatched?.[field])?Math.max(0,saved.unmatched[field]):0]));
+ let result={available:false,startedAt,sampledAt:null,groups:totals('groups'),devices:totals('devices'),clients:totals('clients'),unmatched};
  let persistedAt=0,persistenceFailed=false;
- function flush(){if(!storage)return;try{storage.save({startedAt,groups:result.groups,devices:result.devices,clients:result.clients});persistenceFailed=false;}catch{if(!persistenceFailed)console.error('FreedomGate: traffic counters could not be saved');persistenceFailed=true;}persistedAt=now();}
+ function flush(){if(!storage)return;try{storage.save({startedAt,groups:result.groups,devices:result.devices,clients:result.clients,unmatched:result.unmatched});persistenceFailed=false;}catch{if(!persistenceFailed)console.error('FreedomGate: traffic counters could not be saved');persistenceFailed=true;}persistedAt=now();}
  function setOwners(value){
   owners=value;revision++;paused=false;
   for(const kind of ['groups','devices']){
@@ -60,7 +61,8 @@ export function createRouteTrafficCollector(request,{now=Date.now,clients=()=>[]
       if(elapsed>0){path.uploadRate+=Math.max(0,upload-(old?.upload || 0))/elapsed;path.downloadRate+=Math.max(0,download-(old?.download || 0))/elapsed;}
       paths.set(identity,path);
      }
-     const target=owner && result[owner.kind]?.[owner.id];
+     const blocked=(flow.chains || []).some(tag=>['REJECT','REJECT-DROP'].includes(tag));
+     const target=blocked?null:(owner && result[owner.kind]?.[owner.id] || result.unmatched);
      if(!target)continue;
      target.upload+=Math.max(0,upload-(old?.upload || 0));
      target.download+=Math.max(0,download-(old?.download || 0));

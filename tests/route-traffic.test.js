@@ -34,3 +34,15 @@ test('traffic survives rule removal/re-enable and a collector restart independen
  collector.flush();const restored=createRouteTrafficCollector(async path=>path==='/rules'?{rules:[{type:'DomainSuffix',payload:'a.example'}]}:{connections:[]},{storage,now:()=>++time});
  restored.setOwners([owner]);await restored.sample();assert.equal(restored.snapshot().groups.a.download,150);assert.equal(restored.snapshot().startedAt,collector.snapshot().startedAt);
 });
+
+test('unmatched forwarding bytes are counted once, persisted, survive closed flows and exclude rejected connections',async()=>{
+ let saved=null,flows=[{id:'free',rule:'Match',upload:10,download:20,chains:['DIRECT']},{id:'owned',rule:'DomainSuffix',rulePayload:'example.com',upload:3,download:7},{id:'reject',rule:'Match',upload:500,download:500,chains:['REJECT']},{id:'owned-reject',rule:'DomainSuffix',rulePayload:'example.com',upload:500,download:500,chains:['REJECT-DROP']}];
+ const storage={load:()=>saved,save:value=>saved=structuredClone(value)};
+ let collector=createRouteTrafficCollector(async path=>path==='/rules'?{rules:[{type:'DomainSuffix',payload:'example.com'},{type:'Match',payload:''}]}:{connections:flows},{storage,now:()=>100000});
+ collector.setOwners([{kind:'groups',id:'video'},null]);await collector.sample();
+ assert.deepEqual(collector.snapshot().unmatched,{upload:10,download:20});assert.deepEqual(collector.snapshot().groups.video,{upload:3,download:7});
+ await collector.sample();assert.deepEqual(collector.snapshot().unmatched,{upload:10,download:20});
+ flows[0].upload+=5;flows[0].download+=8;await collector.sample();assert.deepEqual(collector.snapshot().unmatched,{upload:15,download:28});
+ flows=[];await collector.sample();collector.flush();assert.deepEqual(saved.unmatched,{upload:15,download:28});
+ collector=createRouteTrafficCollector(async path=>path==='/rules'?{rules:[]}:{connections:[]},{storage});await collector.sample();assert.deepEqual(collector.snapshot().unmatched,{upload:15,download:28});
+});

@@ -12,7 +12,7 @@ for(const engine of [chromium,webkit]){
   page.on('pageerror',error=>errors.push(error.message));page.on('request',request=>{if(new URL(request.url()).pathname.startsWith('/api/'))api.push(request.url());});
   const go=async(story='dashboard',locale='ru',theme='light')=>{await page.goto(base+'/iframe.html?id=overview-dashboard--'+story+'&viewMode=story&globals=locale:'+locale+';theme:'+theme);await page.getByTestId('rule-traffic-card').waitFor();};
   await go();const card=page.getByTestId('rule-traffic-card'),chart=card.locator('svg[role=img]');
-  await expect(card.locator('.rule-traffic-column')).toHaveCount(24);await expect(card.locator('.rule-traffic-segment')).toHaveCount(24*6);
+  await expect(card.locator('.rule-traffic-column')).toHaveCount(24);await expect(card.locator('.rule-traffic-segment')).toHaveCount(24*7);
   const position=await page.locator('.overview-charts').evaluate(element=>{const cards=[...element.children],top=cards[0].getBoundingClientRect(),gateways=cards[1].getBoundingClientRect(),detail=cards[2].getBoundingClientRect(),cpu=cards[3].getBoundingClientRect();return {firstRow:top.y===gateways.y,secondRow:detail.top>=top.bottom && cpu.top>=detail.bottom,fullWidth:detail.width===element.clientWidth};});assert.ok(position.firstRow && position.secondRow && position.fullWidth);
   const total=period=>overviewRulePeriods[period].buckets.reduce((sum,row)=>sum+Object.values(row.values).reduce((a,b)=>a+b,0),0);
   await expect(card.getByTestId('rule-traffic-total')).toHaveText(amount(total('day')));

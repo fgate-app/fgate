@@ -43,3 +43,19 @@ test('traffic presentation excludes blocking rules and their cached or pending b
   assert.equal(history.read(bounds).buckets[0].values['groups:forward'],300,'presentation does not mutate historical or cached data');
  }finally{store.close();}
 });
+
+test('Other history preserves unmatched and retired rule bytes, survives flush and restart, and keeps blocks out',()=>{
+ const store=new Store(':memory:');let time=base;
+ try{
+  let history=new RuleTrafficHistory(store.db,{now:()=>time});
+  const insert=store.db.prepare('INSERT INTO route_groups(id,name,entries,route_id,created_at) VALUES(?,?,?,?,?)');
+  insert.run('shown','Shown','[]',null,'2026-12-15');insert.run('hidden','Hidden','[]',null,'2026-12-15');insert.run('retired','Retired','[]',null,'2026-12-15');insert.run('blocked','Blocked','[]','block','2026-12-15');
+  history.observe({available:true,groups:{},unmatched:{upload:1000,download:2000}});time+=10000;
+  history.observe({available:true,groups:{shown:{upload:10,download:20},hidden:{upload:30,download:40},retired:{upload:5,download:5},blocked:{upload:999,download:999}},unmatched:{upload:1100,download:2200}});
+  store.db.prepare("DELETE FROM route_groups WHERE id='retired'").run();
+  const check=()=>{const data=readRuleTraffic(store.db,history,[base,base+3600000]);assert.deepEqual(data.rules.map(row=>row.id),['groups:shown','groups:hidden']);assert.deepEqual(data.buckets[0].values,{'__unmatched__':300,'groups:shown':30,'groups:hidden':70,'groups:retired':10});};
+  check();history.flush();history=new RuleTrafficHistory(store.db,{now:()=>time});check();
+  history.observe({available:true,groups:{},unmatched:{upload:5000,download:5000}});check();time+=10000;history.observe({available:true,groups:{},unmatched:{upload:5010,download:5020}});
+  assert.equal(readRuleTraffic(store.db,history,[base,base+3600000]).buckets[0].values.__unmatched__,330);
+ }finally{store.close();}
+});

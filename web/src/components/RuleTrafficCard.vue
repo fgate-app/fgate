@@ -36,9 +36,8 @@ const buckets=computed(()=>data.value.buckets || []);
 const series=computed(()=>ruleTrafficSeries(props.rules,hidden.value,t('overview.traffic.other')));
 const visible=computed(()=>series.value.series);
 const color=(rule,index=props.rules.indexOf(rule))=>'var(--chart-'+(palette.includes(rule.color)?rule.color:palette[index%palette.length])+'-fill-medium)';
-const value=(bucket,key)=>ruleTrafficValue(bucket,key,series.value.collapsed);
+const value=(bucket,key)=>ruleTrafficValue(bucket,key,series.value.collapsed,series.value.visibleIds);
 const sum=bucket=>visible.value.reduce((total,rule)=>total+value(bucket,rule.id),0);
-const total=computed(()=>buckets.value.reduce((sum,bucket)=>sum+props.rules.reduce((n,rule)=>n+value(bucket,rule.id),0),0));
 const visibleTotal=computed(()=>buckets.value.reduce((n,bucket)=>n+sum(bucket),0));
 const totals=computed(()=>Object.fromEntries([...props.rules,...visible.value.filter(rule=>rule.aggregate)].map(rule=>[rule.id,buckets.value.reduce((n,bucket)=>n+value(bucket,rule.id),0)])));
 const hasTraffic=computed(()=>visibleTotal.value>0);
@@ -52,7 +51,7 @@ const yTicks=computed(()=>axis.value.scale.ticks(4).map(value=>value*axis.value.
 const layers=computed(()=>stack().keys(visible.value.map(rule=>rule.id)).value((bucket,key)=>value(bucket,key))(buckets.value));
 const columns=computed(()=>buckets.value.map((bucket,index)=>({bucket,total:sum(bucket),segments:layers.value.map((layer,i)=>({rule:visible.value[i],start:layer[index][0],end:layer[index][1]}))})));
 const active=computed(()=>selected.value===null?null:columns.value[selected.value]);
-const share=rule=>new Intl.NumberFormat(locale.value,{style:'percent',maximumFractionDigits:0}).format(total.value?totals.value[rule.id]/total.value:0);
+const share=rule=>new Intl.NumberFormat(locale.value,{style:'percent',maximumFractionDigits:0}).format(visibleTotal.value?totals.value[rule.id]/visibleTotal.value:0);
 function bytes(amount){
  const units=['byte','kilobyte','megabyte','gigabyte','terabyte'];let index=0;
  while(amount>=1024 && index<units.length-1){amount/=1024;index++;}

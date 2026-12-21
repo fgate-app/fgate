@@ -1,3 +1,4 @@
+import {unmatchedTrafficId} from '../shared/rule-traffic.js';
 import {randomUUID} from 'node:crypto';
 import {transaction} from './database.js';
 export const trafficHistoryTables=['rule_traffic_history','rule_traffic_history_meta'];
@@ -31,6 +32,7 @@ export class RuleTrafficHistory {
    const total={};for(const field of ['upload','download'])total[field]=Number.isSafeInteger(value?.[field]) && value[field]>=0?value[field]:0;
    current.set(kind+':'+id,total);
   }
+  if(snapshot.unmatched){const value=snapshot.unmatched;current.set(unmatchedTrafficId,Object.fromEntries(['upload','download'].map(field=>[field,Number.isSafeInteger(value[field]) && value[field]>=0?value[field]:0])));}
   const previous=this.last;this.last=current;this.startedAt ??= time;this.sampledAt=time;
   for(const [key,total] of current){
    // Advance the baseline before any disk write. Retrying a failed flush must
@@ -73,10 +75,10 @@ export class RuleTrafficHistory {
  }
 }
 
-// Present only current forwarding rules. Apply the same allowlist to metadata
-// and history, including cached/pending bytes from rules changed to Block.
+// Present current forwarding rules separately. Preserve unmatched and retired
+// rule bytes in Other, excluding cached/pending bytes from current Block rules.
 export function readRuleTraffic(db,history,bounds){
  const rules=[...db.prepare("SELECT 'groups:'||id AS id,name FROM route_groups WHERE route_id IS NOT 'block' ORDER BY position,created_at").all(),...db.prepare("SELECT 'devices:'||id AS id,CASE WHEN name='' THEN identifier ELSE name END AS name FROM device_routes WHERE route_id IS NOT 'block' ORDER BY created_at").all()];
- const allowed=new Set(rules.map(rule=>rule.id)),data=history.read(bounds);
- return {...data,rules,buckets:data.buckets.map(bucket=>({...bucket,values:Object.fromEntries(Object.entries(bucket.values).filter(([id])=>allowed.has(id)))}))};
+ const blocked=new Set([...db.prepare("SELECT 'groups:'||id AS id FROM route_groups WHERE route_id='block'").all(),...db.prepare("SELECT 'devices:'||id AS id FROM device_routes WHERE route_id='block'").all()].map(row=>row.id)),data=history.read(bounds);
+ return {...data,rules,buckets:data.buckets.map(bucket=>({...bucket,values:Object.fromEntries(Object.entries(bucket.values).filter(([id])=>!blocked.has(id)))}))};
 }

@@ -6,7 +6,7 @@
 
 ## Overview and network map
 
-The overview shows system status and traffic. The rule traffic chart helps compare services and devices; select a time range and the rules to display. Blocked traffic does not count as transferred volume.
+The overview shows system status and traffic. The rule traffic chart helps compare services and devices; select a time range and the rules to display. Other includes traffic outside the displayed rules: unmatched traffic and traffic from hidden rules. Hiding a rule does not change the total volume. Blocked traffic does not count as transferred volume.
 
 Network Architecture shows relationships between clients, routes and gateways. Use it to understand the configuration; verify a particular request’s actual path using its connection record.
 
