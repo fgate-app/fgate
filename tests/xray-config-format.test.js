@@ -25,6 +25,30 @@ test('runtime adapter preserves credentials, security, transports, routing and S
  for(const version of [null,'unknown','26.12.21','25.1.1'])assert.equal(flatXraySettings(version),false);for(const version of ['v26.12.22','26.12.23','27.1.1'])assert.equal(flatXraySettings(version),true);
  assert.throws(()=>xrayRuntimeConfig({outbounds:[{protocol:'socks',settings:{servers:[{address:'a',port:1},{address:'b',port:2}]}}]},'26.12.22'));
 });
+test('runtime conversion rejects mixed schemas, malformed lists and endpoint overrides without mutating input',()=>{
+ for(const [protocol,nested,account] of [['vless','vnext',user],['socks','servers',{user:'fixture',pass:'fixture-secret'}]]){
+  const peer={address:'example.com',port:443,users:[account]};
+  const malformed=[null,[],{[nested]:{0:peer,length:1}},{[nested]:[null]},{[nested]:[peer],email:'misplaced'},
+   {[nested]:[{...peer,users:{0:account,length:1}}]},{[nested]:[{...peer,users:[null]}]},
+   {[nested]:[{...peer,users:[{...account,address:'override.example',port:8443}]}]},
+   {[nested]:[{...peer,unsupported:true}]},{address:'example.com',port:443,...account,unsupported:true}];
+  if(protocol==='vless')for(const advanced of ['multiplex','reverse','seed','testpre','testseed'])malformed.push({[nested]:[{...peer,users:[{...account,[advanced]:{}}]}]});
+  for(const settings of malformed)for(const version of ['26.11.9','26.12.22']){
+   const input={outbounds:[{protocol,settings}]},before=structuredClone(input);
+   assert.throws(()=>xrayRuntimeConfig(input,version),undefined,`${protocol} ${version} ${JSON.stringify(settings)}`);
+   assert.deepEqual(input,before);
+   if(protocol==='vless')assert.throws(()=>normalizeXrayProfile(input));
+  }
+ }
+});
+test('runtime conversion preserves account metadata and unauthenticated SOCKS in both directions',()=>{
+ for(const [protocol,nested,account] of [['vless','vnext',{...user,level:2,email:'synthetic@example.test'}],['socks','servers',{user:'fixture',pass:'fixture-secret',level:2,email:'synthetic@example.test'}],['socks','servers',null]]){
+  const input={outbounds:[{protocol,settings:{[nested]:[{address:'example.com',port:443,...(account?{users:[account]}:{})}]}}]};
+  const output=xrayRuntimeConfig(input,'26.12.22');
+  assert.deepEqual(output.outbounds[0].settings,{address:'example.com',port:443,...account});
+  assert.deepEqual(xrayRuntimeConfig(output,'26.11.9'),input);
+ }
+});
 test('module update validates converted private copies for gateways and cloud ingress, preserving live files and cleaning temporary secrets',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'fg-xray-format-')),old=process.env.FREEDOMGATE_STATE_DIR;process.env.FREEDOMGATE_STATE_DIR=dir;
  try{
@@ -37,4 +61,16 @@ test('module update validates converted private copies for gateways and cloud in
 test('flat VLESS retains editable fields and old canonical configs through encrypted portable backup',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'fg-xray-backup-')),source=new Store(':memory:'),target=new Store(':memory:');
  try{new Auth(target.db);await new Auth(source.db).create({username:'admin',password:'synthetic backup password'},true);const p=source.importProfile({value:JSON.stringify(flat)}),editor=gatewayEditor(source.profileSnapshot(p.id));assert.equal(editor.fields.uuid,user.id);editor.fields.server='changed.example';source.updateProfile(p.id,{editor});const a=new ConfigurationBackups(source,{stateDir:join(dir,'a')}),b=new ConfigurationBackups(target,{stateDir:join(dir,'b')}),secret=generateBackupSecret();b.apply(b.validate(await decryptConfiguration(await encryptConfiguration(a.capture(),secret),secret)));assert.deepEqual(gatewayEditor(target.profileSnapshot(p.id)),gatewayEditor(source.profileSnapshot(p.id)));}finally{source.close();target.close();await rm(dir,{recursive:true,force:true});}
+});
+test('Xray update accepts absent runtime directories but refuses unreadable directory structures',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'fg-xray-directory-')),old=process.env.FREEDOMGATE_STATE_DIR;process.env.FREEDOMGATE_STATE_DIR=dir;
+ try{
+  const manager=new ModuleUpdates({state:join(dir,'checks'),execute:async()=>({stdout:'Xray 26.12.22'})});
+  await manager.validateConfig('xray','fixture');
+  for(const name of ['xray','access-runtime']){
+   const path=join(dir,name);await writeFile(path,'not a runtime directory');
+   await assert.rejects(manager.validateConfig('xray','fixture'),/Could not read existing Xray connection configurations/);
+   assert.deepEqual(await readdir(join(dir,'checks')),[]);await rm(path);
+  }
+ }finally{if(old===undefined)delete process.env.FREEDOMGATE_STATE_DIR;else process.env.FREEDOMGATE_STATE_DIR=old;await rm(dir,{recursive:true,force:true});}
 });

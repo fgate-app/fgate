@@ -121,7 +121,10 @@ export class ModuleUpdates {
    const version=await diagnosticVersion('xray',binary,{execute:this.execute});
    await mkdir(this.state,{recursive:true,mode:0o755});const work=await mkdtemp(join(this.state,'xray-check-'));
    try{await chmod(work,0o700);let number=0;
-   for(const [folder,file] of [['xray','config.json'],['access-runtime','xray.json']])for(const entry of await readdir(join(state,folder),{withFileTypes:true}).catch(()=>[])){
+   for(const [folder,file] of [['xray','config.json'],['access-runtime','xray.json']])for(const entry of await readdir(join(state,folder),{withFileTypes:true}).catch(error=>{
+    if(error.code==='ENOENT')return [];
+    throw new PublicError('Could not read existing Xray connection configurations. The previous version has been preserved.');
+   })){
     const path=join(state,folder,entry.name,file);if(!entry.isDirectory() || !existsSync(path))continue;
     try{
      const copy=join(work,`${number++}.json`),config=xrayRuntimeConfig(JSON.parse(await readFile(path,'utf8')),version.version);
