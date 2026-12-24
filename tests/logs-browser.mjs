@@ -54,6 +54,11 @@ try{
  assert.equal(await table.locator('th').count(),5);assert.equal(await table.getByTestId('log-row').first().locator('td').count(),5);
  const zhDownload=page.waitForEvent('download');await page.getByTestId('export-log').click();const zhExport=JSON.parse(readFileSync(await (await zhDownload).path(),'utf8'));assert.equal(zhExport.events.length,5);assert.equal(zhExport.events.find(e=>e.status===299).result,'已断开');
  await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:'/tmp/fg-logs-zh-mobile.png',fullPage:true});
+ entries.unshift({id:6,timestamp:'2026-12-24T07:00:00Z',actor:'system',action:'SYSTEM module-operation-failed',status:503,detail:JSON.stringify({id:'xray',operation:'update',stage:'configuration',code:'xray-legacy-vless',error:'private fixture secret'})});
+ for(const [locale,expected] of [['en','Could not update Xray. Stage: Checking configuration. This Xray version requires a new VLESS configuration format. The previous version has been preserved.'],['ru','Не удалось обновить Xray. Этап: Проверка конфигурации. Эта версия Xray требует нового формата конфигурации VLESS. Предыдущая версия сохранена.'],['zh-CN','无法更新 Xray。阶段：检查配置。此 Xray 版本需要新的 VLESS 配置格式。已保留原版本。']]){
+  await page.evaluate(locale=>localStorage.setItem('fg.locale',locale),locale);await page.reload({waitUntil:'networkidle'});await table.getByText(expected,{exact:true}).waitFor();assert.ok(!(await table.innerText()).includes('private fixture secret'));
+  await page.screenshot({path:'/tmp/fg-module-error-'+locale+'.png',fullPage:true});
+ }
  await page.goto(base+'/overview',{waitUntil:'networkidle'});const stoppedReads=reads;await page.waitForTimeout(3300);assert.equal(reads,stoppedReads,'leaving logs stops polling');
  assert.deepEqual(errors,[]);console.log('Logs auto-refresh, readable events/results, error recovery, EN/RU, mobile cards and polling cleanup passed.');
 }finally{await browser?.close();if(child.exitCode===null){const exited=new Promise(resolve=>child.once('exit',resolve));child.kill();await exited;}rmSync(folder,{recursive:true,force:true});}

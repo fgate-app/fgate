@@ -52,11 +52,11 @@ export class AccessPointRuntime{
    if(ssh)sshTransport=await this.sshStart(server,{stateDir:this.dir,signal});
    const config=join(folder,'xray.json'),frpc=join(folder,'frpc.json');
    const ingress=ingressConfig(server,port,{mixedPort:this.mixedPort,metricsPort,vlessPort:vlessLocalPort});if(this.diagnostics)ingress.log.loglevel='debug';
-   writeFileSync(config,JSON.stringify(ingress),{mode:0o600});
+   const validator=new XraySupervisor({binary:this.xray,stateDir:this.dir});
+   writeFileSync(config,JSON.stringify(await validator.runtimeConfig(ingress)),{mode:0o600});
    writeFileSync(join(folder,'tls.crt'),server.secrets.tlsCert,{mode:0o600});
    const tunnel=frpcConfig(server,port,folder,{statusPort,statusPassword,gateway,sshTransport,vlessLocalPort});if(this.diagnostics)tunnel.log.level='debug';
    writeFileSync(frpc,JSON.stringify(tunnel),{mode:0o600});
-   const validator=new XraySupervisor({binary:this.xray,stateDir:this.dir});
    await validator.validate(config);const result=await execute(this.frpc,['verify','-c',frpc]);if(result.code!==0)throw new AccessPointError('frp rejected the relay configuration.',502);
    signal?.throwIfAborted();await this.stop(server.id);
    entry={generation:randomBytes(16).toString('hex'),metricsPort,folder,statusPort,statusPassword,protocol:server.protocol,expectedProxies:tunnel.proxies.map(({name,type})=>({name,type})),transport:ssh?'ssh':gateway?'gateway':'direct',sshTransport,processes:[],stopped:false};this.entries.set(server.id,entry);

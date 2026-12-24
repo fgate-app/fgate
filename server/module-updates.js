@@ -1,4 +1,7 @@
 import {verifiedResource} from './verified-resource.js';
+import {moduleFailureEvent,moduleOperationPrefix} from '../shared/module-operation-event.js';
+import {diagnosticVersion} from './diagnostic-metadata.js';
+import {xrayRuntimeConfig} from './xray-config-format.js';
 import {PublicError,publicErrorMessage} from './public-error.js';
 import {readFileSync,existsSync} from 'node:fs';
 import {mkdir,writeFile,rename,readlink,symlink,rm,readdir,chmod,stat,chown,mkdtemp,readFile} from 'node:fs/promises';
@@ -71,12 +74,16 @@ export class ModuleUpdates {
   if(op==='update' && (!this.rows[id]?.candidate || this.rows[id].candidate.version!==version || this.rows[id].candidate.platform!==('linux-'+{arm64:'arm64',x64:'amd64'}[this.arch]) || this.rows[id].state!=='available'))throw failure(409,"Check for module updates first.");
   const ids=id?[id]:Object.keys(updateSources);
   this.task=Promise.resolve().then(async()=>{
-   for(const current of ids)try{if(op==='check')await this.check(current);else await this.update(current);}catch(error){await this.set(current,{state:'error',operation:op,error:publicErrorMessage(error,op==='check'?'Could not check for updates.':'Could not update the module. The previous version has been preserved.')}).catch(()=>{});}
+   for(const current of ids)try{if(op==='check')await this.check(current);else await this.update(current);}catch(error){
+    const event=moduleFailureEvent({id:current,operation:op,stage:this.rows[current]?.phase || this.rows[current]?.state,code:error?.code});
+    console.error(moduleOperationPrefix+JSON.stringify(event));
+    await this.set(current,{state:'error',operation:op,error:publicErrorMessage(error,op==='check'?'Could not check for updates.':'Could not update the module. The previous version has been preserved.')}).catch(()=>{});
+   }
   }).finally(()=>{this.task=null;});
   return {ok:true,accepted:true};
  }
  async check(id){
-  await this.set(id,{state:'checking',operation:'check',error:null,candidate:null});
+  await this.set(id,{state:'checking',phase:'checking',operation:'check',error:null,candidate:null});
 
   const response=await this.fetchImpl(`https://api.github.com/repos/${updateSources[id]}/releases/latest`,{headers:{'User-Agent':'FreedomGate','Accept':'application/vnd.github+json'},signal:AbortSignal.timeout(20000),redirect:'error',validate:bytes=>releaseAsset(id,JSON.parse(bytes.toString('utf8')),this.arch)});
   if(!response.ok)throw new PublicError("Could not check for updates.");
@@ -96,10 +103,11 @@ export class ModuleUpdates {
   try{
    const archive=join(stage,'archive');let updates=Promise.resolve();
    try{await this.download(candidate,archive,value=>{updates=updates.then(()=>this.set(id,{download:value}));});}finally{await updates;}
-   await this.set(id,{state:'verifying'});
+   await this.set(id,{state:'verifying',phase:'verifying'});
    await this.execute('python3',[new URL('../scripts/extract-module.py',import.meta.url).pathname,id,candidate.version,archive,stage,this.arch],{timeout:30000});await rm(archive);
    const [binary,args]={mihomo:['mihomo',['-v']],xray:['xray',['version']],adguard:['AdGuardHome',['--version']],zapret:['nfqws2',['--version']],frp:['frpc',['--version']]}[id];
    await this.execute(join(stage,binary),args,{timeout:10000});
+   await this.set(id,{phase:'configuration'});
    await this.validateConfig(id,join(stage,binary));
    await writeFile(join(stage,'manifest.json'),JSON.stringify({version:candidate.version,sha256:candidate.sha256,binarySha256:createHash('sha256').update(await readFile(join(stage,binary))).digest('hex')}),{mode:0o644});
    await chmod(join(stage,'manifest.json'),0o644);
@@ -109,8 +117,21 @@ export class ModuleUpdates {
  async validateConfig(id,binary){
   const state=process.env.FREEDOMGATE_STATE_DIR || '/var/lib/freedomgate';
   const candidates={mihomo:[join(state,'mihomo/config.yaml'),p=>['-t','-d',join(state,'mihomo'),'-f',p]],adguard:[join(state,'adguard/AdGuardHome.yaml'),p=>['--check-config','-c',p]]};
-  if(id==='xray')for(const entry of await readdir(join(state,'xray'),{withFileTypes:true}).catch(()=>[])){
-   const path=join(state,'xray',entry.name,'config.json');if(entry.isDirectory() && existsSync(path))await this.execute(binary,['run','-test','-config',path],{timeout:20000});
+  if(id==='xray'){
+   const version=await diagnosticVersion('xray',binary,{execute:this.execute});
+   await mkdir(this.state,{recursive:true,mode:0o755});const work=await mkdtemp(join(this.state,'xray-check-'));
+   try{await chmod(work,0o700);let number=0;
+   for(const [folder,file] of [['xray','config.json'],['access-runtime','xray.json']])for(const entry of await readdir(join(state,folder),{withFileTypes:true}).catch(()=>[])){
+    const path=join(state,folder,entry.name,file);if(!entry.isDirectory() || !existsSync(path))continue;
+    try{
+     const copy=join(work,`${number++}.json`),config=xrayRuntimeConfig(JSON.parse(await readFile(path,'utf8')),version.version);
+     await writeFile(copy,JSON.stringify(config),{mode:0o600,flag:'wx'});
+     await this.execute(binary,['run','-test','-config',copy],{timeout:20000});
+    }catch(error){
+    if(/VLESS outbound "settings\.vnext" has been removed/.test(String(error.stdout || '')+String(error.stderr || '')))throw Object.assign(new PublicError('The new Xray version does not support the VLESS configuration format used by this installation. The previous version has been preserved.'),{code:'xray-legacy-vless'});
+    throw new PublicError('The new Xray version rejected an existing connection configuration. The previous version has been preserved.');
+    }
+   }}finally{await rm(work,{recursive:true,force:true});}
   }
   if(id==='frp')for(const entry of await readdir(join(state,'access-runtime'),{withFileTypes:true}).catch(()=>[])){
    const path=join(state,'access-runtime',entry.name,'frpc.json');if(entry.isDirectory() && existsSync(path))await this.execute(binary,['verify','-c',path],{timeout:20000});
@@ -124,14 +145,14 @@ export class ModuleUpdates {
  }
  async link(id,target){const next=join(this.root,id,'current.next');await rm(next,{force:true});await symlink(target,next);await rename(next,join(this.root,id,'current'));}
  async update(id){
-  const candidate=this.rows[id].candidate;await this.set(id,{state:'downloading',operation:'update',error:null,download:null,startedAt:Date.now()});
+  const candidate=this.rows[id].candidate;await this.set(id,{state:'downloading',phase:'downloading',operation:'update',error:null,download:null,startedAt:Date.now()});
   let previous=null,activated=false,configBackup=null,keepBackup=false;
   const configPath=id==='adguard'?join(process.env.FREEDOMGATE_STATE_DIR || '/var/lib/freedomgate','adguard/AdGuardHome.yaml'):null;
   try{
    const target=await this.install(id,candidate);previous=await readlink(join(this.root,id,'current')).catch(()=>null);
    if(configPath && existsSync(configPath)){configBackup=join(this.state,'config-'+randomUUID());await copyPrivateConfig(configPath,configBackup);await chmod(configBackup,0o600);}
-   await this.set(id,{state:'installing',previous,configBackup});await this.link(id,target);activated=true;
-   await this.set(id,{state:'restarting'});await this.restart(id);
+   await this.set(id,{state:'installing',phase:'installing',previous,configBackup});await this.link(id,target);activated=true;
+   await this.set(id,{state:'restarting',phase:'restarting'});await this.restart(id);
    await this.set(id,{state:'updated',rollbackPending:undefined,configBackup:undefined,previous:undefined,installedVersion:candidate.version,updatedAt:Date.now(),error:null});
   }catch(error){
    if(activated)try{

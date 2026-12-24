@@ -28,7 +28,7 @@ const filterActive=computed(()=>Boolean(filter.value.query || filter.value.type 
 const filters=computed(()=>[{key:'type',label:t('Тип события'),options:[{value:'',label:t('Все типы')},{value:'system',label:t('Системные')},{value:'user',label:t('Действия пользователей')}]},{key:'result',label:t('Результат'),options:[{value:'',label:t('All results')},...[299,202,200,401,403,404,409,429,500,400,0].map(status=>({value:eventResult(status),label:t(eventResult(status))}))]}]);
 const eventType=event=>String(event.action).startsWith('SYSTEM ')?'system':'user';
 const filtered=computed(()=>events.value.filter(event=>(!filter.value.type || eventType(event)===filter.value.type) && (!filter.value.result || eventResult(event.status)===filter.value.result) && [presentEvent(event).key,eventTitle(event),actor(event),event.detail].join(' ').toLocaleLowerCase().includes(filter.value.query.trim().toLocaleLowerCase())));
-function eventTitle(event){const value=presentEvent(event),parameters={...value.parameters};for(const key of ['module','component'])if(parameters[key])parameters[key]=t(parameters[key]);return t(value.key,parameters);}
+function eventTitle(event){const value=presentEvent(event),parameters={...value.parameters};for(const key of ['module','component','stage','reason'])if(parameters[key])parameters[key]=t(parameters[key]);return t(value.key,parameters);}
 function exportLog(){
  const data={exportedAt:new Date().toISOString(),locale:locale.value,filters:{...filter.value},events:filtered.value.map(event=>({...event,title:eventTitle(event),type:eventType(event),initiator:actor(event),result:t(eventResult(event.status))}))};
  downloadJson(data,{filename:'freedomgate-events-'+data.exportedAt.replace(/[:.]/g,'-')+'.json',pretty:true});

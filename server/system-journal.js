@@ -1,4 +1,5 @@
 import {isDatabaseBusy} from './database.js';
+import {moduleFailureEvent,moduleOperationPrefix} from '../shared/module-operation-event.js';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 const execute=promisify(execFile);
@@ -6,6 +7,10 @@ const execute=promisify(execFile);
 // Store only recognised event templates; raw journal messages can contain secrets.
 export function classifySystemEvent(entry) {
  const message=String(entry.MESSAGE || ''),source=entry.SYSLOG_IDENTIFIER || '',unit=entry._SYSTEMD_UNIT || '';
+ if(['freedomgate-network.service','freedomgate.service'].includes(unit) && message.startsWith(moduleOperationPrefix)){
+  try{const event=moduleFailureEvent(JSON.parse(message.slice(moduleOperationPrefix.length)));if(event)return ['SYSTEM module-operation-failed',503,event];}catch{}
+  return null;
+ }
  if(source==='hostapd') {
   if(/pairwise key handshake completed/.test(message))return ['SYSTEM wifi-connected',200];
   if(/IEEE 802\.11: disassociated/.test(message))return ['SYSTEM wifi-disconnected',299];
@@ -29,7 +34,7 @@ export function startSystemJournal(store,{read=execute,interval=5000}={}) {
   busy=true;
   try {
    const cursor=store.journalCursor();
-   const args=['--no-pager','--quiet','--output=json',...(cursor?['--after-cursor='+cursor]:['--since=-1h']), 'SYSLOG_IDENTIFIER=hostapd','+','SYSLOG_IDENTIFIER=dnsmasq','+','SYSLOG_IDENTIFIER=kernel','+','SYSLOG_IDENTIFIER=systemd','+','_SYSTEMD_UNIT=freedomgate.service'];
+   const args=['--no-pager','--quiet','--output=json',...(cursor?['--after-cursor='+cursor]:['--since=-1h']), 'SYSLOG_IDENTIFIER=hostapd','+','SYSLOG_IDENTIFIER=dnsmasq','+','SYSLOG_IDENTIFIER=kernel','+','SYSLOG_IDENTIFIER=systemd','+','_SYSTEMD_UNIT=freedomgate.service','+','_SYSTEMD_UNIT=freedomgate-network.service'];
    const {stdout}=await read('journalctl',args,{timeout:10000,maxBuffer:8*1024*1024});
    if(stopped)return;
    for(const line of stdout.split('\n').filter(Boolean)) {

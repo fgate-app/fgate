@@ -1,4 +1,5 @@
 import {isDeepStrictEqual} from 'node:util';
+import {legacyVlessSettings} from './xray-config-format.js';
 import {normalizeTlsRecordMask} from '../shared/xray-tls-records.js';
 import {isXhttp,validateXhttp,parseXhttpObject} from '../shared/xray-xhttp.js';
 import {validateXrayMux} from '../shared/xray-mux.js';
@@ -46,7 +47,7 @@ export function normalizeXrayProfile(input){
  }
  const outbounds=Array.isArray(root?.outbounds)?root.outbounds.filter(item=>item?.protocol==='vless'):null;
  if(outbounds?.length!==1)throw invalid();
- const source=outbounds[0], peers=source.settings?.vnext;
+ const source=outbounds[0], peers=legacyVlessSettings(source.settings).vnext;
  const peer=peers?.[0];
  if(peers?.length!==1 || typeof peer.address!=='string' || !peer.address || /[\s/]/.test(peer.address) || !Number.isInteger(peer.port) || peer.port<1 || peer.port>65535 || peer.users?.length!==1 || typeof peer.users[0].id!=='string' || !peer.users[0].id)throw invalid();
  // Only a VLESS transport is imported. No provider listeners, routes, DNS,

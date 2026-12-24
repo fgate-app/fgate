@@ -1,5 +1,6 @@
 import {supportsTlsRecordRuntime} from '../shared/xray-tls-records.js';
 import {diagnosticVersion} from './diagnostic-metadata.js';
+import {xrayRuntimeConfig} from './xray-config-format.js';
 import {wrapXhttpStream,xhttpDownloadStream} from '../shared/xray-xhttp.js';
 import {stopManagedProcess} from './managed-process.js';
 import {moduleBinary} from './module-paths.js';
@@ -20,6 +21,7 @@ export class XraySupervisor {
   this.binary=binary;this.dir=join(stateDir,'xray');this.entries=new Map();this.resolve=resolve;this.diagnosticLog=diagnosticLog;
  }
  status(){return {state:!existsSync(this.binary)?'unavailable':[...this.entries.values()].some(entry=>!entry.process)?'error':this.entries.size?'running':'stopped',running:this.entries.size,ready:[...this.entries.values()].filter(entry=>entry.process).length};}
+ async runtimeConfig(config){this.formatVersion ??= diagnosticVersion('xray',this.binary);return xrayRuntimeConfig(config,(await this.formatVersion).version);}
  async prepare(configs,{signal}={}){
   const next=new Map(),created=[];let recordRuntime;
   try{
@@ -49,7 +51,7 @@ export class XraySupervisor {
      created.push(entry);
      if(row.wrapEndpoint)wrapXhttpStream(outbound.streamSettings,'gateway-wrapper');
      const managed={log:{loglevel:this.diagnosticLog?'info':'error'},inbounds:[{tag:'local',listen:'127.0.0.1',port,protocol:'socks',settings:{auth:'noauth',udp:true}}],outbounds:[{...outbound,tag:'vpn'},...(row.wrapEndpoint?[{tag:'gateway-wrapper',protocol:'socks',settings:{servers:[{address:'127.0.0.1',port:row.wrapEndpoint.port,users:[{user:row.wrapEndpoint.username,pass:row.wrapEndpoint.password}]}]}}]:[])],routing:{rules:[{type:'field',inboundTag:['local'],outboundTag:'vpn'}]}};
-     writeFileSync(entry.path,JSON.stringify(managed),{mode:0o600});
+     writeFileSync(entry.path,JSON.stringify(await this.runtimeConfig(managed)),{mode:0o600});
      await this.validate(entry.path,{signal});if(signal?.aborted)throw Error("Diagnostic cancelled.");this.start(entry);await this.ready(entry,{signal});
     }
     next.set(row.profile_id,entry);

@@ -3102,5 +3102,18 @@
   "Device and gateway state changes": "设备及其网关的状态变化",
   "Send notifications for devices with state tracking enabled, including when their assigned gateway becomes unavailable or recovers.": "为已启用状态跟踪的设备发送通知，包括分配的网关不可用或恢复时。",
   "Invalid device tracking preference.": "设备跟踪设置无效。",
-  "Device tracking limit reached.": "已达到设备跟踪数量上限。"
+  "Device tracking limit reached.": "已达到设备跟踪数量上限。",
+  "Module operation failed": "模块操作失败",
+  "Could not check updates for {module}. Stage: {stage}. {reason}": "无法检查 {module} 的更新。阶段：{stage}。{reason}",
+  "Could not update {module}. Stage: {stage}. {reason}": "无法更新 {module}。阶段：{stage}。{reason}",
+  "Checking updates": "检查更新",
+  "Downloading": "下载",
+  "Verifying archive and binary": "验证压缩包和程序",
+  "Checking configuration": "检查配置",
+  "Installing": "安装",
+  "Restarting service": "重启服务",
+  "The operation did not complete.": "操作未完成。",
+  "This Xray version requires a new VLESS configuration format. The previous version has been preserved.": "此 Xray 版本需要新的 VLESS 配置格式。已保留原版本。",
+  "The new Xray version does not support the VLESS configuration format used by this installation. The previous version has been preserved.": "新版 Xray 不支持系统使用的 VLESS 配置格式。已保留原版本。",
+  "The new Xray version rejected an existing connection configuration. The previous version has been preserved.": "新版 Xray 拒绝了现有连接配置。已保留原版本。"
 }

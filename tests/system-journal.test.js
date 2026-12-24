@@ -52,3 +52,15 @@ test('database contention recognises extended SQLite codes without guessing from
  for(const code of ['SQLITE_BUSY','SQLITE_LOCKED'])assert.equal(isDatabaseBusy({code}),true);
  for(const value of [null,{},Error('database is locked'),{errcode:19},{errcode:'5'}])assert.equal(isDatabaseBusy(value),false);
 });
+
+test('module failure journal trusts only known helper units and sanitizes every field',async()=>{
+ const {moduleOperationPrefix}=await import('../shared/module-operation-event.js');
+ const event={id:'adguard',operation:'update',stage:'private path',code:'secret stderr',error:'password'};
+ const entry={_SYSTEMD_UNIT:'freedomgate-network.service',MESSAGE:moduleOperationPrefix+JSON.stringify(event)};
+ assert.deepEqual(classifySystemEvent(entry),['SYSTEM module-operation-failed',503,{id:'adguard',operation:'update',stage:'installing',code:'failed'}]);
+ assert.equal(classifySystemEvent({...entry,_SYSTEMD_UNIT:'unknown.service'}),null);
+ for(const value of ['bad json',JSON.stringify({...event,id:'private gateway'}),JSON.stringify({...event,operation:'run'})])assert.equal(classifySystemEvent({...entry,MESSAGE:moduleOperationPrefix+value}),null);
+ const store=new Store(':memory:');let args;
+ const journal=startSystemJournal(store,{read:async(cmd,input)=>{args=input;return {stdout:''};},interval:60000});
+ try{await new Promise(resolve=>setImmediate(resolve));assert.ok(args.includes('_SYSTEMD_UNIT=freedomgate-network.service'));}finally{journal.stop();store.close();}
+});

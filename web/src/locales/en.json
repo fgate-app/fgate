@@ -2985,5 +2985,18 @@
   "Device and gateway state changes": "Device and gateway state changes",
   "Send notifications for devices with state tracking enabled, including when their assigned gateway becomes unavailable or recovers.": "Send notifications for devices with state tracking enabled, including when their assigned gateway becomes unavailable or recovers.",
   "Invalid device tracking preference.": "Invalid device tracking preference.",
-  "Device tracking limit reached.": "Device tracking limit reached."
+  "Device tracking limit reached.": "Device tracking limit reached.",
+  "Module operation failed": "Module operation failed",
+  "Could not check updates for {module}. Stage: {stage}. {reason}": "Could not check updates for {module}. Stage: {stage}. {reason}",
+  "Could not update {module}. Stage: {stage}. {reason}": "Could not update {module}. Stage: {stage}. {reason}",
+  "Checking updates": "Checking updates",
+  "Downloading": "Downloading",
+  "Verifying archive and binary": "Verifying archive and binary",
+  "Checking configuration": "Checking configuration",
+  "Installing": "Installing",
+  "Restarting service": "Restarting service",
+  "The operation did not complete.": "The operation did not complete.",
+  "This Xray version requires a new VLESS configuration format. The previous version has been preserved.": "This Xray version requires a new VLESS configuration format. The previous version has been preserved.",
+  "The new Xray version does not support the VLESS configuration format used by this installation. The previous version has been preserved.": "The new Xray version does not support the VLESS configuration format used by this installation. The previous version has been preserved.",
+  "The new Xray version rejected an existing connection configuration. The previous version has been preserved.": "The new Xray version rejected an existing connection configuration. The previous version has been preserved."
 }

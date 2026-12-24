@@ -12,7 +12,7 @@ Network Architecture shows relationships between clients, routes and gateways. U
 
 ## Gateways and groups
 
-Under Connections, add configurations manually or import them from your VPN provider. Supported formats include Shadowsocks, VLESS, VMess, Trojan, Hysteria 2, TUIC, WireGuard and Clash/mihomo. Capabilities depend on the protocol and server configuration.
+Under Connections, add configurations manually or import them from your VPN provider. Supported formats include Shadowsocks, VLESS, VMess, Trojan, Hysteria 2, TUIC, WireGuard and Clash/mihomo. Capabilities depend on the protocol and server configuration. Xray VLESS configurations support both the legacy nested and the new flat format; existing connections do not need to be added again.
 
 Click a gateway row to edit it, or open its “…” menu for actions. When editing an existing connection, leaving the replacement configuration empty preserves its saved secrets. Direct is always enabled; a disabled gateway is not a working exit.
 

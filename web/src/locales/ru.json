@@ -2985,5 +2985,18 @@
   "Device and gateway state changes": "Состояние устройств и их шлюзов",
   "Send notifications for devices with state tracking enabled, including when their assigned gateway becomes unavailable or recovers.": "Отправлять уведомления для устройств с включённым отслеживанием, в том числе об отказе и восстановлении назначенного шлюза.",
   "Invalid device tracking preference.": "Некорректная настройка отслеживания устройства.",
-  "Device tracking limit reached.": "Достигнут лимит отслеживаемых устройств."
+  "Device tracking limit reached.": "Достигнут лимит отслеживаемых устройств.",
+  "Module operation failed": "Операция с модулем не выполнена",
+  "Could not check updates for {module}. Stage: {stage}. {reason}": "Не удалось проверить обновления {module}. Этап: {stage}. {reason}",
+  "Could not update {module}. Stage: {stage}. {reason}": "Не удалось обновить {module}. Этап: {stage}. {reason}",
+  "Checking updates": "Проверка обновлений",
+  "Downloading": "Загрузка",
+  "Verifying archive and binary": "Проверка архива и программы",
+  "Checking configuration": "Проверка конфигурации",
+  "Installing": "Установка",
+  "Restarting service": "Перезапуск службы",
+  "The operation did not complete.": "Операция не завершена.",
+  "This Xray version requires a new VLESS configuration format. The previous version has been preserved.": "Эта версия Xray требует нового формата конфигурации VLESS. Предыдущая версия сохранена.",
+  "The new Xray version does not support the VLESS configuration format used by this installation. The previous version has been preserved.": "Новая версия Xray не поддерживает используемый системой формат конфигурации VLESS. Предыдущая версия сохранена.",
+  "The new Xray version rejected an existing connection configuration. The previous version has been preserved.": "Новая версия Xray отклонила существующую конфигурацию подключения. Предыдущая версия сохранена."
 }

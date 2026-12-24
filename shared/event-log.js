@@ -1,6 +1,8 @@
+import {moduleFailureEvent} from './module-operation-event.js';
 // Only these static action templates may enter the audit log. Never log bodies,
 // query strings, arbitrary paths, profile links or exported client credentials.
 export const eventLabels = {
+  'SYSTEM module-operation-failed':'Module operation failed',
   'SYSTEM subscription-recovery-refreshing':'Updating subscription after connection failure',
   'SYSTEM subscription-recovery-checking':'Checking gateways after subscription update',
   'SYSTEM subscription-recovery-recovered':'Subscription updated; connection restored',
@@ -117,6 +119,11 @@ export function moduleAuditDetail(body){
 }
 export function presentEvent(event){
  let context;try{context=JSON.parse(event.detail);}catch{}
+ if(event.action==='SYSTEM module-operation-failed'){
+  const value=moduleFailureEvent(context);
+  if(value)return {key:value.operation==='check'?'Could not check updates for {module}. Stage: {stage}. {reason}':'Could not update {module}. Stage: {stage}. {reason}',parameters:{module:moduleNames[value.id],stage:({checking:'Checking updates',downloading:'Downloading',verifying:'Verifying archive and binary',configuration:'Checking configuration',installing:'Installing',restarting:'Restarting service'})[value.stage],reason:value.code==='xray-legacy-vless'?'This Xray version requires a new VLESS configuration format. The previous version has been preserved.':'The operation did not complete.'},detail:''};
+  return {key:'Module operation failed',detail:''};
+ }
  const service=context?.service==='freedomgate-network.service'?context.service:'freedomgate.service';
  if(event.action==='SYSTEM restore-failed'){
   const component=moduleNames[context?.stage];

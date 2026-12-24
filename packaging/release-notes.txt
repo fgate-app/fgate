@@ -1,16 +1,13 @@
-FreedomGate 0.2.6 — Alpha
+FreedomGate 0.2.7 — Alpha
 
-Alpha software: FreedomGate is under active development. Some features may not work as expected, connections may be unstable, and behavior can change. Back up your configuration and retain a way to restore your previous connection.
+FreedomGate is under active development. Back up your configuration and retain a way to restore your previous connection.
 
-Changes in 0.2.6:
-- Add a guided setup wizard for creating the first account, choosing a language, finding usable gateways, configuring the home network and DNS filtering, and setting initial service routes.
-- Test actual access before recommending a gateway. Prefer available user-added VPNs, show which gateway and DPI strategy are being checked, and let users add VPN configs or subscriptions during setup.
-- Restore an encrypted configuration from the first-run wizard, or reopen the wizard later from System maintenance. Applying network settings retains automatic recovery if access is lost.
-- Refresh a subscription ahead of schedule when its enabled gateways repeatedly fail. Preserve routing rules, groups, wrapping and user switches; use bounded retries and avoid restarting the routing engine for unchanged configs.
-- Confirm restored access through existing gateway checks, clear stale recovery statuses after manual edits, and report routing rollback failures explicitly.
-- Fix cancelled and long-running subscription previews, keep subscription retries fair, and preserve retry limits across restarts without adding them to portable configuration backups.
-- Publish English and Russian installation, setup and feature guides in the project wiki.
+Changes in 0.2.7:
+- Support both legacy and new flat Xray VLESS configurations. Existing gateways keep their settings; runtime configuration is adapted to the installed Xray version, including SOCKS wrapping and cloud access.
+- Validate module updates using private configuration copies. Record background module failures in the event log with the module, failed stage and a safe explanation.
+- Add optional Telegram notifications for selected devices and their assigned gateways, with controls in device settings and the Telegram integration.
+- Fix the traffic chart's Other category: include unmatched traffic and hidden rules without changing totals or counting blocked traffic.
+- Improve authentication, configuration backup and recovery, resource downloads and network reliability.
+- Fix GitHub Pages deployment artifact handling.
 
-Prepared Linux ARM64 and x86-64 installation kits include the web interface, Node.js and pinned bundled modules. Releases verify an Ed25519-signed inventory. Nightly builds remain available for installation from source. Bundled module versions have not been raised for this release.
-
-No user configurations, passwords or account keys are included. See README and the project wiki for supported systems, installation, network setup and recovery.
+Prepared installation kits are available for Linux ARM64 and x86-64, with corresponding source archives and an Ed25519-signed inventory. Installation from source remains available through Nightly builds. Pinned bundled module versions are unchanged; independently updated modules are preserved.

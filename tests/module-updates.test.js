@@ -122,3 +122,29 @@ test('legacy module directories remain usable but are not described as checksum-
  const path=join(m.root,'mihomo','v1.19.33');await mkdir(path,{recursive:true});await writeFile(join(path,'mihomo'),Buffer.from([127,69,76,70,1]),{mode:0o755});await writeFile(join(path,'manifest.json'),JSON.stringify({version:'v1.19.33'}));
  const row=m.snapshot().find(row=>row.id==='mihomo');assert.equal(row.current,'v1.19.33');assert.equal(row.installation.state,'present');assert.equal(row.installation.verification,'files');
 }));
+
+test('background Xray incompatibility is journaled without UI polling or configuration secrets',async t=>{
+ const messages=[];t.mock.method(console,'error',message=>messages.push(message));
+ const {classifySystemEvent}=await import('../server/system-journal.js');
+ const {Store}=await import('../server/store.js');
+ const {Auth}=await import('../server/auth.js');
+ const {presentEvent}=await import('../shared/event-log.js');
+ await fixture(async(m,dir)=>{
+  const oldState=process.env.FREEDOMGATE_STATE_DIR;process.env.FREEDOMGATE_STATE_DIR=dir;
+  const store=new Store(':memory:');new Auth(store.db);
+  try{
+   await mkdir(join(dir,'xray','connection'),{recursive:true});await writeFile(join(dir,'xray','connection','config.json'),JSON.stringify({outbounds:[{protocol:'vless',settings:{vnext:[{address:'192.0.2.1',port:443,users:[{id:'fixture',encryption:'none'}]}]}}]}));
+   m.rows.xray={state:'available',candidate:{version:'v99.0.0',platform:'linux-arm64'}};
+   m.execute=async()=>{throw Object.assign(Error('private command'),{stdout:'The feature VLESS outbound "settings.vnext" has been removed; secret fixture password'});};
+   m.install=async()=>{await m.set('xray',{phase:'configuration'});await m.validateConfig('xray','private binary');};
+   m.start('update','xray','v99.0.0');await m.task;
+   assert.equal(m.rows.xray.state,'error');assert.match(m.rows.xray.error,/VLESS configuration format/);
+   assert.equal(messages.length,1);assert.ok(!messages[0].includes('secret') && !messages[0].includes('private'));
+   const entry={MESSAGE:messages[0],_SYSTEMD_UNIT:'freedomgate-network.service',__CURSOR:'fixture-cursor',__REALTIME_TIMESTAMP:'1798000000000000'};
+   const event=classifySystemEvent(entry);assert.deepEqual(event,['SYSTEM module-operation-failed',503,{id:'xray',operation:'update',stage:'configuration',code:'xray-legacy-vless'}]);
+   store.recordJournalEntry(entry,event);store.recordJournalEntry(entry,event);assert.equal(store.events().length,1);
+   const shown=presentEvent(store.events()[0]);assert.equal(shown.parameters.module,'Xray');assert.equal(shown.parameters.stage,'Checking configuration');assert.match(shown.parameters.reason,/VLESS/);
+   await m.set('xray',{state:'checking',error:null});assert.equal(store.events()[0].status,503,'a later check cannot erase the failure');
+  }finally{store.close();if(oldState===undefined)delete process.env.FREEDOMGATE_STATE_DIR;else process.env.FREEDOMGATE_STATE_DIR=oldState;}
+ });
+});
