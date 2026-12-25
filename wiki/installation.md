@@ -5,6 +5,8 @@
 [All guides](README.md) · [Initial setup](initial-setup.md)
 
 
+See [system requirements](requirements.md) for supported hosts, resource recommendations and interface requirements.
+
 ## Requirements
 
 - A dedicated Linux host or VM with access to the necessary network interfaces and TUN.
@@ -88,3 +90,11 @@ The installer creates a backup before replacing the application. If installation
 **Update Docker externally** by rebuilding the image. Manual native updates remain available: run `git pull --ff-only` in a clean checkout, then `sudo sh install.sh`, or use `sudo sh install.sh --nightly` for a source build. Use `sudo sh install.sh --container` for Docker.
 
 After installation, follow [Initial setup](initial-setup.md) to create the owner account, add a gateway, connect a client and verify routing.
+
+## FAQ
+
+**Will a release installation compile every module?** Prepared releases include bundled binaries; source builds are a different, slower path.
+
+**Why does installation stop before downloading?** Preflight can detect conflicts or insufficient destination space. Read the report rather than disabling checks.
+
+**Can I run native and Docker installs on the same host?** Not simultaneously with the same network/ports; use one deployment.

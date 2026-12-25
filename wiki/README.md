@@ -2,10 +2,30 @@
 
 **English** | [Русский](README.ru.md)
 
-User guides for installing FreedomGate, connecting devices and choosing how their traffic reaches the internet.
+Guides to current FreedomGate: choosing a device, setup, rules, your own VPS and automation. The project remains Alpha; an installed release may differ from the current branch.
 
-1. [Installation](installation.md) — requirements, release installation, Docker and updates.
-2. [Initial setup](initial-setup.md) — first sign-in, gateways, DNS, Wi-Fi/VLAN/transit networks and the first routing rule.
-3. [Main features](features.md) — connections, subscriptions, routing, diagnostics, backups and access control.
+## Start here
 
-[About FreedomGate](../README.md)
+- [System requirements](requirements.md)
+- [Installation and updates](installation.md)
+- [Initial setup](initial-setup.md)
+
+## Interface sections
+
+- [Overview](overview.md)
+- [Network Architecture](network-architecture.md)
+- [Gateways, subscriptions and groups](gateways.md)
+- [Rules](rules.md)
+- [Clients](clients.md)
+- [Access points](access-points.md)
+- [Connections](connections.md)
+- [Settings](settings.md)
+- [Public API](api.md)
+
+## Recipes
+
+- [MikroTik: one client through FreedomGate](router-mikrotik.md)
+- [Keenetic: separate network or additional connection](router-keenetic.md)
+- [Deploy a VPN on your VPS](vps-vpn.md)
+
+[Projects and licences](projects.md) · [About FreedomGate](../README.md)

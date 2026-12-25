@@ -8,7 +8,7 @@
 
 After [installation](installation.md), open `http://<device-local-IP>/` from a computer or phone on the same network. Create the first administrator account: it becomes the system owner with full access. Keep the username and password.
 
-Configure the system manually using the steps below. The initial setup wizard is not yet enabled in the working application.
+The setup wizard opens on first launch: create the owner account and choose the language, check connections, configure the network and DNS filtering, then review service routes and apply. You can add a configuration or subscription during connection checks. Skip opens the panel for manual setup. The wizard is also available under Settings → System → Maintenance; there it starts with connections. The steps below explain manual setup and router integration.
 
 ## Add a connection
 
@@ -16,7 +16,7 @@ Configure the system manually using the steps below. The initial setup wizard is
 2. Import a configuration from your VPN provider, or add a subscription URL and select the connections you want. Supported protocols also have settings for your own server.
 3. Open the gateway diagnostics, select the checks and explicitly start them. Wait for the result before assigning routes.
 
-Direct means access without an external VPN. DPI bypass also uses a direct path and does not change your public IP. Tor, Lantern and Geph have [limitations](features.md#gateways-and-groups); enabling one does not confirm that every application will work.
+Direct means access without an external VPN. DPI bypass also uses a direct path and does not change your public IP. Tor, Lantern and Geph have [limitations](gateways.md); enabling one does not confirm that every application will work.
 
 ## Check DNS
 
@@ -110,3 +110,11 @@ Once DNS, selected sites and access to the panel work on the test client, connec
 - Unexpected gateway: find the test client’s connection and the first matching rule. Check device assignments and the contents of service presets.
 
 See the [features guide](features.md) for more detail.
+
+## FAQ
+
+**Does Skip configure the network?** No. It opens manual configuration; configure and test forwarding/DNS yourself.
+
+**Do I need both transit and a separate Wi-Fi?** No. Choose what fits; compatible own networks and transit can coexist.
+
+Router recipes: [MikroTik](router-mikrotik.md), [Keenetic](router-keenetic.md).
