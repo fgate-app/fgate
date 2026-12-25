@@ -11,6 +11,7 @@ process.env.FREEDOMGATE_LEASE_FILE=file;
 const {createServer}=await import('../server/index.js');
 const transitIp='192.0.2.24',supervisor={networkSetup:{client:{enabled:false},transit:{enabled:true,mode:'manual',subnets:['192.0.2.0/24']}},status:()=>({state:'unavailable'}),architecturePaths:()=>({available:true,paths:[{sourceIP:transitIp}]})};
 const store=new Store(':memory:'),server=createServer(store,{supervisor,resourceFetch:async()=>{throw Error('Fixture offline.');}});
+store.renameTransitClient({ip:'192.0.2.25',hostname:'Named offline device'});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base='http://127.0.0.1:'+server.address().port;
 try{
  for(const engine of [chromium,webkit]){
@@ -23,6 +24,9 @@ try{
    const setup=page.getByTestId('setup-wizard');
    if(await setup.isVisible())await createInitialAccount(page);else await page.getByRole('button',{name:'Sign in',exact:true}).click();
    await page.getByTestId('user-menu').waitFor();await page.goto(base+'/clients',{waitUntil:'networkidle'});
+   const offline=page.getByTestId('client-row').filter({hasText:'192.0.2.25'});
+   await expect(offline.locator('strong')).toHaveText('Named offline device');await expect(offline.getByTestId('client-offline')).toHaveAttribute('aria-label','Offline');
+   await page.reload({waitUntil:'networkidle'});await expect(offline.locator('strong')).toHaveText('Named offline device');await expect(offline.getByTestId('client-offline')).toHaveAttribute('aria-label','Offline');
    for(const mobile of [false,true]){
     await page.setViewportSize(mobile?{width:390,height:700}:{width:1280,height:850});
     const row=page.getByTestId('client-row').filter({hasText:'10.20.0.115'});await row.getByRole('button',{name:'Actions',exact:true}).click();

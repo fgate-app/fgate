@@ -13,8 +13,9 @@ export function createTransitClients({now=Date.now}={}){
   for(const ip of active.keys())remembered.set(ip,now());
   for(const [ip,time] of remembered)if(now()-time>300000 || !transitContains(setup,ip))remembered.delete(ip);
   const known=new Set(local.map(client=>client.ip));
-  const visible=new Set([...remembered.keys(),...monitored.filter(ip=>transitContains(setup,ip))]);
   const aliases=new Map(names.map(row=>[row.ip,row.hostname]));
+  const visible=new Set(remembered.keys());
+  for(const ip of [...aliases.keys(),...monitored])if(!visible.has(ip) && !known.has(ip) && transitContains(setup,ip))visible.add(ip);
   return [...local,...[...visible].filter(ip=>!known.has(ip)).map(ip=>({ip,mac:'',hostname:aliases.get(ip) || '',clientId:'',staticIp:null,expiresAt:null,transit:true,online:observations?.available?active.has(ip):null,traffic:active.get(ip) || null}))];
  };
 }

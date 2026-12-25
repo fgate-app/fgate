@@ -54,7 +54,7 @@ DNS filtering does not replace routing: direct-IP connections and applications w
 
 ## Clients, connections and diagnostics
 
-Clients lists devices with DHCP leases in the client network; it is not a complete inventory of the whole home network. Connections helps inspect client activity, destinations, matched rules and selected paths, including blocked requests.
+Clients lists devices on FreedomGate’s own network and devices whose traffic passes through its transit gateway. Named transit devices remain listed as Offline when inactive. Names are attached to IP addresses and do not automatically follow an address change. Connections helps inspect client activity, destinations, matched rules and selected paths, including blocked requests.
 
 Opening gateway diagnostics does not start checks: choose options and explicitly start them. Results explain what works and where a problem occurred. Download the JSON report for technical details if needed. A timeout or failed check does not prove a particular kind of blocking. Checks from FreedomGate itself do not verify the external router or the actual client path.
 
