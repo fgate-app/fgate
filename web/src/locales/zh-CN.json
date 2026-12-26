@@ -2572,6 +2572,7 @@
   "XHTTP download settings (JSON)": "XHTTP 下载设置（JSON）",
   "Download settings use an XHTTP stream JSON with address, port, network and security. Leave empty to share the upload connection. Separate downloads are unavailable in stream-one mode.": "独立下载使用包含 address、port、network 和 security 的 XHTTP 流 JSON。留空可与上传共享路径。stream-one 模式不支持独立下载。",
   "Invalid XHTTP settings. Check the mode, JSON fields and supported download transport; local files and socket options are not allowed.": "XHTTP 设置无效。请检查模式、JSON 字段和受支持的下载传输；不允许本地文件和套接字选项。",
+  "Invalid XHTTP HTTP/2 settings. Check supported field names, integer limits and timeout values in nanoseconds.": "XHTTP 的 HTTP/2 设置无效。请检查受支持的字段名称、整数范围以及以纳秒为单位的超时值。",
   "Telegram notifications": "Telegram 通知",
   "Enable Telegram notifications": "启用 Telegram 通知",
   "System name": "系统名称",

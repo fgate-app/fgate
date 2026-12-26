@@ -1,4 +1,5 @@
 import {normalizeXraySecurity} from './xray-security.js';
+import {validateXhttpH2} from './xray-h2.js';
 export const xhttpFields=['xhttpMode','xhttpHeaders','xhttpXmux','xhttpExtra','xhttpDownload'];
 export const isXhttp=network=>['xhttp','splithttp'].includes(network);
 const fail=()=>{throw Object.assign(Error('Invalid XHTTP settings. Check the mode, JSON fields and supported download transport; local files and socket options are not allowed.'),{code:'XHTTP_SETTINGS_INVALID'});};
@@ -66,9 +67,20 @@ export function patchXhttp(c,fields,changed=xhttpFields){
  if(changed.includes('xhttpExtra')){
   const values=fields.xhttpExtra?.trim()?json(fields.xhttpExtra):{};
   if(Object.keys(values).some(k=>!options.includes(k) || ['host','path','mode','extra',...Object.values(optionField)].includes(k)))fail();
+  if(values.h2Params!==undefined)validateXhttpH2(values.h2Params);
   for(const k of Object.keys(effective))if(!['host','path','mode','extra',...Object.values(optionField)].includes(k))delete effective[k];Object.assign(effective,values);
  }
- for(const [field,key] of Object.entries(optionField))if(changed.includes(field)){if(fields[field]?.trim())effective[key]=json(fields[field]);else delete effective[key];}
+ for(const [field,key] of Object.entries(optionField))if(changed.includes(field)){
+  if(fields[field]?.trim()){
+   const value=json(fields[field]);
+   if(key==='downloadSettings'){
+    validateDownload(value);
+    const c=value.xhttpSettings || value.splithttpSettings || {};
+    for(const branch of [c,c.extra])if(branch?.h2Params!==undefined)validateXhttpH2(branch.h2Params);
+   }
+   effective[key]=value;
+  }else delete effective[key];
+ }
  return validateXhttp(next);
 }
 export function xhttpDownloadStream(stream){const c=stream.xhttpSettings || stream.splithttpSettings;return (c?.extra ?? c)?.downloadSettings;}

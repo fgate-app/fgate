@@ -2455,6 +2455,7 @@
   "XHTTP download settings (JSON)": "XHTTP download settings (JSON)",
   "Download settings use an XHTTP stream JSON with address, port, network and security. Leave empty to share the upload connection. Separate downloads are unavailable in stream-one mode.": "Download settings use an XHTTP stream JSON with address, port, network and security. Leave empty to share the upload connection. Separate downloads are unavailable in stream-one mode.",
   "Invalid XHTTP settings. Check the mode, JSON fields and supported download transport; local files and socket options are not allowed.": "Invalid XHTTP settings. Check the mode, JSON fields and supported download transport; local files and socket options are not allowed.",
+  "Invalid XHTTP HTTP/2 settings. Check supported field names, integer limits and timeout values in nanoseconds.": "Invalid XHTTP HTTP/2 settings. Check supported field names, integer limits and timeout values in nanoseconds.",
   "Telegram notifications": "Telegram notifications",
   "Enable Telegram notifications": "Enable Telegram notifications",
   "System name": "System name",

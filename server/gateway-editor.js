@@ -49,7 +49,11 @@ export function editGatewayConfig(snapshot,input){
  if(!changes.length)return snapshot.config.config;
  // Validate the form, then patch only represented fields in the saved config.
  const xrayRoot=original.type==='vless'?normalizeXrayProfile(snapshot.config.config):null;
- const generated=manualConfig(original.type,fields);
+ const validationFields={...fields};
+ // The generated VLESS config is only a form check. Unchanged provider JSON
+ // stays in xrayRoot; only an explicit edit opts into stricter H2 validation.
+ if(original.type==='vless' && !changes.includes('network'))for(const key of ['xhttpExtra','xhttpDownload'])if(!changes.includes(key))validationFields[key]='';
+ const generated=manualConfig(original.type,validationFields);
  if(original.type==='vless'){
   const active=visibleFields('vless',fields);
   const dependent=[...(changes.includes('security')?['sni','fingerprint','publicKey','shortId',...xraySecurityFields]:[]),...(changes.includes('network')?['path','host','serviceName']:[])];

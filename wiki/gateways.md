@@ -14,6 +14,10 @@ Use the row switch to enable or disable a gateway. Click its name to edit; use *
 
 **Direct** is always present. **DPI bypass** changes direct traffic and does not hide your public IP. Tor, Lantern and Geph are built-in gateways rather than connections you add repeatedly with +. Tor uses Snowflake by default and carries TCP; Lantern's current integration uses external proxies; Geph requires an account/key. Their current integrations are not general UDP/QUIC exits.
 
+## XHTTP
+
+Keep your provider's XHTTP settings unless you have a reason to change them. The manual VLESS editor includes the mode, connection pool and additional JSON options under **Advanced settings**. When editing HTTP/2 parameters (`h2Params`), use supported Xray field names and numeric values; timeouts are in nanoseconds. Invalid manual changes are rejected before saving. Existing and subscription configurations remain unchanged. Smaller buffers are not automatically faster, so FreedomGate does not replace the provider's values with a universal tuning profile.
+
 ## NaiveProxy
 
 Use **+ → Add config** to paste a `naive+https://` or `naive+quic://` link, import a mihomo YAML/JSON configuration with `type: naive`, or choose **Manual → NaiveProxy** and enter the server, port and credentials. NaiveProxy records can also come from subscriptions and be used in ordinary rules and groups.
