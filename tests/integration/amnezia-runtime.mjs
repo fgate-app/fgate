@@ -45,7 +45,7 @@ try{
  // DNS to the test target must also travel through the imported VPN.
  yaml=yaml.replace(/  nameserver:\n(?:    - .*\n)+/,'  nameserver:\n    - "https://1.1.1.1/dns-query#cg-auto"\n');
  const file=join(folder,'mihomo.yaml');writeFileSync(file,yaml,{mode:0o600});
- const binary=process.env.FREEDOMGATE_MIHOMO || '/opt/freedomgate/modules/mihomo/v1.19.33/mihomo';
+ const binary=process.env.FREEDOMGATE_MIHOMO || '/opt/freedomgate/modules/mihomo/v1.19.36/mihomo';
  execFileSync(binary,['-t','-d',folder,'-f',file],{stdio:'ignore',timeout:15000});
  core=spawn(binary,['-d',folder,'-f',file],{stdio:'ignore'});
  for(let n=0;n<100;n++){try{const response=await fetch(`http://127.0.0.1:${controllerPort}/version`,{headers:{Authorization:'Bearer isolated-test'},signal:AbortSignal.timeout(500)});if(response.ok)break;}catch{}if(n===99)throw Error('Mihomo not ready');await wait(100);}

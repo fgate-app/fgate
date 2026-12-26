@@ -3,22 +3,25 @@
   "modules": [
     {
       "id": "mihomo",
-      "version": "v1.19.33",
+      "version": "v1.19.36",
       "repository": "MetaCubeX/mihomo",
-      "asset": "mihomo-linux-arm64-v1.19.33.gz",
-      "sha256": "ba408b317080ee265c46cb923a50018c1b82cbd708551cdd46a1e3e307396187",
+      "asset": "mihomo-linux-arm64-v1.19.36.gz",
+      "sha256": "8ded8c0519e8c10cecdc0e41f1317e798c47947f7337c91a562600ab3ce60925",
       "format": "gzip",
       "binary": "mihomo",
       "platforms": {
         "linux-arm64": {
-          "asset": "mihomo-linux-arm64-v1.19.33.gz",
-          "sha256": "ba408b317080ee265c46cb923a50018c1b82cbd708551cdd46a1e3e307396187"
+          "asset": "mihomo-linux-arm64-v1.19.36.gz",
+          "sha256": "8ded8c0519e8c10cecdc0e41f1317e798c47947f7337c91a562600ab3ce60925"
         },
         "linux-amd64": {
-          "asset": "mihomo-linux-amd64-compatible-v1.19.33.gz",
-          "sha256": "386508bfb1c72c43b6a0eda73708ecdce82546581b0ebcb16366c53757c622b6"
+          "asset": "mihomo-linux-amd64-compatible-v1.19.36.gz",
+          "sha256": "fd5dffb1d8b3a9428fc63b42dc31c7620165cb46a76e0fe313eb1d41ef4d0f69"
         }
-      }
+      },
+      "legacyVersions": [
+        "v1.19.33"
+      ]
     },
     {
       "id": "xray",

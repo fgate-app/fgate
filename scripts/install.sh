@@ -187,7 +187,7 @@ elif [ "$install_phase" = full ];then
 update_stage frp
 python3 scripts/fetch-access-modules.py --platform "linux-$arch"
 update_stage modules
-python3 scripts/prepare-modules.py --platform "linux-$arch" --output /opt/freedomgate/modules
+python3 scripts/prepare-modules.py --platform "linux-$arch" --output /opt/freedomgate/modules --reuse-installed
 fi
 if ! id freedomgate >/dev/null 2>&1;then useradd --system --home-dir /var/lib/freedomgate --shell /usr/sbin/nologin freedomgate;fi
 install -d -m 0755 /opt/freedomgate/releases /opt/freedomgate/module-updates /etc/freedomgate

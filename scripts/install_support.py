@@ -153,6 +153,86 @@ def elf_architecture(path):
     return {62: 'linux-amd64', 183: 'linux-arm64'}[machine]
 
 
+def installed_locked_module(root, module, platform):
+    """Reuse a verified active independent module, never infer it from a pin."""
+    directory = pathlib.Path(root) / module['id']
+    current = directory / 'current'
+    selected = current if current.exists() or current.is_symlink() else None
+    if selected is None:
+        for version in module.get('legacyVersions', []):
+            if not isinstance(version, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,79}', version):
+                raise ValueError('Invalid legacy module version')
+            candidate = directory / version
+            if (candidate / module['binary']).exists():
+                selected = candidate
+                break
+    if selected is None:
+        return None
+    failure = 'Installed module is damaged or cannot be verified: ' + module['id'] + '. Repair the module before updating.'
+    try:
+        folder = selected.resolve(strict=True)
+        if directory.is_symlink() or folder == directory.resolve() or not folder.is_relative_to(directory.resolve()) or not folder.is_dir():
+            raise ValueError(failure)
+        manifest = folder / 'manifest.json'
+        if manifest.is_symlink() or not manifest.is_file() or manifest.stat().st_size > 1048576:
+            raise ValueError(failure)
+        def signature(path):
+            value = path.stat()
+            return value.st_dev, value.st_ino, value.st_mode, value.st_size, value.st_mtime_ns, value.st_ctime_ns
+        verified = {manifest: signature(manifest)}
+        record = json.loads(manifest.read_text())
+        if not isinstance(record, dict) or not isinstance(record.get('version'), str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,79}', record['version']):
+            raise ValueError(failure)
+        if record.get('id', module['id']) != module['id'] or record.get('binary', module['binary']) != module['binary'] or record.get('platform', platform) != platform:
+            raise ValueError(failure)
+        files = record.get('files', {})
+        if not isinstance(files, dict) or len(files) > 64:
+            raise ValueError(failure)
+        hashes = dict(files)
+        binary_hash = record.get('binarySha256')
+        if binary_hash is not None:
+            if module['binary'] in hashes and hashes[module['binary']] != binary_hash:
+                raise ValueError(failure)
+            hashes[module['binary']] = binary_hash
+        if module['binary'] not in hashes:
+            raise ValueError(failure)
+        for name, expected in hashes.items():
+            if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*', name) or any(part in ['.', '..'] for part in name.split('/')):
+                raise ValueError(failure)
+            if not isinstance(expected, str) or not re.fullmatch(r'[a-f0-9]{64}', expected):
+                raise ValueError(failure)
+            path = folder / name
+            if path.is_symlink() or not path.resolve().is_relative_to(folder) or not path.is_file() or not 0 < path.stat().st_size <= 128 * 1024 * 1024:
+                raise ValueError(failure)
+            verified[path] = signature(path)
+            if digest(path) != expected:
+                raise ValueError(failure)
+        binary = folder / module['binary']
+        if not binary.stat().st_mode & 0o111 or elf_architecture(binary) != platform:
+            raise ValueError(failure)
+        def unchanged():
+            try:
+                if directory.is_symlink() or folder.resolve(strict=True) != folder or not folder.is_relative_to(directory.resolve()):
+                    raise ValueError(failure)
+                if selected == current and current.resolve(strict=True) != folder:
+                    raise ValueError(failure)
+                for path, identity in verified.items():
+                    if path.is_symlink() or not path.resolve().is_relative_to(folder) or signature(path) != identity:
+                        raise ValueError(failure)
+            except (OSError, ValueError, RuntimeError):
+                raise ValueError(failure) from None
+        unchanged()
+        # The public aggregate inventory needs evidence, not arbitrary local metadata.
+        summary = {'id': module['id'], 'version': record['version'], 'binary': module['binary'], 'platform': platform, 'binarySha256': hashes[module['binary']]}
+        if files:
+            summary['files'] = files
+        if isinstance(record.get('sha256'), str) and re.fullmatch(r'[a-f0-9]{64}', record['sha256']):
+            summary['sha256'] = record['sha256']
+        return folder, summary, unchanged
+    except (OSError, ValueError, RuntimeError, TypeError):
+        raise ValueError(failure) from None
+
+
 def module_stage(module, action, progress):
     if module=='frp':progress=int(os.environ.get('FREEDOMGATE_MODULE_PROGRESS_BASE',0))+progress*int(os.environ.get('FREEDOMGATE_MODULE_PROGRESS_SPAN',100))//100
     os.environ['FREEDOMGATE_ACTIVE_MODULE']=module

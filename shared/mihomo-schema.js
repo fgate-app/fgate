@@ -1,6 +1,15 @@
 // Outbound fields from MetaCubeX/mihomo v1.19.33 adapter/outbound option structs.
 // Common fields and runtime-owned options are handled by mihomo-proxy.js.
 export const mihomoSchema = {
+  // NaiveOption from v1.19.36; earlier kernels do not implement this outbound.
+  "naive": {
+    "name": "string", "server": "string", "port": "number",
+    "username": "string", "password": "string", "protocol": "string",
+    "sni": "string", "ech-opts": "object", "ca": "string",
+    "insecure-concurrency": "number", "extra-headers": "string",
+    "idle-timeout": "number", "tunnel-timeout": "number",
+    "udp": "boolean", "udp-over-tcp": "boolean", "udp-over-tcp-version": "number"
+  },
   "ss": {
     "name": "string",
     "server": "string",
@@ -129,6 +138,8 @@ export const mihomoSchema = {
     "server": "string",
     "port": "number",
     "psk": "string",
+    "userkey": "string",
+    "mode": "string",
     "udp": "boolean",
     "version": "number",
     "reuse": "boolean",
@@ -368,6 +379,10 @@ export const mihomoSchema = {
     "server": "string",
     "port": "number",
     "key": "string",
+    "server-key": "string",
+    "padding-rate": "number",
+    "udp-mode": "string",
+    "conns": "number",
     "aead-method": "string",
     "padding-min": "number",
     "padding-max": "number",

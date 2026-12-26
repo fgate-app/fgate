@@ -3,7 +3,7 @@ import {MihomoSupervisor} from '../../server/mihomo.js';import {moduleBinary} fr
 import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';import net from 'node:net';import dgram from 'node:dgram';import {once} from 'node:events';import assert from 'node:assert/strict';
 const health=net.createServer(socket=>socket.on('data',()=>socket.end('HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n')));await new Promise(r=>health.listen(0,'127.0.0.1',r));
 const healthUrl=`http://127.0.0.1:${health.address().port}/`;
-const folder=mkdtempSync(join(tmpdir(),'fg-fail-closed-')),wrapper=join(folder,'mihomo-wrapper'),binary=moduleBinary('mihomo','mihomo','/opt/freedomgate/modules/mihomo/v1.19.33/mihomo');
+const folder=mkdtempSync(join(tmpdir(),'fg-fail-closed-')),wrapper=join(folder,'mihomo-wrapper'),binary=moduleBinary('mihomo','mihomo','/opt/freedomgate/modules/mihomo/v1.19.36/mihomo');
 writeFileSync(wrapper,`#!/usr/bin/env python3\nimport sys,os\np=sys.argv[sys.argv.index('-f')+1]\ns=open(p).read().replace('tun:\\n  enable: true','tun:\\n  enable: false').replace('https://www.gstatic.com/generate_204',${JSON.stringify(healthUrl)}).replace('interval: 60','interval: 1')\nopen(p,'w').write(s)\nos.execv(${JSON.stringify(binary)},[${JSON.stringify(binary)}]+sys.argv[1:])\n`,{mode:0o700});
 const bridge={prepare:async()=>({bridges:{},commit:async()=>{},rollback:async()=>{}}),status:()=>({}),stop:async()=>{}};
 const supervisor=new MihomoSupervisor({binary:wrapper,stateDir:folder,mixedPort:await unusedPort(),dnsPort:await unusedPort(),controllerPort:await unusedPort(),xray:bridge,ssRelay:bridge});

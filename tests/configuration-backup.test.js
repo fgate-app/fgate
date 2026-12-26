@@ -11,6 +11,20 @@ import {AccessPointRepository} from '../server/access-points/repository.js';
 import {ConfigurationBackups,generateBackupSecret,encryptConfiguration,decryptConfiguration} from '../server/configuration-backup.js';
 import {createServer} from '../server/index.js';
 async function fixture(action){const dir=mkdtempSync(join(tmpdir(),'fg-backup-')),store=new Store(':memory:');const auth=new Auth(store.db);await auth.create({username:'admin',password:'Backup fixture password'},true);const backups=new ConfigurationBackups(store,{stateDir:dir,present:value=>value});try{await action({dir,store,auth,backups});}finally{store.close();rmSync(dir,{recursive:true,force:true});}}
+test('portable backups preserve NaiveProxy secrets, settings, group membership and route references',()=>fixture(async({backups,store})=>{
+ const value={type:'naive',server:'proxy.example.com',port:443,username:'fixture',password:'NAIVE_BACKUP_SECRET',protocol:'https','idle-timeout':600};
+ const profile=store.importProfile({value:JSON.stringify(value)}),group=store.saveConnectionGroup(null,{name:'Naive group',members:[profile.id]});
+ const rule=store.addRouteGroup({name:'Naive rule',entries:['example.org'],routeId:group.id});
+ const snapshot=backups.capture(),secret=generateBackupSecret(),encrypted=await encryptConfiguration(snapshot,secret);assert.ok(!JSON.stringify(encrypted).includes(value.password));
+ store.updateProfile(profile.id,{name:'Changed',enabled:false});backups.apply(backups.validate(await decryptConfiguration(encrypted,secret)));
+ const restored=JSON.parse(store.profileSnapshot(profile.id).config.config).mihomo;assert.equal(restored.password,value.password);assert.equal(restored.protocol,'https');assert.equal(restored['idle-timeout'],600);assert.equal(store.routeGroup(rule.id).routeId,group.id);assert.deepEqual(store.connectionGroups().find(row=>row.id===group.id).members,[profile.id]);
+}));
+test('portable backups preserve Snell v6 and Sudoku v2 without converting legacy versions',()=>fixture(async({backups,store})=>{
+ const values=[{type:'snell',server:'proxy.example.com',port:443,version:6,psk:'SNELL_BACKUP_SECRET',userkey:'USER_BACKUP_SECRET',mode:'default'},{type:'sudoku',server:'proxy.example.com',port:443,key:Buffer.alloc(32,3).toString('base64url'),'server-key':Buffer.alloc(32,4).toString('base64url'),'padding-rate':0.15,'udp-mode':'off',conns:2},{type:'snell',server:'proxy.example.com',port:443,version:3,psk:'legacy'}];
+ const profiles=values.map(value=>store.importProfile({value:JSON.stringify(value)})),before=profiles.map(p=>store.profileSnapshot(p.id).config.config),snapshot=backups.capture();
+ const secret=generateBackupSecret(),encrypted=await encryptConfiguration(snapshot,secret);assert.ok(!JSON.stringify(encrypted).includes('SNELL_BACKUP_SECRET'));
+ backups.apply(backups.validate(await decryptConfiguration(encrypted,secret)));assert.deepEqual(profiles.map(p=>store.profileSnapshot(p.id).config.config),before);
+}));
 test('portable encrypted configuration restores every configuration table and secrets with a different device key',()=>fixture(async({dir,store,auth,backups})=>{
  const profile=store.importProfile({value:'socks5://account:VERY_SECRET_PASSWORD@proxy.example.com:1080#Fixture'});const group=store.saveConnectionGroup(null,{name:'Group',members:[profile.id]});store.addRouteGroup({name:'Rule',entries:['example.org'],routeId:group.id});
  const lantern=store.profiles().find(row=>row.engine==='lantern');store.updateProfile(lantern.id,{gatewayId:profile.id});

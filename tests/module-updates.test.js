@@ -121,6 +121,9 @@ test('an unavailable source cannot manufacture an installed version from the loc
 test('legacy module directories remain usable but are not described as checksum-verified without a digest',()=>fixture(async(m)=>{
  const path=join(m.root,'mihomo','v1.19.33');await mkdir(path,{recursive:true});await writeFile(join(path,'mihomo'),Buffer.from([127,69,76,70,1]),{mode:0o755});await writeFile(join(path,'manifest.json'),JSON.stringify({version:'v1.19.33'}));
  const row=m.snapshot().find(row=>row.id==='mihomo');assert.equal(row.current,'v1.19.33');assert.equal(row.installation.state,'present');assert.equal(row.installation.verification,'files');
+ const pinned=join(m.root,'mihomo','v1.19.36');await mkdir(pinned,{recursive:true});await writeFile(join(pinned,'mihomo'),Buffer.from([127,69,76,70,1]),{mode:0o755});await writeFile(join(pinned,'manifest.json'),JSON.stringify({version:'v1.19.36'}));
+ assert.equal(m.snapshot().find(row=>row.id==='mihomo').current,'v1.19.36');
+ await symlink(path,join(m.root,'mihomo','current'));assert.equal(m.snapshot().find(row=>row.id==='mihomo').current,'v1.19.33','An explicitly selected old core is not silently replaced by the pinned core.');
 }));
 
 test('background Xray incompatibility is journaled without UI polling or configuration secrets',async t=>{

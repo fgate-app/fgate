@@ -9,7 +9,7 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 try{
  const fixturePort=await listen(fixture),mixedPort=await port(),controllerPort=await port();let owners;
  const yaml=buildMihomoConfig(defaultDnsSettings,{mixedPort,controllerPort,controllerSecret:'test-secret',onRuleOwners:value=>owners=value},{profiles:[{id:'direct',engine:'direct'}],configs:[],devices:[{id:'phone',identifier:'127.0.0.2',routeId:'direct'}],groups:[{id:'device-block',devices:['127.0.0.2'],entries:['127.0.0.1'],routeId:'block'},{id:'scoped',devices:['127.0.0.3','2001:db8::3'],entries:['127.0.0.1'],routeId:'direct'},{id:'site',entries:['127.0.0.1'],routeId:'direct'}]}).replace('tun:\n  enable: true','tun:\n  enable: false').replace('dns:\n  enable: true','dns:\n  enable: false');
- const file=join(folder,'config.yaml');writeFileSync(file,yaml,{mode:0o600});const binary=process.env.FREEDOMGATE_MIHOMO || '/opt/freedomgate/modules/mihomo/v1.19.33/mihomo';
+ const file=join(folder,'config.yaml');writeFileSync(file,yaml,{mode:0o600});const binary=process.env.FREEDOMGATE_MIHOMO || '/opt/freedomgate/modules/mihomo/v1.19.36/mihomo';
  execFileSync(binary,['-t','-d',folder,'-f',file],{stdio:'ignore',timeout:15000});core=spawn(binary,['-d',folder,'-f',file],{stdio:'ignore'});
  const api=async path=>{const response=await fetch(`http://127.0.0.1:${controllerPort}${path}`,{headers:{Authorization:'Bearer test-secret'},signal:AbortSignal.timeout(1500)});assert.equal(response.status,200);return response.json();};
  for(let n=0;n<100;n++){try{await api('/version');break;}catch{if(n===99)throw Error('Core not ready');await wait(100);}}

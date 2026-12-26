@@ -29,7 +29,7 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--modules',required=True,type=pathlib.Path)
     args=parser.parse_args()
-    mihomo=args.modules/'mihomo/v1.19.33/mihomo'
+    mihomo=args.modules/'mihomo/v1.19.36/mihomo'
     xray=args.modules/'xray/v26.10.31/xray'
     adguard=args.modules/'adguard/v0.107.80/AdGuardHome'
     versions={}

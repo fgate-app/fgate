@@ -14,7 +14,7 @@ try{
  const mixedPort=await port(),controllerPort=await port();
  const yaml=buildMihomoConfig(defaultDnsSettings,{mixedPort,controllerPort,controllerSecret:'fixture-secret'},{configs,profiles:[{id,engine:'outline'}],groups:[{id:'site',entries:['full:ss-fixture.example'],routeId:id}],devices:[{id:'phone',identifier:'127.0.0.1',routeId:id}],bridges:prepared.bridges}).replace('tun:\n  enable: true','tun:\n  enable: false').replace('dns:\n  enable: true','dns:\n  enable: false');
  assert.match(yaml,/udp: true/);
- const path=join(dir,'config.yaml');writeFileSync(path,yaml,{mode:0o600});const binary=process.env.FREEDOMGATE_MIHOMO || '/opt/freedomgate/modules/mihomo/v1.19.33/mihomo';execFileSync(binary,['-t','-d',dir,'-f',path],{stdio:'ignore'});core=spawn(binary,['-d',dir,'-f',path],{stdio:'ignore'});
+ const path=join(dir,'config.yaml');writeFileSync(path,yaml,{mode:0o600});const binary=process.env.FREEDOMGATE_MIHOMO || '/opt/freedomgate/modules/mihomo/v1.19.36/mihomo';execFileSync(binary,['-t','-d',dir,'-f',path],{stdio:'ignore'});core=spawn(binary,['-d',dir,'-f',path],{stdio:'ignore'});
  let body;
  for(let n=0;n<15;n++){
   try{body=await new Promise((resolve,reject)=>{const req=http.get({host:'127.0.0.1',port:mixedPort,path:'http://ss-fixture.example/',headers:{Host:'ss-fixture.example'}},res=>{let data='';res.on('data',chunk=>data+=chunk);res.on('end',()=>res.statusCode===200?resolve(data):reject(Error('HTTP '+res.statusCode)));});req.setTimeout(2000,()=>req.destroy(Error('Timeout')));req.on('error',reject);});break;}catch(error){if(n===14)throw error;await new Promise(r=>setTimeout(r,100));}

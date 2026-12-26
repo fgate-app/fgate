@@ -385,7 +385,7 @@ def main():
         xf, mf = folder/'xray.json', folder/'mihomo.json'; xf.write_text(json.dumps(xconfig)); mf.write_text(json.dumps(mconfig))
         xp=old_xray or spawn(['ip','netns','exec',ns,str(args.modules/'xray/v26.10.31/xray'),'run','-config',str(xf)],'xray.log')
         module_processes.append(xp);ready(17892,xp)
-        mp = old_mihomo or spawn(['ip','netns','exec',ns,str(args.modules/'mihomo/v1.19.33/mihomo'),'-d',str(folder),'-f',str(mf)],'mihomo.log'); module_processes.append(mp); ready(17891,mp)
+        mp = old_mihomo or spawn(['ip','netns','exec',ns,str(args.modules/'mihomo/v1.19.36/mihomo'),'-d',str(folder),'-f',str(mf)],'mihomo.log'); module_processes.append(mp); ready(17891,mp)
         return xp, mp
     def worker_raw(kind):
         result = inside('python3', str(pathlib.Path(__file__).resolve()), '--worker', kind, timeout=20)

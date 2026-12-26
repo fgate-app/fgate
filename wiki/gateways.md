@@ -14,6 +14,32 @@ Use the row switch to enable or disable a gateway. Click its name to edit; use *
 
 **Direct** is always present. **DPI bypass** changes direct traffic and does not hide your public IP. Tor, Lantern and Geph are built-in gateways rather than connections you add repeatedly with +. Tor uses Snowflake by default and carries TCP; Lantern's current integration uses external proxies; Geph requires an account/key. Their current integrations are not general UDP/QUIC exits.
 
+## NaiveProxy
+
+Use **+ → Add config** to paste a `naive+https://` or `naive+quic://` link, import a mihomo YAML/JSON configuration with `type: naive`, or choose **Manual → NaiveProxy** and enter the server, port and credentials. NaiveProxy records can also come from subscriptions and be used in ordinary rules and groups.
+
+Requires mihomo **1.19.36 or later with NaiveProxy support**. Update mihomo in Modules if an older version is installed. NaiveProxy runs inside mihomo; there is no separate module to install. A rejected configuration keeps the previous running configuration.
+
+HTTPS is the default and verifies the server certificate. SNI and advanced options are available when required by your provider. A private certificate authority must be supplied as inline PEM in advanced JSON (`ca`); a local file path and disabling certificate checks are not supported. QUIC needs UDP on the path to the server and cannot use Tor, Lantern or Geph as its outer gateway. HTTP is available for explicitly configured unencrypted connections.
+
+UDP forwarding is off by default. Enable it only with a server that supports UDP over TCP and the matching advanced options; an ordinary NaiveProxy server should not be assumed to support UDP. This integration does not provision a NaiveProxy server on your VPS.
+
+## Snell and Sudoku
+
+Import the provider's mihomo YAML/JSON or select **Manual → Snell / Sudoku**. The same configurations can arrive in subscriptions and be used in rules, groups and backups. This update does not add provider-specific share-link formats or automatic server deployment for these protocols.
+
+For **Snell v6**, choose version 6, enter the PSK and, if supplied, the user key. New manual Snell connections default to v6; existing connections retain their version, including the old implicit default. The PSK must contain 12–255 UTF-8 bytes; the optional user key is at most 255 bytes. Advanced JSON holds `mode` and other supported options. Keep `mode: default` unless the server requires otherwise; `unsafe-raw` disables encryption. The older simple-obfs HTTP/TLS modes cannot be used with v6.
+
+For **Sudoku v2**, enter your private key in Key and the server's public key in Server public key. Both are 32-byte unpadded base64url keys supplied by the server administrator. Leaving the server public key empty selects v1, where Key is the shared key. Additional v2 JSON can contain `padding-rate` (0–1, including fractions), `conns` (default 2; maximum 64), and `udp-mode`:
+
+- `on`: the standard TCP/UDP transport selection.
+- `off`: carry sessions over TCP, including UDP destinations inside the session. It does not disable UDP destinations.
+- `force`: require UDP transport; it cannot be wrapped in a TCP-only gateway such as Tor, Lantern or Geph.
+
+Version 1 HTTP-mask settings cannot be copied unchanged into v2. Only supported v2 `httpmask` settings are accepted. Snell v6 and Sudoku v2 require mihomo 1.19.36 or newer; older kernels are rejected before changing the active configuration.
+
+**Migrating old Sudoku padding settings:** `padding-min`/`padding-max` remain in stored configurations and backups for older cores. New mihomo versions have replaced them with `padding-rate`. Choose that value explicitly and remove the old fields before upgrading: the settings are not equivalent, and FreedomGate refuses to lose them silently.
+
 ## Subscriptions
 
 Add the provider's URL through **+ → Add subscription**, preview the downloaded configurations and select records. They appear in the common gateway list. The Subscriptions tab appears when there is a subscription.

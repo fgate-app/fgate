@@ -38,7 +38,7 @@ def mihomo_restart_control(xray_binary, xray_port, base, record):
         sock.bind(('127.0.0.1',0));mixed_port=sock.getsockname()[1]
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
         sock.bind(('127.0.0.1',0));dns_port=sock.getsockname()[1]
-    mihomo=pathlib.Path(xray_binary).parents[2]/'mihomo/v1.19.33/mihomo'
+    mihomo=pathlib.Path(xray_binary).parents[2]/'mihomo/v1.19.36/mihomo'
     for phase in ['initial','mihomo-only-restart']:
         folder=base/phase;folder.mkdir()
         config={'mixed-port':mixed_port,'allow-lan':False,'bind-address':'127.0.0.1','mode':'rule','log-level':'warning','ipv6':False,'tun':{'enable':False},

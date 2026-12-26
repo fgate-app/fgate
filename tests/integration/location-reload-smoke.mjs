@@ -2,7 +2,7 @@
 import {MihomoSupervisor} from '../../server/mihomo.js';import {moduleBinary} from '../../server/module-paths.js';import {unusedPort} from '../../server/xray.js';import {defaultDnsSettings} from '../../server/dns-resolvers.js';
 import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';import net from 'node:net';import {once} from 'node:events';import assert from 'node:assert/strict';
 const folder=mkdtempSync(join(tmpdir(),'fg-live-reload-')),wrapper=join(folder,'mihomo-wrapper');
-const binary=moduleBinary('mihomo','mihomo','/opt/freedomgate/modules/mihomo/v1.19.33/mihomo');
+const binary=moduleBinary('mihomo','mihomo','/opt/freedomgate/modules/mihomo/v1.19.36/mihomo');
 writeFileSync(wrapper,`#!/usr/bin/env python3\nimport sys,os\np=sys.argv[sys.argv.index('-f')+1]\ns=open(p).read().replace('tun:\\n  enable: true','tun:\\n  enable: false')\nopen(p,'w').write(s)\nos.execv(${JSON.stringify(binary)},[${JSON.stringify(binary)}]+sys.argv[1:])\n`,{mode:0o700});
 const bridge={prepare:async()=>({bridges:{},commit:async()=>{},rollback:async()=>{}}),status:()=>({}),stop:async()=>{}};
 const supervisor=new MihomoSupervisor({binary:wrapper,stateDir:folder,mixedPort:await unusedPort(),dnsPort:await unusedPort(),controllerPort:await unusedPort(),xray:bridge,ssRelay:bridge});

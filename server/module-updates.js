@@ -10,6 +10,7 @@ import {randomUUID,createHash} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {moduleInstallation} from './module-installation.js';
+import {checkMihomoCompatibility,readMihomoProxies} from './mihomo-compatibility.js';
 const exec=promisify(execFile);
 const lock=JSON.parse(readFileSync(new URL('../packaging/modules.lock.json',import.meta.url),'utf8'));
 const fallback=Object.fromEntries(lock.modules.map(m=>[m.id,m.version]));
@@ -53,7 +54,7 @@ export class ModuleUpdates {
   for(const id of ['system','outline','tor','lantern','geph'])delete this.rows[id];
   for(const row of Object.values(this.rows))if(activeStates.includes(row.state) || row.rollbackPending){this.interrupted.push(row);row.state='error';row.error="Update interrupted. Check the version and try again.";}
  }
- installation(id){return moduleInstallation(id,{root:this.root,platform:this.platform,legacyVersion:fallback[id],bundledDirectory:id==='frp'?new URL('./access-points/bin/'+this.platform+'-'+(this.arch==='x64'?'amd64':this.arch)+'/',import.meta.url).pathname:undefined});}
+ installation(id){return moduleInstallation(id,{root:this.root,platform:this.platform,legacyVersion:fallback[id],legacyVersions:lock.modules.find(row=>row.id===id)?.legacyVersions,bundledDirectory:id==='frp'?new URL('./access-points/bin/'+this.platform+'-'+(this.arch==='x64'?'amd64':this.arch)+'/',import.meta.url).pathname:undefined});}
  snapshot(){return Object.entries(updateSources).map(([id])=>{const installation=this.installation(id);return {...this.rows[id],id,current:installation.version || '—',installation,supported:this.platform==='linux' && ['arm64','x64'].includes(this.arch)};});}
  async recover(){
   for(const row of this.interrupted)if(row.id && Object.hasOwn(row,'previous')){
@@ -116,6 +117,10 @@ export class ModuleUpdates {
  }
  async validateConfig(id,binary){
   const state=process.env.FREEDOMGATE_STATE_DIR || '/var/lib/freedomgate';
+  if(id==='mihomo' && existsSync(join(state,'mihomo/config.yaml'))){
+   const message=await checkMihomoCompatibility(binary,await readMihomoProxies(join(state,'mihomo/config.yaml')),{execute:this.execute});
+   if(message)throw new PublicError(message);
+  }
   const candidates={mihomo:[join(state,'mihomo/config.yaml'),p=>['-t','-d',join(state,'mihomo'),'-f',p]],adguard:[join(state,'adguard/AdGuardHome.yaml'),p=>['--check-config','-c',p]]};
   if(id==='xray'){
    const version=await diagnosticVersion('xray',binary,{execute:this.execute});

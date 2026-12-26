@@ -22,7 +22,7 @@ try{
  const mixedPort=await unusedPort(),remotePort=await unusedPort(),controllerPort=await unusedPort();
  const yaml=buildMihomoConfig(defaultDnsSettings,{mixedPort,remotePort,remoteAccessEnabled:true,controllerPort,controllerSecret:'smoke'},{profiles:[],configs:[],devices:[],groups:[{id:'blocked',routeId:'block',entries:['example.com']}]}).replace('tun:\n  enable: true','tun:\n  enable: false').replace('dns:\n  enable: true','dns:\n  enable: false');
  const path=join(folder,'mihomo.yaml');writeFileSync(path,yaml,{mode:0o600});
- const binary=process.env.FREEDOMGATE_MIHOMO || '/opt/freedomgate/modules/mihomo/v1.19.33/mihomo';execFileSync(binary,['-t','-d',folder,'-f',path],{stdio:'ignore'});children.push(spawn(binary,['-d',folder,'-f',path],{stdio:'ignore'}));
+ const binary=process.env.FREEDOMGATE_MIHOMO || '/opt/freedomgate/modules/mihomo/v1.19.36/mihomo';execFileSync(binary,['-t','-d',folder,'-f',path],{stdio:'ignore'});children.push(spawn(binary,['-d',folder,'-f',path],{stdio:'ignore'}));
  await until(async()=>{try{return (await fetch('http://127.0.0.1:'+controllerPort+'/version',{headers:{Authorization:'Bearer smoke'}})).ok;}catch{return false;}},'mihomo');
  runtime=new AccessPointRuntime({diagnostics:true,stateDir:folder,mixedPort:remotePort,...(process.env.FREEDOMGATE_TEST_FRPC?{frpc:process.env.FREEDOMGATE_TEST_FRPC}:{})});
  service=new AccessPointService(store,{stateDir:folder,runtime,enroll:async()=>r});service.repository.save({...p,enabled:true});await service.restore();await Promise.all(service.jobs.values());

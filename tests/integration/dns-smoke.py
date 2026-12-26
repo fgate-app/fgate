@@ -41,7 +41,7 @@ def main():
             a={'http':{'address':f'127.0.0.1:{webport}'},'users':[],'dns':{'bind_hosts':['127.0.0.1'],'port':adns,'upstream_dns':[f'127.0.0.1:{mdns}'],'bootstrap_dns':[],'cache_size':1048576,'blocking_mode':'null_ip'},'filtering':{'protection_enabled':True,'filtering_enabled':True},'filters':[],'user_rules':['||ads.example.test^'],'schema_version':34}
             (base/'mihomo.json').write_text(json.dumps(m));(base/'adguard.yaml').write_text(json.dumps(a))
             with (base/'module.log').open('w+') as log:
-                commands=[[str(args.modules/'mihomo/v1.19.33/mihomo'),'-d',folder,'-f',str(base/'mihomo.json')],[str(args.modules/'adguard/v0.107.80/AdGuardHome'),'-c',str(base/'adguard.yaml'),'-w',str(base/'adguard-data'),'--no-check-update']]
+                commands=[[str(args.modules/'mihomo/v1.19.36/mihomo'),'-d',folder,'-f',str(base/'mihomo.json')],[str(args.modules/'adguard/v0.107.80/AdGuardHome'),'-c',str(base/'adguard.yaml'),'-w',str(base/'adguard-data'),'--no-check-update']]
                 for command in commands:processes.append(subprocess.Popen(command,stdout=log,stderr=log))
                 result=None
                 for _ in range(50):

@@ -500,7 +500,7 @@ function exitType(profile) {
   if (profile.engine === 'direct')
     return t('прямой выход');
 
-  return profile.protocol==='ss'?'Outline/Shadowsocks':profile.protocol.toUpperCase();
+  return profile.protocol==='ss'?'Outline/Shadowsocks':profile.protocol==='naive'?'NaiveProxy':profile.protocol.toUpperCase();
 }
 
 function addExit(entry) {

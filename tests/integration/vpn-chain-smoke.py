@@ -60,7 +60,7 @@ def main():
         'proxies': [{'name': 'xray', 'type': 'socks5', 'server': '127.0.0.1',
                      'port': xray_port, 'udp': True}], 'rules': ['MATCH,xray']}
     xray = args.modules / 'xray/v26.10.31/xray'
-    mihomo = args.modules / 'mihomo/v1.19.33/mihomo'
+    mihomo = args.modules / 'mihomo/v1.19.36/mihomo'
     with tempfile.TemporaryDirectory(prefix='fg-private-vpn-') as folder:
         base = pathlib.Path(folder)
         xf, mf = base/'xray.json', base/'mihomo.json'

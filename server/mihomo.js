@@ -67,6 +67,7 @@ import {
 import { join } from 'node:path';
 import { buildMihomoDnsConfig } from './dns-resolvers.js';
 import { parseRcode } from './dns-probe.js';
+import {checkMihomoCompatibility} from './mihomo-compatibility.js';
 
 const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 
@@ -693,6 +694,9 @@ export class MihomoSupervisor {
     let prepared,ssPrepared,torPrepared,lanternPrepared,gephPrepared;
     try{
       const enabledIds=new Set((this._routes.profiles || []).filter(profile=>gatewayChainAvailable(this._routes.profiles,profile.id)).map(profile=>profile.id));
+      const nativeProxies=this._routes.configs.filter(row=>row.engine==='mihomo' && enabledIds.has(row.profile_id)).map(row=>{const value=JSON.parse(row.config);return value.mihomo || value;});
+      const compatibility=await checkMihomoCompatibility(this.binary,nativeProxies);
+      if(compatibility){this.error=compatibility;return {ok:false,error:compatibility};}
       const wrapped=(this._routes.profiles || []).filter(p=>enabledIds.has(p.id) && p.gatewayId);
       const direct=this._routes.profiles.find(p=>p.engine==='direct');
       if(direct && this._routes.profiles.some(p=>p.engine==='geph' && enabledIds.has(p.id) && !p.gatewayId))wrapped.push({gatewayId:direct.id});
@@ -735,7 +739,13 @@ export class MihomoSupervisor {
       } catch {
         /* best effort */
       }
-      this.error = `mihomo rejected the configuration: ${validation.output || 'no output'}`;
+      const hasNaive=this._routes.profiles.some(row=>row.protocol==='naive' && row.enabled!==false);
+      const redact=this._routes.profiles.some(row=>['naive','snell','sudoku'].includes(row.protocol) && row.enabled!==false);
+      this.error = redact
+        ? hasNaive && /no_naive|naive.*(?:disabled|unsupported)|(?:unsupported|unsupport|unknown).*naive/i.test(validation.output)
+          ? 'This mihomo build does not support NaiveProxy. Update mihomo to version 1.19.36 or newer with NaiveProxy support.'
+          : 'The engine rejected the configuration. Check the gateway settings.'
+        : `mihomo rejected the configuration: ${validation.output || 'no output'}`;
       return { ok: false, error: this.error };
     }
     const previous = existsSync(this.configPath) ? `${this.configPath}.prev` : null;

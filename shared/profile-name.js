@@ -11,7 +11,7 @@ export function normalizeImportedName(value) {
 
 // URI fragments are labels, not query strings: a literal + remains a +.
 export function profileLinkName(value) {
-  if (typeof value !== 'string' || !/^(ss|socks5?|vless|vpn|hy2|hysteria2|trojan|vmess|ssr|tuic|hysteria|anytls|http|https|ssh):\/\//i.test(value.trim())) return '';
+  if (typeof value !== 'string' || !/^(ss|socks5?|vless|vpn|hy2|hysteria2|trojan|vmess|ssr|tuic|hysteria|anytls|http|https|ssh|naive\+(?:http|https|quic)):\/\//i.test(value.trim())) return '';
   const link = value.trim(), marker = link.indexOf('#');
   if (marker < 0) return '';
   try { return normalizeImportedName(decodeURIComponent(link.slice(marker + 1))); }

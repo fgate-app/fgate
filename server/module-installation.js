@@ -16,11 +16,11 @@ function validFile(path,expected,{executable=false,platform}={}){
  cache.set(path,{signature,valid});if(cache.size>128)cache.delete(cache.keys().next().value);return valid;
 }
 // File evidence is independent of network checks and never inferred from a pinned version.
-export function moduleInstallation(id,{root,platform,legacyVersion,bundledDirectory}={}){
+export function moduleInstallation(id,{root,platform,legacyVersion,legacyVersions=[],bundledDirectory}={}){
  const binary=binaries[id];if(!binary)return {state:'unknown',version:null};
  let directory=join(root,id,'current');
  if(!existsSync(join(directory,binary))){
-  const fallback=[legacyVersion && join(root,id,legacyVersion),bundledDirectory].find(path=>path && existsSync(join(path,binary)));
+  const fallback=[legacyVersion,...legacyVersions].filter(version=>typeof version==='string' && /^[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,79}$/.test(version)).map(version=>join(root,id,version)).concat(bundledDirectory).find(path=>path && existsSync(join(path,binary)));
   if(fallback)directory=fallback;
  }
  try{

@@ -6,7 +6,7 @@ import {gatewayEditor} from './gateway-editor.js';
 
 export function gatewayPeer(snapshot) {
   const editor=gatewayEditor(snapshot),type=editor.type.replace(/^mihomo:/,''),fields=editor.fields;
-  if(!['ss','vless','socks5','http','vmess','trojan','ssh','mieru','naive'].includes(type) || ['quic','kcp','mkcp'].includes(fields.network))return null;
+  if(!['ss','vless','socks5','http','vmess','trojan','ssh','mieru','naive','snell','sudoku'].includes(type) || ['quic','kcp','mkcp'].includes(fields.network) || type==='naive' && fields.protocol==='quic' || type==='sudoku' && fields['server-key'] && JSON.parse(fields.options || '{}')['udp-mode']==='force')return null;
   const host=fields.server?.replace(/^\[|\]$/g,''),port=Number(fields.port);
   if(!host || !Number.isInteger(port) || port<1 || port>65535)throw Error('Invalid gateway endpoint.');
   return {host,port};

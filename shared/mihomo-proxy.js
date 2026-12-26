@@ -1,10 +1,12 @@
 import {normalizeAmneziaWg} from './amnezia-wg.js';
 import {parseDocument} from 'yaml';
 import {mihomoSchema} from './mihomo-schema.js';
+import {validateVersionedProxy} from './mihomo-versions.js';
 export const mihomoTypes=Object.keys(mihomoSchema);
 export const nativePrefix='mihomo:';
 const common={type:'string',name:'string',udp:'boolean',tfo:'boolean',mptcp:'boolean','ip-version':'string',smux:'object'};
 const owned=new Set(['dialer-proxy','interface-name','routing-mark','state-dir','provider-name','planet']);
+const naiveEchFields={enable:'boolean',config:'string','query-server-name':'string'};
 const forbidden=new Set(['__proto__','prototype','constructor']);
 const fail=()=>{throw Error('Invalid mihomo proxy configuration.');};
 function inspect(value,depth=0){
@@ -29,7 +31,7 @@ export function normalizeMihomoProxy(input){
   if(!expected)throw Error('Unknown mihomo proxy option: '+key);
   const actual=Array.isArray(value)?'array':value===null?'null':typeof value;
   if(actual!==expected)throw Error('Invalid mihomo proxy option: '+key);
-  if(expected==='number' && !Number.isSafeInteger(value))throw Error('Invalid mihomo proxy option: '+key);
+  if(expected==='number' && !(p.type==='sudoku' && key==='padding-rate') && !Number.isSafeInteger(value))throw Error('Invalid mihomo proxy option: '+key);
  }
  if(p.type==='easytier'){
   if(p.listeners?.length || p['mapped-listeners']?.length || p['proxy-networks']?.length || p['enable-exit-node']===true || p['no-listener']===false)throw Error('External files and runtime routing options are not allowed in a proxy.');
@@ -55,6 +57,20 @@ export function normalizeMihomoProxy(input){
   if(!p.ip && !p.ipv6)throw Error('Specify the WireGuard interface address.');
  }
  if(p.type==='openvpn' && (!p.ca || !(p.cert && p.key) && !(p.username && p.password)))throw Error('OpenVPN requires a CA and credentials or a client certificate and key.');
+ if(p.type==='naive'){
+  p.protocol ||= 'https';
+  if(!['http','https','quic'].includes(p.protocol))throw Error('Invalid mihomo proxy option: protocol');
+  for(const key of ['insecure-concurrency','idle-timeout','tunnel-timeout'])if(p[key]!==undefined && (p[key]<0 || p[key]>2147483647))throw Error('Invalid mihomo proxy option: '+key);
+  if(p['udp-over-tcp-version']!==undefined && ![0,1,2].includes(p['udp-over-tcp-version']))throw Error('Invalid mihomo proxy option: udp-over-tcp-version');
+  if(p.udp===true && p['udp-over-tcp']!==true)throw Error('NaiveProxy UDP requires UDP over TCP and a compatible server.');
+  p.udp ??= false;
+  if(p.smux!==undefined)throw Error('Unknown mihomo proxy option: smux');
+  if(p['ech-opts']){
+   for(const [key,value] of Object.entries(p['ech-opts']))if(!Object.hasOwn(naiveEchFields,key) || typeof value!==naiveEchFields[key])throw Error('Invalid mihomo proxy option: ech-opts');
+   if(p.protocol==='http' && p['ech-opts'].enable)throw Error('NaiveProxy ECH requires HTTPS or QUIC.');
+  }
+ }
+ validateVersionedProxy(p);
  if(p.name!==undefined)delete p.name;
  return p;
 }
@@ -67,7 +83,7 @@ export function parseMihomoDocument(text){
  return rows.map(node=>{normalizeMihomoProxy(node);return JSON.stringify({mihomo:node});});
 }
 function decode64(value){try{return new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(value.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)));}catch{throw Error('Invalid proxy link encoding.');}}
-export const nativeLinkPattern=/^(trojan|vmess|ssr|tuic|hysteria|anytls|http|https|ssh):\/\//i;
+export const nativeLinkPattern=/^(trojan|vmess|ssr|tuic|hysteria|anytls|http|https|ssh|naive\+(?:https|http|quic)):\/\//i;
 export function parseMihomoLink(link){
  if(/^vmess:\/\//i.test(link)){
   let data;try{data=JSON.parse(decode64(link.slice(8).split('#')[0]));}catch{throw Error('Invalid VMess link.');}
@@ -99,6 +115,11 @@ export function parseMihomoLink(link){
  const scheme=u.protocol.slice(0,-1).toLowerCase(),q=u.searchParams;
  for(const key of q.keys())if(q.getAll(key).length>1)throw Error('Invalid proxy link parameter: '+key);
  if(u.pathname && u.pathname!=='/')throw Error('Unsupported proxy link transport.');
+ if(scheme.startsWith('naive+')){
+  const p={type:'naive',protocol:scheme.slice(6),name:decodeURIComponent(u.hash.slice(1)),server:u.hostname.replace(/^\[|\]$/g,''),port:Number(u.port || (scheme==='naive+http'?80:443)),username:decodeURIComponent(u.username),password:decodeURIComponent(u.password)};
+  for(const [key,value] of q){if(key!=='sni')throw Error('Unsupported proxy link parameter: '+key);p.sni=value;}
+  normalizeMihomoProxy(p);return {...p,udp:false};
+ }
  const p={type:scheme==='https'?'http':scheme,name:decodeURIComponent(u.hash.slice(1)),server:u.hostname.replace(/^\[|\]$/g,''),port:Number(u.port || (scheme==='http'?80:scheme==='ssh'?22:443))};
  const decode=value=>decodeURIComponent(value);
  if(['http','https','ssh'].includes(scheme)){if(u.username)p.username=decode(u.username);if(u.password)p.password=decode(u.password);if(scheme==='https')p.tls=true;}
@@ -118,8 +139,9 @@ export function parseMihomoLink(link){
  normalizeMihomoProxy(p);return p;
 }
 
-const primary=['server','port','username','password','uuid','token','cipher','psk','protocol','obfs','sni','servername','tls','skip-cert-verify','udp','private-key','public-key','ip','ipv6','auth-str','up','down','transport','key','network','network-name','network-secret','hostname','auth-key','exit-node'];
+const primary=['server','port','username','password','uuid','token','cipher','psk','version','userkey','server-key','protocol','obfs','sni','servername','tls','skip-cert-verify','udp','private-key','public-key','ip','ipv6','auth-str','up','down','transport','key','network','network-name','network-secret','hostname','auth-key','exit-node'];
 export function mihomoFields(type){return primary.filter(key=>Object.hasOwn(mihomoSchema[type] || {},key)).concat('options');}
+export const mihomoRequiresUdp=proxy=>proxy.type==='naive'?proxy.protocol==='quic':proxy.type==='sudoku'?!!proxy['server-key'] && proxy['udp-mode']==='force':proxy.type==='openvpn' && proxy.proto!=='tcp';
 export function mihomoDraft(node){
  const p=normalizeMihomoProxy(node),fields=mihomoFields(p.type),draft={};
  for(const key of fields)if(key!=='options')draft[key]=p[key]===undefined?'':String(p[key]);

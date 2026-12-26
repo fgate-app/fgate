@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync,mkdtempSync,writeFileSync,rmSync,symlinkSync} from 'node:fs';
+import {readFileSync,mkdtempSync,writeFileSync,rmSync,symlinkSync,unlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
@@ -92,7 +92,11 @@ test('health CLI also probes when invoked through the current-release symlink',(
  try{
   writeFileSync(join(folder,'systemctl'),'#!/bin/sh\nprintf "called\\n" >> "$FREEDOMGATE_HEALTH_CALL_LOG"\nexit 1\n',{mode:0o755});
   const script=join(folder,'health.mjs');symlinkSync(new URL('../scripts/install-health.mjs',import.meta.url),script);
-  const result=spawnSync(process.execPath,[script],{env:{...process.env,PATH:folder+':'+process.env.PATH,FREEDOMGATE_HEALTH_CALL_LOG:join(folder,'called')},encoding:'utf8'});
+  const env={...process.env,PATH:folder+':'+process.env.PATH,FREEDOMGATE_HEALTH_CALL_LOG:join(folder,'called')};
+  // Prime OS execution-policy checks for the fresh fixture. This tests the
+  // symlink entry point, not cold-start latency of a newly created executable.
+  const warm=spawnSync(join(folder,'systemctl'),[],{env,encoding:'utf8',timeout:10000});assert.equal(warm.status,1,warm.stderr);unlinkSync(join(folder,'called'));
+  const result=spawnSync(process.execPath,[script],{env,encoding:'utf8'});
   assert.equal(result.status,1,result.stderr);assert.match(readFileSync(join(folder,'called'),'utf8'),/called/);
  }finally{rmSync(folder,{recursive:true,force:true});}
 });

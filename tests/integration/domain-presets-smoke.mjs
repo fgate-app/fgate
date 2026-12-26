@@ -11,7 +11,7 @@ async function port(){const server=net.createServer();await new Promise(resolve=
 try{
  const yaml=buildMihomoConfig(defaultDnsSettings,{}, {profiles:[],configs:[],devices:[],groups:[{entries,routeId:'block'}]});
  const mf=join(folder,'mihomo.yaml');writeFileSync(mf,yaml,{mode:0o600});
- execFileSync(process.env.FREEDOMGATE_MIHOMO || '/opt/freedomgate/modules/mihomo/v1.19.33/mihomo',['-t','-d',folder,'-f',mf],{stdio:'pipe',timeout:20000});
+ execFileSync(process.env.FREEDOMGATE_MIHOMO || '/opt/freedomgate/modules/mihomo/v1.19.36/mihomo',['-t','-d',folder,'-f',mf],{stdio:'pipe',timeout:20000});
  const dnsPort=await port(),webPort=await port();
  const rules=[...new Set(entries.map(adguardDomainRule).filter(Boolean))];
  let config=buildAdGuardConfig({listenPort:dnsPort,webPort,upstreamPort:await port()}).replace('    - 0.0.0.0','    - 127.0.0.1').replace(/filters:\n[\s\S]*?user_rules:\n[\s\S]*/,'filters: []\nuser_rules:\n'+rules.map(rule=>'  - '+JSON.stringify(rule)).join('\n')+'\n');

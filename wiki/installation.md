@@ -83,6 +83,9 @@ For a native installation, open **Settings → Modules and integrations**. In th
 
 Unchanged module binaries are reused after checking their build inputs, versions, architecture, and checksums. FRP also uses a verified local cache. Each resource download first tries Direct, then available gateways; different resources may use different paths. This includes Tor and build dependencies. Reusing an installed binary does not require rebuilding it. The interface and connections may briefly disappear during restarts; reopen the page and check the result after reconnection.
 
+Application updates preserve verified installed versions of mihomo, Xray and AdGuard Home, including versions older than the installer pin. A source update does not download a newer pinned core just to keep the existing one active. A fresh installation still installs the pinned versions. Update these modules separately when a feature requires a newer version; NaiveProxy, Snell v6 and Sudoku v2 require mihomo 1.19.36 or later. An installed module that fails integrity checks must be repaired before the application update can proceed.
+
+
 If neither Direct nor available gateways can reach a required resource, restore connectivity or enable a VPN on the host. Starting an update requires at least 3 GiB of free space; actual build space depends on components.
 
 The installer creates a backup before replacing the application. If installation or readiness checks fail, it attempts to restore the previous application. This does not replace your exported configuration backup. Technical installation logs remain in the host's private backup directory.

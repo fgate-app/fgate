@@ -10,9 +10,9 @@ import {recoverConfigurationFiles} from './configuration-files.js';
 import {connectionGroupLinks,expandConnectionGroup} from '../shared/connection-groups.js';
 import {readRoutePresets,bindRoutePresets,expandRoutePresets,presentRoutePresets} from './route-presets.js';
 import {normalizeTorSettings} from '../shared/tor.js';
-import {normalizeMihomoProxy,parseMihomoLink,nativeLinkPattern,mihomoTypes} from '../shared/mihomo-proxy.js';
+import {normalizeMihomoProxy,parseMihomoLink,nativeLinkPattern,mihomoTypes,mihomoRequiresUdp} from '../shared/mihomo-proxy.js';
 import {parseHysteria2} from '../shared/hysteria2.js';
-import {validateGatewayWrap,gatewayUsesTor,gatewayUsesLantern} from '../shared/gateway-wrap.js';
+import {validateGatewayWrap,gatewayUsesTcpOnly} from '../shared/gateway-wrap.js';
 import {transaction,pruneEvents} from './database.js';
 import {normalizeDnsPolicy,hasDnsPolicy,normalizeAdGuardSettings} from '../shared/adguard-policy.js';
 import {normalizeNetworkSetup} from '../shared/network.js';
@@ -282,9 +282,9 @@ export class Store {
     for(const candidate of candidateProfiles.filter(row=>affected.has(row.id))){
       validateGatewayWrap(candidateProfiles,candidate.id,candidate.gatewayId===undefined?null:candidate.gatewayId);
       const candidateConfig=candidate.id===id?config:this.profileSnapshot(candidate.id)?.config;
-      if(candidate.gatewayId && candidateConfig?.engine==='mihomo' && candidate.protocol==='openvpn'){
+      if(candidate.gatewayId && candidateConfig?.engine==='mihomo' && ['openvpn','naive','sudoku'].includes(candidate.protocol)){
         const native=JSON.parse(candidateConfig.config);
-        if((native.mihomo || native).proto!=='tcp' && (gatewayUsesTor(candidateProfiles,candidate.gatewayId)||gatewayUsesLantern(candidateProfiles,candidate.gatewayId)))throw Error('This UDP-only proxy cannot use a TCP-only gateway.');
+        if(mihomoRequiresUdp(native.mihomo || native) && gatewayUsesTcpOnly(candidateProfiles,candidate.gatewayId))throw Error('This UDP-only proxy cannot use a TCP-only gateway.');
       }
     }
     this.restoreProfile({profile:{...old.profile,gateway_id:gatewayId,dpi_bypass:profile.engine==='outline'?Number(input.dpiBypass ?? old.profile.dpi_bypass===1):0,name:name.trim(),protocol:profile.protocol,engine:profile.engine,enabled:input.enabled===undefined?old.profile.enabled:Number(input.enabled)},config});
