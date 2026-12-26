@@ -6,7 +6,7 @@ FreedomGate helps keep websites and apps accessible on **all devices in your hom
 
 It is for home users comfortable with basic Linux and router setup. FreedomGate runs on a separate 64-bit Linux device or VM: alongside your router as a transit gateway, with its own Wi-Fi/wired client network, or both at once.
 
-> **Alpha version.** Features may not work as intended and connections can be unstable. Start with one device and keep a way back. A working VPN on the installation host may be needed if module or dependency downloads are blocked.
+> A working VPN on the installation host may be needed if module or dependency downloads are blocked.
 
 [Try the demo](https://fgate-app.github.io/fgate/demo/) · [Wiki](https://github.com/fgate-app/fgate/wiki) · [Install](https://github.com/fgate-app/fgate/wiki/Installation)
 
