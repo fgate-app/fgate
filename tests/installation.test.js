@@ -123,3 +123,21 @@ test('installer waits for slow healthy startup and keeps a bounded rollback dead
  clock=0;assert.equal(await waitForInstallHealth({check:async()=>false,timeoutMs:2500,now:()=>clock,pause:async ms=>{clock+=ms;}}),false);assert.equal(clock,2500);
  assert.match(readFileSync('scripts/install.sh','utf8'),/scripts\/install-health\.mjs --wait/);
 });
+
+test('bounded readiness uses a current local listener record when proc access is denied',async()=>{
+ const {managedHttpAddress,recordManagedHttpAddress}=await import('../scripts/install-health.mjs');const {mkdtempSync,readFileSync,rmSync,statSync}=await import('node:fs');const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const folder=mkdtempSync(join(tmpdir(),'fg-health-binding-')),path=join(folder,'http-binding.json');
+ try{
+  recordManagedHttpAddress({address:'192.168.1.68',port:8088},{path,pid:123});assert.equal(statSync(path).mode&0o777,0o600);
+  const address=managedHttpAddress({path,interfaces:()=>({eth0:[{address:'192.168.1.68'}]}),run:(_cmd,args)=>args[0]==='show'?'123':'',read:(file)=>{if(file.startsWith('/proc/'))throw Object.assign(Error('denied'),{code:'EACCES'});return readFileSync(file,'utf8');}});
+  assert.equal(address,'http://192.168.1.68:8088');assert.deepEqual(JSON.parse(readFileSync(path,'utf8')),{pid:123,host:'192.168.1.68',port:8088});
+  recordManagedHttpAddress({address:'127.0.0.1',port:8089},{path,pid:124});assert.equal(JSON.parse(readFileSync(path)).pid,124);
+ }finally{rmSync(folder,{recursive:true,force:true});}
+});
+for(const binding of [{pid:122,host:'192.168.1.68',port:80},{pid:123,host:'203.0.113.1',port:80},{pid:123,host:'127.0.0.1',port:0},{pid:123,host:'127.0.0.1',port:65536},{pid:123,host:'127.0.0.1',port:'80'}])test('bounded readiness rejects stale or unsafe listener '+JSON.stringify(binding),async()=>{
+ const {managedHttpAddress}=await import('../scripts/install-health.mjs');assert.throws(()=>managedHttpAddress({interfaces:()=>({eth0:[{address:'192.168.1.68'}],lo:[{address:'127.0.0.1'}]}),run:(_cmd,args)=>args[0]==='show'?'123':'',read:path=>{if(path.startsWith('/proc/'))throw Object.assign(Error('denied'),{code:'EPERM'});return JSON.stringify(binding);}}));
+});
+test('readiness never hides missing process files behind a listener record',async()=>{
+ const {managedHttpAddress}=await import('../scripts/install-health.mjs');
+ for(const code of ['ENOENT','EIO'])assert.throws(()=>managedHttpAddress({run:(_cmd,args)=>args[0]==='show'?'123':'',read:()=>{throw Object.assign(Error(code),{code});}}),new RegExp(code));
+});

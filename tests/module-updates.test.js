@@ -49,10 +49,11 @@ test('failed rollback remains visible and journaled for recovery',()=>fixture(as
 test('service restart waits for systemd stop job before checking readiness',()=>fixture(async m=>{
  const commands=[];m.execute=async(command,args,options)=>{commands.push({command,args,options});};
  m.fetchImpl=async()=>{throw Error('Public resource transport must not fetch localhost');};
- m.healthFetch=async url=>{assert.equal(url,'http://127.0.0.1/api/health');return {ok:true,json:async()=>({ready:true})};};
+ m.healthAddress=()=>{assert.equal(commands.length,1);return 'http://127.0.0.1:80';};
+ m.healthFetch=async url=>{assert.ok(['http://127.0.0.1:80/api/health','http://127.0.0.1:80/api/auth/session'].includes(url));return {ok:true,json:async()=>({ready:true,setupRequired:false})};};
  await m.restartService('zapret');
  assert.ok(commands[0].options.timeout>90000);
- assert.deepEqual(commands[1].args,['is-active','--quiet','freedomgate.service']);
+ assert.equal(commands.length,1);
 }));
 
  test('x86-64 uses compatible upstream binaries and updates are supported',()=>{
@@ -151,3 +152,60 @@ test('background Xray incompatibility is journaled without UI polling or configu
   }finally{store.close();if(oldState===undefined)delete process.env.FREEDOMGATE_STATE_DIR;else process.env.FREEDOMGATE_STATE_DIR=oldState;}
  });
 });
+
+// Resolve the actual restarted process environment, never the updater's HOST/PORT.
+for(const [host,expected] of [['127.0.0.1','127.0.0.1'],['192.168.1.68','192.168.1.68'],['0.0.0.0','127.0.0.1'],['::','[::1]'],['::1','[::1]'],['fd00::68','[fd00::68]'],['localhost','localhost']]){
+ test(`module restart checks the managed ${host} binding and custom port`,()=>fixture(async m=>{
+  const {managedHttpAddress}=await import('../scripts/install-health.mjs');let restarted=false;const urls=[];
+  m.execute=async()=>{restarted=true;};
+  m.healthAddress=()=>managedHttpAddress({run:(_cmd,args)=>{assert.equal(restarted,true);return args[0]==='show'?'4567':'';},read:path=>{assert.equal(path,'/proc/4567/environ');return `HOST=${host}\0PORT=8088\0`;}});
+  m.fetchImpl=async()=>{assert.fail('Readiness must not use resource gateways');};
+  m.healthFetch=async(url,options)=>{urls.push(url);assert.equal(options.redirect,'error');return {ok:true,json:async()=>url.endsWith('/api/health')?{ready:true}:{setupRequired:false}};};
+  await m.restartService('mihomo');
+  assert.deepEqual(urls,[`http://${expected}:8088/api/health`,`http://${expected}:8088/api/auth/session`]);
+ }));
+}
+for(const [name,address,response] of [
+ ['service absent',()=>{throw Error('not running');},null],
+ ['not ready',()=> 'http://127.0.0.1:80',{ready:false}],
+ ['truthy readiness',()=> 'http://127.0.0.1:80',{ready:'true'}],
+ ['HTTP failure',()=> 'http://192.168.1.68:8088',null],
+ ['invalid JSON',()=> 'http://192.168.1.68:8088','invalid'],
+ ['auth route absent',()=> 'http://192.168.1.68:8088',{ready:true}],
+])test(`module readiness rejects ${name}`,()=>fixture(async m=>{
+ m.healthAddress=address;m.healthTimeoutMs=0;m.execute=async()=>{};
+ m.healthFetch=async()=>({ok:response!==null,json:async()=>{if(response==='invalid')throw Error('bad JSON');return response;}});
+ await assert.rejects(m.restartService('mihomo'),/did not become ready/);
+}));
+test('module readiness resolves the address again while the new process starts',()=>fixture(async m=>{
+ let attempts=0;m.execute=async()=>{};m.healthTimeoutMs=1000;m.healthIntervalMs=1;
+ m.healthAddress=()=>{if(++attempts===1)throw Error('process starting');return 'http://192.168.1.68:8088';};
+ m.healthFetch=async url=>({ok:true,json:async()=>url.endsWith('/api/health')?{ready:true}:{setupRequired:true}});
+ await m.restartService('mihomo');assert.equal(attempts,2);
+}));
+test('failed candidate readiness rolls back and checks the previous process LAN binding',()=>fixture(async(m,dir)=>{
+ await mkdir(join(m.root,'mihomo'),{recursive:true});const before=join(dir,'old'),next=join(dir,'new');await mkdir(before);await mkdir(next);await symlink(before,join(m.root,'mihomo/current'));
+ let restarts=0;const urls=[];m.install=async()=>next;m.execute=async()=>{restarts++;};m.healthTimeoutMs=0;
+ m.healthAddress=()=>restarts===1?'http://127.0.0.1:8080':'http://192.168.1.68:8088';
+ m.healthFetch=async url=>{urls.push(url);return {ok:true,json:async()=>url.endsWith('/api/health')?{ready:restarts===2}:{setupRequired:false}};};
+ await m.check('mihomo');m.start('update','mihomo','v99.0.0');await m.task;
+ assert.equal(await readlink(join(m.root,'mihomo/current')),before);assert.equal(restarts,2);assert.equal(m.rows.mihomo.state,'error');assert.ok(!m.rows.mihomo.rollbackPending);
+ assert.deepEqual(urls,['http://127.0.0.1:8080/api/health','http://192.168.1.68:8088/api/health','http://192.168.1.68:8088/api/auth/session']);
+}));
+for(const environment of ['HOST=untrusted.example\0','HOST=127.0.0.1\0PORT=0\0','HOST=192.168.1.68\0PORT=65536\0'])test(`module readiness rejects invalid bind ${JSON.stringify(environment)}`,()=>fixture(async m=>{
+ const {managedHttpAddress}=await import('../scripts/install-health.mjs');m.execute=async()=>{};m.healthTimeoutMs=0;
+ m.healthAddress=()=>managedHttpAddress({run:(_cmd,args)=>args[0]==='show'?'123':'',read:()=>environment});
+ m.healthFetch=async()=>assert.fail('Invalid binding must not issue HTTP requests');
+ await assert.rejects(m.restartService('xray'),/did not become ready/);
+}));
+test('successful activation uses real HTTP readiness on the managed loopback port',()=>fixture(async(m,dir)=>{
+ const {createServer}=await import('node:http');const {managedHttpAddress}=await import('../scripts/install-health.mjs');const urls=[];
+ const server=createServer((req,res)=>{urls.push(req.url);res.setHeader('Content-Type','application/json');res.end(JSON.stringify(req.url==='/api/health'?{ready:true}:{setupRequired:false}));});
+ await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+ try{
+  await mkdir(join(m.root,'mihomo'),{recursive:true});const next=join(dir,'new');await mkdir(next);m.install=async()=>next;let restarts=0;m.execute=async()=>{restarts++;};
+  m.healthAddress=()=>managedHttpAddress({run:(_cmd,args)=>args[0]==='show'?'123':'',read:()=>`HOST=127.0.0.1\0PORT=${server.address().port}\0`});
+  await m.check('mihomo');m.start('update','mihomo','v99.0.0');await m.task;
+  assert.equal(m.rows.mihomo.state,'updated');assert.equal(await readlink(join(m.root,'mihomo/current')),next);assert.equal(restarts,1);assert.deepEqual(urls,['/api/health','/api/auth/session']);
+ }finally{await new Promise(resolve=>server.close(resolve));}
+}));

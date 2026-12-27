@@ -1,3 +1,4 @@
+import {installHealth,managedHttpAddress,waitForInstallHealth} from '../scripts/install-health.mjs';
 import {verifiedResource} from './verified-resource.js';
 import {moduleFailureEvent,moduleOperationPrefix} from '../shared/module-operation-event.js';
 import {diagnosticVersion} from './diagnostic-metadata.js';
@@ -48,8 +49,8 @@ export async function checkAllModuleUpdates(system,modules){
  modules.start('check');await modules.task;
 }
 export class ModuleUpdates {
- constructor({root=process.env.FREEDOMGATE_MODULES_DIR || '/opt/freedomgate/modules',state='/opt/freedomgate/module-updates',fetchImpl=fetch,healthFetch=fetch,execute=exec,install=null,restart=null,platform=process.platform,arch=process.arch}={}){
-  Object.assign(this,{root,state,fetchImpl,healthFetch,execute,platform,arch});this.install=install || this.stage.bind(this);this.restart=restart || this.restartService.bind(this);this.rows={};this.task=null;this.interrupted=[];
+ constructor({root=process.env.FREEDOMGATE_MODULES_DIR || '/opt/freedomgate/modules',state='/opt/freedomgate/module-updates',fetchImpl=fetch,healthFetch=fetch,healthAddress=managedHttpAddress,healthTimeoutMs=120000,healthIntervalMs=1000,execute=exec,install=null,restart=null,platform=process.platform,arch=process.arch}={}){
+  Object.assign(this,{root,state,fetchImpl,healthFetch,healthAddress,healthTimeoutMs,healthIntervalMs,execute,platform,arch});this.install=install || this.stage.bind(this);this.restart=restart || this.restartService.bind(this);this.rows={};this.task=null;this.interrupted=[];
   try{this.rows=JSON.parse(readFileSync(join(state,'status.json'),'utf8'));}catch{}
   for(const id of ['system','outline','tor','lantern','geph'])delete this.rows[id];
   for(const row of Object.values(this.rows))if(activeStates.includes(row.state) || row.rollbackPending){this.interrupted.push(row);row.state='error';row.error="Update interrupted. Check the version and try again.";}
@@ -175,10 +176,7 @@ export class ModuleUpdates {
  async restartService(id){
   // Readiness is checked after systemd has started the service and its children.
   await this.execute('systemctl',['restart','freedomgate.service'],{timeout:120000});
-  for(let n=0;n<60;n++){
-   try{const response=await this.healthFetch('http://127.0.0.1/api/health',{signal:AbortSignal.timeout(1500)});if(response.ok && (await response.json()).ready){await this.execute('systemctl',['is-active','--quiet','freedomgate.service']);return;}}catch{}
-   await new Promise(r=>setTimeout(r,500));
-  }
+  if(await waitForInstallHealth({check:()=>installHealth({address:this.healthAddress,fetchImpl:this.healthFetch}),timeoutMs:this.healthTimeoutMs,intervalMs:this.healthIntervalMs}))return;
   throw new PublicError(`Service freedomgate.service did not become ready after updating ${moduleName(id)}.`);
  }
 }

@@ -1,13 +1,32 @@
-import {readFileSync,realpathSync} from 'node:fs';
+import {readFileSync,realpathSync,writeFileSync,renameSync,rmSync,mkdirSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {isIP} from 'node:net';
+import {networkInterfaces} from 'node:os';
+import {join,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-export function managedHttpAddress({run=execFileSync,read=readFileSync}={}){
+const bindingPath=()=>join(process.env.FREEDOMGATE_STATE_DIR || '/var/lib/freedomgate','http-binding.json');
+export function recordManagedHttpAddress(address,{path=bindingPath(),pid=process.pid}={}){
+ if(!address || !isIP(address.address) || !Number.isInteger(address.port) || address.port<1 || address.port>65535)throw Error('Invalid service HTTP listener.');
+ const temporary=path+'.'+pid+'.tmp';
+ mkdirSync(dirname(path),{recursive:true,mode:0o700});
+ try{writeFileSync(temporary,JSON.stringify({pid,host:address.address,port:address.port}),{mode:0o600,flag:'wx'});renameSync(temporary,path);}finally{rmSync(temporary,{force:true});}
+}
+export function managedHttpAddress({run=execFileSync,read=readFileSync,path=bindingPath(),interfaces=networkInterfaces}={}){
  for(const unit of ['freedomgate.service','freedomgate-network.service'])run('systemctl',['is-active','--quiet',unit],{timeout:1000,stdio:'pipe'});
  const pid=String(run('systemctl',['show','freedomgate.service','--property=MainPID','--value'],{timeout:1000,stdio:'pipe'})).trim();
  if(!/^[1-9]\d*$/.test(pid))throw Error('The web service is not running.');
- const environment=Object.fromEntries(String(read('/proc/'+pid+'/environ','utf8')).split('\0').filter(row=>row.includes('=')).map(row=>{const index=row.indexOf('=');return [row.slice(0,index),row.slice(index+1)];}));
+ const environmentPath='/proc/'+pid+'/environ';let rawEnvironment;
+ try{rawEnvironment=read(environmentPath,'utf8');}catch(error){
+  if(!['EACCES','EPERM'].includes(error.code))throw error;
+  // A capability-bounded helper cannot inspect another service's proc environment.
+  // The web process records its actual listener once after listen(), tied to MainPID.
+  const binding=JSON.parse(String(read(path,'utf8')));
+  const local=new Set(['0.0.0.0','::',...Object.values(interfaces()).flat().map(row=>row.address)]);
+  if(binding.pid!==Number(pid) || !local.has(binding.host) || !Number.isInteger(binding.port))throw Error('Invalid or stale service HTTP binding.');
+  rawEnvironment=`HOST=${binding.host}\0PORT=${binding.port}\0`;
+ }
+ const environment=Object.fromEntries(String(rawEnvironment).split('\0').filter(row=>row.includes('=')).map(row=>{const index=row.indexOf('=');return [row.slice(0,index),row.slice(index+1)];}));
  const port=environment.PORT || '80';if(!/^\d+$/.test(port) || Number(port)<1 || Number(port)>65535)throw Error('Invalid service HTTP port.');
  let host=environment.HOST || '0.0.0.0';if(host==='0.0.0.0')host='127.0.0.1';else if(host==='::')host='::1';
  if(!isIP(host) && host!=='localhost')throw Error('The service HTTP bind address must be a literal IP or localhost.');

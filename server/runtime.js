@@ -1,3 +1,4 @@
+import {recordManagedHttpAddress} from '../scripts/install-health.mjs';
 import {serviceRecovery} from './service-recovery.js';
 import {prepareDomainCatalog,onDomainCatalogReady} from './domain-lists.js';
 import {clientNetworks} from '../shared/network.js';
@@ -56,6 +57,7 @@ export function startRuntime(createServer) {
   }
   const host=process.env.HOST || '127.0.0.1';
   server.listen(Number(process.env.PORT || 8787),host,()=>{
+    try{recordManagedHttpAddress(server.address(),{path:join(process.env.FREEDOMGATE_STATE_DIR || dirname(process.env.FREEDOMGATE_DB || '.data/freedomgate.sqlite'),'http-binding.json')});}catch{console.error('FreedomGate: HTTP listener recording failed.');}
     console.log('FreedomGate: http://'+host+':'+server.address().port);
     const stages=runtimeStartupStages({store,supervisor,filter,accessPoints:server.accessPoints,
       networkEnabled:process.env.FREEDOMGATE_APPLY_NETWORK_ON_START==='1' && store.settings().topology==='access-point',
