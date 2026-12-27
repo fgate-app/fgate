@@ -1,3 +1,4 @@
+import {createTableBulk} from './table-bulk.js';
 import {isSystemLocalRoute,SYSTEM_LOCAL_ERROR,SYSTEM_LOCAL_ID} from './local-dns.js';
 import {DeviceStateMonitor} from './device-state-monitor.js';
 import {deviceTrackingId} from '../shared/device-tracking.js';
@@ -148,6 +149,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   const telegramTimer=setInterval(()=>{if(!maintenanceBusy)telegram.tick(async n=>{await deviceStateMonitor.tick(n,{store,supervisor,setup:clientSetup,clients:()=>localClients({includeTraffic:false})});return observeTelegramRuntime(n,{store,supervisor,filter,accessPoints,modulesHelper:async()=>{const result=await modulesHelper('status');if(result.ok)result.modules.push(domainUpdates.snapshot(),diagnosticListUpdates.snapshot(),cdnUpdates.snapshot());return result;},networkStatus:process.platform==='linux'?networkStatus:null});}).catch(()=>{});},5000);telegramTimer.unref();
   diagnosticBlocklist ||= new DiagnosticBlocklist({fetchImpl:diagnosticListFetch || resourceDownload});
   const gatewaySubscriptions=new GatewaySubscriptions(store,{now:subscriptionRecoveryOptions.now || Date.now,fetchImpl:resourceDownload,probeLocation:createSubscriptionLocationProbe({egressFor:()=>{const direct=store.profiles().find(p=>p.engine==='direct'),endpoint=direct && supervisor?.locationEndpoints?.get(direct.id);return endpoint?{port:endpoint.port,username:'fg-geo',password:endpoint.secret}:null;}}),knownLocation:id=>{const profile=store.profiles().find(p=>p.id===id),value=profile && supervisor?.gatewayLocations?.get(profile);return value?.status==='ok'?{countryCode:value.countryCode}:null;},serialize:action=>inlineChanges.enqueue(action),apply:()=>applyRoutesIfReady(store,supervisor),validate:snapshot=>assertNoResolvedAccessPointGateway([snapshot],()=>accessPoints.repository.all())});
+  const tableBulk=createTableBulk({store,applyClientLeases:applyLeases,subscriptions:gatewaySubscriptions,filterPolicy,serialize:action=>inlineChanges.enqueue(action),apply:()=>applyRoutesIfReady(store,supervisor),validateGateways:snapshots=>assertNoResolvedAccessPointGateway(snapshots,()=>accessPoints.repository.all()),verifyGateway:engine=>{if(engine==='geph')verifyGeph(gephBinary());if(engine==='lantern')verifyLantern(lanternBinary());}});
   const canCheckGateways=()=>!maintenanceBusy && !diagnosticRunning && !['pending','applying'].includes(inlineChanges.status().state);
   const automaticGateways=new AutoGateway(store,supervisor,{serialize:action=>inlineChanges.enqueue(action),canRun:canCheckGateways});
   const regionalGateways=new RegionalGateways(store,supervisor,{serialize:action=>inlineChanges.enqueue(action),canRun:canCheckGateways});
@@ -549,6 +551,10 @@ export function createServer(store, { supervisor = null, filter = null, interfac
         if(!applied.ok)return send(502,{error:applied.error || "Failed to apply the strategy."});
         const settings=store.updateZapretSettings(winner);
         return send(200,{settings,plan});
+      }
+      if(req.method==='POST'){
+        const bulkPath=/^\/api\/(profiles|connection-groups|gateway-subscriptions|clients|routes\/(groups|devices|locals))\/bulk$/.exec(url.pathname);
+        if(bulkPath){const kind=bulkPath[2]?'route-'+bulkPath[2]:({'connection-groups':'groups','gateway-subscriptions':'subscriptions'}[bulkPath[1]] || bulkPath[1]);try{return send(200,await tableBulk(kind,body));}catch(error){return send(error.status || 400,{error:error.message,...dnsErrorDetails(error)});}}
       }
       if(url.pathname.startsWith('/api/gateway-subscriptions')){
         res.setHeader('Cache-Control','no-store');

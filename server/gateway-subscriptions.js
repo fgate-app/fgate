@@ -229,8 +229,11 @@ export class GatewaySubscriptions{
    try{await this.apply();}catch{fail('Could not restore routing after a failed gateway deletion. Check the routing engine and retry.',502);}throw error;
   }finally{for(const row of sources)this.busy.delete(row.id);}
  }));}
- forgetProfile(profileId){for(const row of this.repository.all())if(row.members.some(m=>m.profileId===profileId)){row.members=row.members.filter(m=>m.profileId!==profileId);this.repository.save(row);}}
- remove(id){if(this.busy.has(id))fail('This subscription is already updating.',409);this.repository.get(id);this.repository.remove(id);this.notifyChange({id},true);return {ok:true};}
+ forgetProfile(profileId){return this.forgetProfiles([profileId]);}
+ forgetProfiles(ids){const removed=new Set(ids);for(const row of this.repository.all())if(row.members.some(member=>removed.has(member.profileId))){row.members=row.members.filter(member=>!removed.has(member.profileId));this.repository.save(row);}}
+ remove(id){return this.removeMany([id]);}
+ removeMany(ids){const rows=ids.map(id=>{if(this.busy.has(id))fail('This subscription is already updating.',409);return this.repository.get(id);});transaction(this.store.db,()=>{for(const row of rows)this.repository.remove(row.id);});for(const row of rows)this.notifyChange({id:row.id},true);return {ok:true};}
+ setEnabled(ids,enabled){const rows=ids.map(id=>{if(this.busy.has(id))fail('This subscription is already updating.',409);return this.repository.get(id);}).filter(row=>(row.enabled!==false)!==enabled).map(row=>({...row,enabled}));transaction(this.store.db,()=>{for(const row of rows)this.repository.save(row);});for(const row of rows)this.notifyChange(row);return {ok:true};}
  async tick(){if(this.closed)return;for(const row of this.repository.all())if(row.enabled!==false && !this.busy.has(row.id) && this.canRefresh(row) && Date.parse(row.nextAt || 0)<=this.now())await this.refresh(row.id,{reason:'scheduled'}).catch(()=>{});}
  close(){this.closed=true;this.controller.abort();this.previews.clear();return Promise.allSettled([...this.tasks]);}
 }

@@ -6,6 +6,13 @@
 
 Rules choose a gateway or group for traffic, or block it. They work only for devices whose traffic actually reaches FreedomGate. DNS and forwarding must also be configured; a rule does not reconfigure your router.
 
+## Bulk actions
+
+All three rule tables provide a selection button next to the filter. The header checkbox selects all eligible rows matching the current filter. The floating action bar enables, disables or removes selected rules; deletion requires confirmation. The system name fgate.home can be enabled or disabled, but cannot be deleted.
+
+Selection does not change rule order or open the editor when a name is clicked. Switches remain visible on desktop and are hidden until selection mode ends on mobile. Switching tabs clears the selection; filtering removes hidden rows from it.
+
+
 ## Domains and IPs
 
 Create a rule with **+**, give it a name and enter addresses as tags. Suggestions search service-list names and entries inside lists; an entry match is shown below the list name. Press Enter or choose Add to use your own entry. The **+** beside the field offers a preset picker and file upload (one entry per line).

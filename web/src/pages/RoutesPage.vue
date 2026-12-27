@@ -1,4 +1,8 @@
 <script setup>
+import AppTableSelection from '../components/AppTableSelection.vue';
+import {useTableSelection} from '../composables/useTableSelection.js';
+import {useTableBulk} from '../composables/useTableBulk.js';
+
 import {isGlobalBlock} from '../../../shared/rule-devices.js';
 import RouteHealth from '../components/RouteHealth.vue';
 import ConnectionWarning from '../components/ConnectionWarning.vue';
@@ -74,6 +78,12 @@ const filteredGroups=computed(()=>[...routeGroups.value.filter(isGlobalBlock),..
 const showRuleDevices=computed(()=>routeGroups.value.some(group=>group.devices?.length));
 const filteredDevices=computed(()=>deviceRoutes.value.filter(route=>matches(route) && search([route.name,route.identifier])));
 const filteredLocals=computed(()=>localRoutes.value.filter(route=>search([route.alias,route.target])));
+
+const selectionRows=computed(()=>routeSection.value==='Домены и IP'?filteredGroups.value:routeSection.value==='Устройства'?filteredDevices.value:filteredLocals.value);
+const selection=useTableSelection(selectionRows,'rules');
+const {working:bulkWorking,action:bulkAction}=useTableBulk({selection,api,path:()=>('routes/'+(routeSection.value==='Домены и IP'?'groups':routeSection.value==='Устройства'?'devices':'locals')+'/bulk'),reload:loadRoutes,askConfirm,t});
+const tableBusy=computed(()=>props.busy || bulkWorking.value);
+watch(routeSection,()=>{if(selection.active)selection.toggle();});
 
 const routeDialog = ref({
   open: false,
@@ -165,7 +175,7 @@ function toggleRoute(kind,route,enabled){const previous=route.enabled;route.enab
 
 function moveGroup(group,direction){return run(async()=>{await api('routes/groups/'+group.id+'/move',{method:'POST',body:JSON.stringify({direction})});await loadRoutes();});}
 function placeGroup({id,targetId,placement}){return run(async()=>{try{await api('routes/groups/'+id+'/move',{method:'POST',body:JSON.stringify({targetId,placement})});}finally{await loadRoutes();}});}
-function moveDisabled(group,direction){const ordered=routeGroups.value.filter(row=>!isGlobalBlock(row)),index=ordered.findIndex(item=>item.id===group.id);return group.system || isGlobalBlock(group) || props.busy || !can('settings:write') || (direction==='up'?index===0:index===ordered.length-1);}
+function moveDisabled(group,direction){const ordered=routeGroups.value.filter(row=>!isGlobalBlock(row)),index=ordered.findIndex(item=>item.id===group.id);return group.system || isGlobalBlock(group) || selection.active || tableBusy.value || !can('settings:write') || (direction==='up'?index===0:index===ordered.length-1);}
 function onGroupAction(group, value) {
   if (value === 'edit') {
     openRouteGroup(group);
@@ -267,26 +277,26 @@ defineExpose({performEntityAction,createEntity:()=>{if(can('settings:write'))ope
     <div class="card-stack">
       <AppDataCard v-if="routeSection==='Домены и IP'" data-testid="route-groups-card" :title="t('Группы доменов и IP')" :count="filteredGroups.length">
         <template #actions>
-          <AppButton v-if="can('settings:write')" variant="primary" size="m" icon-only data-testid="add-route-group" :aria-label="t('Добавить группу')" :title="t('Добавить группу')" :disabled="busy" @click="openRouteGroup()">
+          <AppButton v-if="can('settings:write')" variant="primary" size="m" icon-only data-testid="add-route-group" :aria-label="t('Добавить группу')" :title="t('Добавить группу')" :disabled="tableBusy" @click="openRouteGroup()">
             <AppIcon name="plus" />
           </AppButton>
         </template>
         <template v-if="filterOpen" #filters><RouteFilters v-model="filter" :options="groupRouteOptions" :local="routeSection==='Локальные маршруты'" /></template>
         <div class="table-wrap">
-          <AppTable :loading="loading" :reorderable="!busy && can('settings:write')" class="data-table" data-testid="route-group-list" @reorder="placeGroup">
+          <AppTable :loading="loading" :reorderable="!selection.active && !tableBusy && can('settings:write')" class="data-table" data-testid="route-group-list" @reorder="placeGroup">
             <thead>
               <tr>
-                <th class="toggle-col" :aria-label="t('Включено')"></th>
+                <AppTableSelection part="header" :selection="selection" :busy="tableBusy" /><th class="toggle-col" :aria-label="t('Включено')"></th>
                 <th>{{t("Группа")}}</th>
                 <th v-if="showRuleDevices">{{t("Devices")}}</th><th>{{t("Маршрут")}}</th>
                 <th :title="t('Накопленный трафик')">{{t("Трафик")}}</th>
-                <th class="actions-col filter-column-head" :aria-label="t('Действия')"><AppGridFilterToggle :open="filterOpen" :active="filterActive" data-testid="toggle-route-filter" @toggle="toggleFilter" /></th>
+                <th class="actions-col filter-column-head" :aria-label="t('Действия')"><AppTableSelection v-if="can('settings:write')" :selection="selection" :busy="tableBusy" /><AppGridFilterToggle :open="filterOpen" :active="filterActive" data-testid="toggle-route-filter" @toggle="toggleFilter" /></th>
               </tr>
             </thead>
             <tbody>
-              <tr v-if="!loading && !filteredGroups.length"><td :colspan="showRuleDevices?6:5" class="table-empty">{{t(filterActive?'Ничего не найдено':'Групп пока нет')}}</td></tr>
-              <tr v-for="group in filteredGroups" :key="group.id" class="route-rule-row" :data-row-key="group.id" :data-row-movable="!group.system && !isGlobalBlock(group)" data-testid="route-group-row" @click="onGroupRow(group,$event)">
-                <td class="toggle-cell" @click.stop><AppSwitch size="s" :model-value="group.enabled!==false" :label="t('Включено')+': '+ group.name" hide-label :disabled="busy || !can('settings:write')" @update:model-value="toggleRoute('groups',group,$event)" /></td>
+              <tr v-if="!loading && !filteredGroups.length"><td :colspan="(showRuleDevices?6:5)+Number(selection.active)" class="table-empty">{{t(filterActive?'Ничего не найдено':'Групп пока нет')}}</td></tr>
+              <tr v-for="group in filteredGroups" :key="group.id" class="route-rule-row" :data-row-key="group.id" :data-row-movable="!group.system && !isGlobalBlock(group)" data-testid="route-group-row" @click="!selection.active && !tableBusy && onGroupRow(group,$event)">
+                <AppTableSelection part="row" :row="group" :selection="selection" :busy="tableBusy" /><td class="toggle-cell" @click.stop><AppSwitch size="s" :model-value="group.enabled!==false" :label="t('Включено')+': '+ group.name" hide-label :disabled="tableBusy || !can('settings:write')" @update:model-value="toggleRoute('groups',group,$event)" /></td>
                 <td class="name-cell">
                   <div class="rule-name"><RuleServiceIcon :rule="group"/><span class="rule-title"><strong>{{group.name}}</strong><ConnectionWarning v-if="warningEnabled(group)" :notices="routeAssessments.get(group.routeId)?.notices || []" :text="overlapHelp(group)" :test-id="warningFor(group)?'rule-overlap-warning':'connection-warning'" /></span></div>
                 </td>
@@ -300,17 +310,18 @@ defineExpose({performEntityAction,createEntity:()=>{if(can('settings:write'))ope
                   <div class="route-row-actions">
                     <AppButton v-if="!group.system && !isGlobalBlock(group)" variant="secondary" size="s" icon-only :aria-label="t('Переместить выше')" :title="t('Переместить выше')" :disabled="moveDisabled(group,'up')" @click.stop="moveGroup(group,'up')"><AppIcon name="up" /></AppButton>
                     <AppButton v-if="!group.system && !isGlobalBlock(group)" variant="secondary" size="s" icon-only :aria-label="t('Переместить ниже')" :title="t('Переместить ниже')" :disabled="moveDisabled(group,'down')" @click.stop="moveGroup(group,'down')"><AppIcon name="down" /></AppButton>
-                  <AppRowMenu :actions="groupActions(group)" :label="t('Действия')" :disabled="busy" @select="onGroupAction(group,$event)" />
+                  <AppRowMenu :actions="groupActions(group)" :label="t('Действия')" :disabled="tableBusy" @select="onGroupAction(group,$event)" />
                   </div>
                 </td>
               </tr>
             </tbody>
           </AppTable>
         </div>
+        <AppTableSelection part="actions" :selection="selection" :busy="tableBusy" @action="bulkAction" />
       </AppDataCard>
       <AppDataCard v-else-if="routeSection==='Устройства'" data-testid="route-devices-card" :title="t('Устройства')" :count="filteredDevices.length">
         <template #actions>
-          <AppButton v-if="can('settings:write')" variant="primary" size="m" icon-only data-testid="add-device-route" :aria-label="t('Добавить устройство')" :title="t('Добавить устройство')" :disabled="busy" @click="openDeviceRoute()">
+          <AppButton v-if="can('settings:write')" variant="primary" size="m" icon-only data-testid="add-device-route" :aria-label="t('Добавить устройство')" :title="t('Добавить устройство')" :disabled="tableBusy" @click="openDeviceRoute()">
             <AppIcon name="plus" />
           </AppButton>
         </template>
@@ -319,18 +330,18 @@ defineExpose({performEntityAction,createEntity:()=>{if(can('settings:write'))ope
           <AppTable :loading="loading" class="data-table" data-testid="route-device-list">
             <thead>
               <tr>
-                <th class="toggle-col" :aria-label="t('Включено')"></th>
+                <AppTableSelection part="header" :selection="selection" :busy="tableBusy" /><th class="toggle-col" :aria-label="t('Включено')"></th>
                 <th>{{t("Устройство")}}</th>
                 <th>{{t("Идентификатор")}}</th>
                 <th>{{t("Маршрут")}}</th>
                 <th :title="t('Накопленный трафик')">{{t("Трафик")}}</th>
-                <th class="actions-col filter-column-head" :aria-label="t('Действия')"><AppGridFilterToggle :open="filterOpen" :active="filterActive" data-testid="toggle-route-filter" @toggle="toggleFilter" /></th>
+                <th class="actions-col filter-column-head" :aria-label="t('Действия')"><AppTableSelection v-if="can('settings:write')" :selection="selection" :busy="tableBusy" /><AppGridFilterToggle :open="filterOpen" :active="filterActive" data-testid="toggle-route-filter" @toggle="toggleFilter" /></th>
               </tr>
             </thead>
             <tbody>
-              <tr v-if="!loading && !filteredDevices.length"><td colspan="6" class="table-empty">{{t(filterActive?'Ничего не найдено':'Устройства не добавлены')}}</td></tr>
-              <tr v-for="device in filteredDevices" :key="device.id" data-testid="route-device-row" @click="onDeviceRow(device,$event)">
-                <td class="toggle-cell" @click.stop><AppSwitch size="s" :model-value="device.enabled!==false" :label="t('Включено')+': '+ device.name" hide-label :disabled="busy || !can('settings:write')" @update:model-value="toggleRoute('devices',device,$event)" /></td>
+              <tr v-if="!loading && !filteredDevices.length"><td :colspan="6+Number(selection.active)" class="table-empty">{{t(filterActive?'Ничего не найдено':'Устройства не добавлены')}}</td></tr>
+              <tr v-for="device in filteredDevices" :key="device.id" data-testid="route-device-row" @click="!selection.active && !tableBusy && onDeviceRow(device,$event)">
+                <AppTableSelection part="row" :row="device" :selection="selection" :busy="tableBusy" /><td class="toggle-cell" @click.stop><AppSwitch size="s" :model-value="device.enabled!==false" :label="t('Включено')+': '+ device.name" hide-label :disabled="tableBusy || !can('settings:write')" @update:model-value="toggleRoute('devices',device,$event)" /></td>
                 <td class="name-cell">
                   <span class="rule-title"><strong>{{device.name}}</strong><ConnectionWarning v-if="warningEnabled(device)" :notices="routeAssessments.get(device.routeId)?.notices || []" /></span>
                 </td>
@@ -341,16 +352,17 @@ defineExpose({performEntityAction,createEntity:()=>{if(can('settings:write'))ope
                 </td>
                 <td data-testid="route-traffic"><span class="table-traffic-value" :title="routeTraffic('devices',device)"><AppTableValue :value="routeTraffic('devices',device)" /></span></td>
                 <td class="actions-cell">
-                  <AppRowMenu :actions="deviceActions()" :label="t('Действия')" :disabled="busy" @select="onDeviceAction(device,$event)" />
+                  <AppRowMenu :actions="deviceActions()" :label="t('Действия')" :disabled="tableBusy" @select="onDeviceAction(device,$event)" />
                 </td>
               </tr>
             </tbody>
           </AppTable>
         </div>
+        <AppTableSelection part="actions" :selection="selection" :busy="tableBusy" @action="bulkAction" />
       </AppDataCard>
       <AppDataCard v-else data-testid="route-locals-card" :title="t('Локальные маршруты')" :count="filteredLocals.length">
         <template #actions>
-          <AppButton v-if="can('settings:write')" variant="primary" size="m" icon-only data-testid="add-local-route" :aria-label="t('Добавить псевдоним')" :title="t('Добавить псевдоним')" :disabled="busy" @click="openLocalRoute()">
+          <AppButton v-if="can('settings:write')" variant="primary" size="m" icon-only data-testid="add-local-route" :aria-label="t('Добавить псевдоним')" :title="t('Добавить псевдоним')" :disabled="tableBusy" @click="openLocalRoute()">
             <AppIcon name="plus" />
           </AppButton>
         </template>
@@ -359,33 +371,34 @@ defineExpose({performEntityAction,createEntity:()=>{if(can('settings:write'))ope
           <AppTable :loading="loading" class="data-table" data-testid="route-local-list">
             <thead>
               <tr>
-                <th class="toggle-col" :aria-label="t('Включено')"></th>
+                <AppTableSelection part="header" :selection="selection" :busy="tableBusy" /><th class="toggle-col" :aria-label="t('Включено')"></th>
                 <th>{{t("Псевдоним")}}</th>
                 <th>{{t("Адрес")}}</th>
-                <th class="actions-col filter-column-head" :aria-label="t('Действия')"><AppGridFilterToggle :open="filterOpen" :active="filterActive" data-testid="toggle-route-filter" @toggle="toggleFilter" /></th>
+                <th class="actions-col filter-column-head" :aria-label="t('Действия')"><AppTableSelection v-if="can('settings:write')" :selection="selection" :busy="tableBusy" /><AppGridFilterToggle :open="filterOpen" :active="filterActive" data-testid="toggle-route-filter" @toggle="toggleFilter" /></th>
               </tr>
             </thead>
             <tbody>
-              <tr v-if="!loading && !filteredLocals.length"><td colspan="4" class="table-empty">{{t(filterActive?'Ничего не найдено':'Псевдонимов пока нет')}}</td></tr>
-              <tr v-for="route in filteredLocals" :key="route.id" data-testid="route-local-row" @click="onLocalRouteRow(route,$event)">
-                <td class="toggle-cell" @click.stop><AppSwitch size="s" :model-value="route.enabled!==false" :label="t('Включено')+': '+ route.alias" hide-label :disabled="busy || !can('settings:write')" @update:model-value="toggleRoute('locals',route,$event)" /></td>
+              <tr v-if="!loading && !filteredLocals.length"><td :colspan="4+Number(selection.active)" class="table-empty">{{t(filterActive?'Ничего не найдено':'Псевдонимов пока нет')}}</td></tr>
+              <tr v-for="route in filteredLocals" :key="route.id" data-testid="route-local-row" @click="!selection.active && !tableBusy && onLocalRouteRow(route,$event)">
+                <AppTableSelection part="row" :row="route" :selection="selection" :busy="tableBusy" /><td class="toggle-cell" @click.stop><AppSwitch size="s" :model-value="route.enabled!==false" :label="t('Включено')+': '+ route.alias" hide-label :disabled="tableBusy || !can('settings:write')" @update:model-value="toggleRoute('locals',route,$event)" /></td>
                 <td class="name-cell">
                   <strong>{{route.alias}}</strong>
                 </td>
                 <td>{{route.target || '—'}}</td>
                 <td class="actions-cell">
-                  <AppRowMenu v-if="!route.system" :actions="localRouteActions()" :label="t('Действия')" :disabled="busy" @select="onLocalRouteAction(route,$event)" />
+                  <AppRowMenu v-if="!route.system" :actions="localRouteActions()" :label="t('Действия')" :disabled="tableBusy" @select="onLocalRouteAction(route,$event)" />
                 </td>
               </tr>
             </tbody>
           </AppTable>
         </div>
+        <AppTableSelection part="actions" :selection="selection" :busy="tableBusy" @action="bulkAction" />
       </AppDataCard>
     </div>
   </div>
-  <RouteGroupDialog :api="api" :open="routeDialog.open && routeDialog.type==='group'" :disabled="busy" :group="routeDialog.item" :routes="groupRouteOptions" @close="closeRouteDialog" @save="saveRouteGroup" />
-  <DeviceRouteDialog :api="api" :open="routeDialog.open && routeDialog.type==='device'" :disabled="busy" :device="routeDialog.item" :routes="routeOptions.filter(route=>route.value!=='block')" @close="closeRouteDialog" @save="saveDeviceRoute" />
-  <LocalRouteDialog :open="routeDialog.open && routeDialog.type==='local'" :disabled="busy" :route="routeDialog.item" @close="closeRouteDialog" @save="saveLocalRoute" />
+  <RouteGroupDialog :api="api" :open="routeDialog.open && routeDialog.type==='group'" :disabled="tableBusy" :group="routeDialog.item" :routes="groupRouteOptions" @close="closeRouteDialog" @save="saveRouteGroup" />
+  <DeviceRouteDialog :api="api" :open="routeDialog.open && routeDialog.type==='device'" :disabled="tableBusy" :device="routeDialog.item" :routes="routeOptions.filter(route=>route.value!=='block')" @close="closeRouteDialog" @save="saveDeviceRoute" />
+  <LocalRouteDialog :open="routeDialog.open && routeDialog.type==='local'" :disabled="tableBusy" :route="routeDialog.item" @close="closeRouteDialog" @save="saveLocalRoute" />
 </template>
 
 <style scoped>

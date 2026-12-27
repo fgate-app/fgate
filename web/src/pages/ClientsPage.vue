@@ -1,4 +1,9 @@
 <script setup>
+import {bulkClientId} from '../../../shared/table-bulk.js';
+import AppTableSelection from '../components/AppTableSelection.vue';
+import ConfirmDialog from '../components/ConfirmDialog.vue';
+import {useTableSelection} from '../composables/useTableSelection.js';
+import {useTableBulk} from '../composables/useTableBulk.js';
 import {clientActions as sharedClientActions} from '../lib/entity-actions.js';
 import {architectureClientId} from '../lib/network-architecture.js';
 import {formatBinaryBytes as bytes} from '../lib/traffic-format.js';
@@ -43,6 +48,13 @@ const filteredClients=computed(()=>clients.value.filter(client=>{
  const {query,status,address,accessPoint}=filter.value;
  return (!accessPoint || (accessPoint==='local'?!client.remote:client.accessPointId===accessPoint)) && (!query.trim() || [client.hostname,client.ip,client.mac,client.staticIp].join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())) && (!status || (client.online===true?'online':client.online===false?'offline':'unknown')===status) && (!address || (!client.remote && (client.staticIp?'static':'dynamic')===address));
 }));
+
+const selectionRows=computed(()=>filteredClients.value.map(client=>({...client,client,id:bulkClientId(client),name:client.hostname || client.ip || client.mac})));
+const selection=useTableSelection(selectionRows,'clients'),confirm=ref(null);
+const reloadClients=async()=>{clients.value=(await api('clients')).clients || [];};
+const {working:bulkWorking,action:bulkAction}=useTableBulk({selection,api,path:'clients/bulk',reload:reloadClients,askConfirm:(title,message,action)=>{confirm.value={title,message,action};},t});
+const tableBusy=computed(()=>props.busy || bulkWorking.value);
+function confirmUnpin(){const action=confirm.value?.action;confirm.value=null;return action?.();}
 
 function clientTraffic(client){return client.traffic?'↓ '+bytes(client.traffic.download)+' · ↑ '+bytes(client.traffic.upload):'—';}
 let failed=false;
@@ -137,18 +149,18 @@ defineExpose({performEntityAction});
         <AppTable :loading="loading" class="data-table" data-testid="client-list">
           <thead>
             <tr>
-              <th>{{t("Клиент")}}</th>
+              <AppTableSelection part="header" :selection="selection" :busy="tableBusy" /><th>{{t("Клиент")}}</th>
               <th>{{t("IP")}}</th>
               <th>{{t("MAC")}}</th><th>{{t("Источник клиента")}}</th>
               <th :title="t('Накопленный трафик')">{{t('Трафик, всего')}}</th>
               <th>{{t("Аренда до")}}</th>
-              <th class="actions-col filter-column-head" :aria-label="t('Действия')"><AppGridFilterToggle :open="filterOpen" :active="filterActive" data-testid="toggle-client-filter" @toggle="filterOpen=!filterOpen" /></th>
+              <th class="actions-col filter-column-head" :aria-label="t('Действия')"><AppTableSelection v-if="can('settings:write')" :selection="selection" :busy="tableBusy" /><AppGridFilterToggle :open="filterOpen" :active="filterActive" data-testid="toggle-client-filter" @toggle="filterOpen=!filterOpen" /></th>
             </tr>
           </thead>
           <tbody>
-            <tr v-if="!loading && !filteredClients.length"><td colspan="7" class="table-empty">{{t(filterActive?'Ничего не найдено':'Клиентов пока нет')}}</td></tr>
-            <tr v-for="client in filteredClients" :key="client.remote?client.accessPointId+client.id:client.mac+client.ip" data-testid="client-row" @click="onClientRow(client,$event)">
-              <td>
+            <tr v-if="!loading && !filteredClients.length"><td :colspan="7+Number(selection.active)" class="table-empty">{{t(filterActive?'Ничего не найдено':'Клиентов пока нет')}}</td></tr>
+            <tr v-for="client in selectionRows" :key="client.id" data-testid="client-row" @click="!selection.active && !tableBusy && onClientRow(client.client,$event)">
+              <AppTableSelection part="row" :selection="selection" :row="client" :busy="tableBusy" /><td class="name-cell">
                 <span class="client-name"><span class="client-presence"><span class="client-status" :class="{'is-online':client.online===true}" role="img" :aria-label="t(client.online===true?'В сети':client.online===false?'Не в сети':'Статус неизвестен')" :title="t(client.online===true?'В сети':client.online===false?'Не в сети':'Статус неизвестен')" :data-testid="client.online===true?'client-online':'client-offline'"></span></span><strong>{{client.hostname || t('Без имени')}}</strong></span>
               </td>
               <td><AppTableValue :value="client.ip || '—'" /></td>
@@ -156,15 +168,17 @@ defineExpose({performEntityAction});
               <td data-testid="client-traffic"><span class="table-traffic-value" :title="clientTraffic(client)"><AppTableValue :value="clientTraffic(client)" /></span></td>
               <td><AppTableValue :value="client.remote || client.transit ? '—' : client.staticIp ? t('Постоянно') : new Date(client.expiresAt).toLocaleString(locale)" /></td>
               <td class="actions-cell">
-                <AppRowMenu :actions="clientActions(client)" :label="t('Действия')" :disabled="busy" @select="onClientAction(client,$event)" />
+                <AppRowMenu :actions="clientActions(client)" :label="t('Действия')" :disabled="tableBusy" @select="onClientAction(client.client,$event)" />
               </td>
             </tr>
           </tbody>
         </AppTable>
       </div>
+      <AppTableSelection part="actions" :selection="selection" :busy="tableBusy" @action="bulkAction" />
     </AppDataCard>
   </div>
-  <PinDialog :open="pinDialog.open" :disabled="busy" :client="pinDialog.client" @close="pinDialog.open=false" @save="savePin" />
+  <ConfirmDialog :open="!!confirm" :title="confirm?.title" :message="confirm?.message" confirm-label="Открепить адрес" @close="confirm=null" @confirm="confirmUnpin" />
+  <PinDialog :open="pinDialog.open" :disabled="tableBusy" :client="pinDialog.client" @close="pinDialog.open=false" @save="savePin" />
 </template>
 
 <style scoped>

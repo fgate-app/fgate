@@ -79,9 +79,21 @@
  .responsive-table>tbody>tr:has(>.toggle-cell:first-child){grid-template-columns:auto minmax(0,1fr) auto}
  .responsive-table.data-table>tbody>tr>td.toggle-cell:first-child{grid-column:1}
  .responsive-table.data-table>tbody>tr>td.name-cell{grid-column:2;grid-row:1;display:block;align-self:center;font-weight:500}
+ .responsive-table.data-table>tbody>tr>td.name-cell:first-child{grid-column:1}
  .responsive-table>tbody>tr>td.name-cell::before{display:none}
 }
 
 @media(max-width:900px){
  .responsive-table.data-table>tbody>tr.route-rule-row>td.toggle-cell,.responsive-table.data-table>tbody>tr.route-rule-row>td.actions-cell{align-self:center}
+}
+
+@media(max-width:900px){
+ .responsive-table.data-table>thead>tr>.selection-cell{display:flex;align-items:center;margin-inline-end:auto;padding:0;width:auto}
+ .responsive-table.data-table>tbody>tr:has(>.selection-cell){grid-template-columns:auto minmax(0,1fr) auto}
+ .responsive-table.data-table>tbody>tr>.selection-cell{grid-column:1;grid-row:1;display:flex;align-self:center;justify-content:center;min-width:0!important}
+ .responsive-table.data-table>tbody>tr>.selection-cell::before{display:none}
+ .responsive-table.data-table>tbody>tr>.selection-cell>*{grid-column:auto}
+ .responsive-table.data-table>tbody>tr:has(>.selection-cell)>td.name-cell{grid-column:2}
+ .responsive-table.data-table>tbody>tr:has(>.selection-cell)>td.actions-cell{grid-column:3}
+ .responsive-table.data-table>tbody>tr:has(>.selection-cell)>td.toggle-cell{display:none}
 }

@@ -6,6 +6,13 @@
 
 This section brings together devices using FreedomGate's own client network, transit devices observed through your router and clients of access points. It is not a scanner of every device on the home network.
 
+## Unpin addresses in bulk
+
+The selection button next to the filter adds checkboxes. Only local-network clients with a pinned IP can be selected. Transit clients, remote clients and devices without a pinned address are excluded. The header checkbox selects eligible rows matching the current filter.
+
+The bottom action bar shows the selected count and an “Unpin address” action. Confirm it in the dialog. Devices are neither disconnected nor removed; only their DHCP reservations are removed. State-tracking preferences are retained. If applying the change fails, previous reservations are restored.
+
+
 ## Manage devices
 
 Search or filter the table by status and source. A presence marker shows Online, Offline or Unknown. Open a row or its first **Edit** action:

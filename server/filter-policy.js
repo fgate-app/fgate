@@ -1,6 +1,8 @@
 import {groupAdguardRules} from './route-entries.js';
 import {localDnsRoutes,localDnsRules} from './local-dns.js';
 
+const snapshotTables=new Set(['profiles','profile_configs','geph_credentials','gateway_subscriptions','connection_groups']);
+
 // The routes list owns simple domain blocking. AdGuard is an implementation
 // detail; unrelated advanced filtering rules remain untouched.
 export class FilterPolicy {
@@ -55,10 +57,11 @@ export class FilterPolicy {
       catch(error){if(applied)try{await this.filter.configure(runtimeBefore);}catch{throw Error('Could not restore AdGuard settings. Check the service and retry.');}throw error;}
     });
   }
-  async #change(action,{apply}={}) {
+  async #change(action,{apply,extraTables=[]}={}) {
     await this.#import();await this.migrateSubscriptions();
     const beforeState=this.store.filterRuleState();
-    const tables=['route_groups','local_routes','adguard_settings','device_routes','static_leases','settings'];
+    if(extraTables.some(table=>!snapshotTables.has(table)))throw Error('Unsupported configuration snapshot table.');
+    const tables=[...new Set(['route_groups','local_routes','adguard_settings','device_routes','static_leases','settings',...extraTables])];
     const beforeSubscriptions=this.store.adGuardSettings()?.subscriptions || [];
     const snapshot=tables.map(table=>({table,rows:this.store.db.prepare('SELECT * FROM '+table).all()}));
     let attemptedRules=[],attemptedFilters=[],runtimeChanged=false,applyStarted=false;

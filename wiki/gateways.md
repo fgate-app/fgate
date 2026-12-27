@@ -6,6 +6,15 @@
 
 A gateway is a way to reach the internet. Add configurations from a provider, deploy a server on your VPS, or use built-in exits. A group provides a stable routing target while its underlying gateways change.
 
+## Bulk actions
+
+The selection button next to the filter adds row checkboxes. The header checkbox selects all eligible rows matching the current filter. A floating action bar shows the selected count at the bottom of the table. Switches remain visible on desktop and are hidden during selection on mobile.
+
+Gateways and groups support bulk enabling, disabling and deletion. Built-in gateways cannot be selected for bulk actions; manage them individually. Auto cannot be deleted. Including a protected item disables deletion. Selected dependent items can be deleted together; references from rules or unselected items prevent deletion. Deletion always requires confirmation.
+
+Subscription gateways also support refresh, with each source subscription fetched once. In the subscriptions table, enabling or disabling controls automatic updates without changing gateway states. Removing a subscription keeps its imported configurations. After a partial refresh failure, unsuccessful rows remain selected.
+
+
 ## Gateway list
 
 Use **+** to add a configuration, a subscription or deploy a VPN. Import a connection link, supported JSON/YAML or a configuration bundle; for a bundle, choose which connections to add. Supported formats include Shadowsocks, VLESS, VMess, Trojan, Hysteria 2, TUIC, WireGuard and Clash/mihomo; available features depend on the engine and configuration. Xray VLESS accepts supported legacy nested and flat settings, with one server and user per imported connection. Unsupported or mixed options are rejected.

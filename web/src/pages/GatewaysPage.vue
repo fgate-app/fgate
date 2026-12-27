@@ -1,4 +1,8 @@
 <script setup>
+import AppTableSelection from '../components/AppTableSelection.vue';
+import {useTableSelection} from '../composables/useTableSelection.js';
+import {useTableBulk} from '../composables/useTableBulk.js';
+
 import ConnectionWarning from '../components/ConnectionWarning.vue';
 import {gatewayWarnings} from '../lib/connection-warnings.js';
 import AppTag from '../components/AppTag.vue';
@@ -14,7 +18,7 @@ import GatewayLocation from '../components/GatewayLocation.vue';
 import ProxyLatency from '../components/ProxyLatency.vue';
 import {usePreferences} from '../preferences.js';
 import {formatTrafficRate as traffic} from '../lib/formatters.js';
-const props=defineProps({profiles:Array,loading:Boolean,busy:Boolean,can:Function,telemetry:Object,routeCount:Function,groups:Array,routeUsage:Object,actions:Function,displayName:Function,exitType:Function,api:Function});
+const props=defineProps({profiles:Array,loading:Boolean,busy:Boolean,can:Function,telemetry:Object,routeCount:Function,groups:Array,routeUsage:Object,actions:Function,displayName:Function,exitType:Function,api:Function,askConfirm:Function});
 const emit=defineEmits(['add','deploy','row','toggle','action','changed','subscription']);
 function addAction(value){if(value==='subscription')emit('subscription');else emit(value==='deploy'?'deploy':'add');}
 const gatewayFilter=defineModel('filter',{required:true});
@@ -34,29 +38,33 @@ const filteredGateways=computed(()=>props.profiles.filter(profile=>{
  return (!query.trim() || [props.displayName(profile),profile.protocol,profile.engine,props.exitType(profile)].join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())) && (!status || (profile.enabled===false?'disabled':'enabled')===status) && (!type || gatewayType(profile)===type);
 }));
 
+const selection=useTableSelection(filteredGateways,'profiles');
+const {working:bulkWorking,action:bulkAction}=useTableBulk({selection,api:props.api,path:'profiles/bulk',reload:async()=>emit('changed',await props.api('profiles')),askConfirm:props.askConfirm,t});
+const tableBusy=computed(()=>props.busy || bulkWorking.value);
+
 </script>
 <template>
         <div class="card-stack">
           <AppDataCard :title="t('Способы выхода в интернет')" :count="filteredGateways.length">
             <template #actions>
-              <AppRowMenu v-if="can('profiles:write')" icon="plus" test-id="add-exit" :label="t('Добавить способ выхода')" :disabled="busy" :actions="[{value:'import',label:t('Add config')},{value:'subscription',label:t('Добавить подписку')},...(can('settings:write')?[{value:'deploy',label:t('Deploy VPN')}]:[])]" @select="addAction" />
+              <AppRowMenu v-if="can('profiles:write')" icon="plus" test-id="add-exit" :label="t('Добавить способ выхода')" :disabled="tableBusy" :actions="[{value:'import',label:t('Add config')},{value:'subscription',label:t('Добавить подписку')},...(can('settings:write')?[{value:'deploy',label:t('Deploy VPN')}]:[])]" @select="addAction" />
             </template>
             <template v-if="gatewayFilterOpen" #filters><AppGridFilters v-model="gatewayFilter" :search-label="t('Поиск шлюзов')" :filters="gatewayFilterOptions" /></template>
             <div class="table-wrap">
               <AppTable class="data-table" data-testid="exit-list" :loading="loading">
                 <thead>
                   <tr>
-                    <th class="toggle-col" :aria-label="t('Включено')"></th>
+                    <AppTableSelection part="header" :selection="selection" :busy="tableBusy" /><th class="toggle-col" :aria-label="t('Включено')"></th>
                     <th>{{t("Название")}}</th>
                     <th>{{t("Маршруты")}}</th>
                     <th>{{t("Трафик")}}</th><th>{{t("Регион / провайдер / IP")}}</th><th>{{t("Пинг")}}</th>
-                    <th class="actions-col filter-column-head" :aria-label="t('Действия')"><AppGridFilterToggle :open="gatewayFilterOpen" :active="gatewayFilterActive" data-testid="toggle-gateway-filter" @toggle="gatewayFilterOpen=!gatewayFilterOpen" /></th>
+                    <th class="actions-col filter-column-head" :aria-label="t('Действия')"><AppTableSelection v-if="can('profiles:write')" :selection="selection" :busy="tableBusy" /><AppGridFilterToggle :open="gatewayFilterOpen" :active="gatewayFilterActive" data-testid="toggle-gateway-filter" @toggle="gatewayFilterOpen=!gatewayFilterOpen" /></th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-if="!loading && !filteredGateways.length"><td colspan="7" class="table-empty">{{t(gatewayFilterActive?'Ничего не найдено':'Здесь появятся ваши способы выхода')}}</td></tr>
-                  <tr v-for="p in filteredGateways" :key="p.id" data-testid="exit-row" :data-engine="p.engine" @click="$emit('row',p,$event)">
-                    <td class="toggle-cell" @click.stop><AppSwitch v-if="p.engine!=='direct'" size="s" :model-value="p.enabled!==false" :label="t('Включено')+': '+displayName(p)" hide-label :disabled="busy || !can('profiles:write')" @update:model-value="$emit('toggle',p,$event)" /></td>
+                  <tr v-if="!loading && !filteredGateways.length"><td :colspan="7+Number(selection.active)" class="table-empty">{{t(gatewayFilterActive?'Ничего не найдено':'Здесь появятся ваши способы выхода')}}</td></tr>
+                  <tr v-for="p in filteredGateways" :key="p.id" data-testid="exit-row" :data-engine="p.engine" @click="!selection.active && !tableBusy && $emit('row',p,$event)">
+                    <AppTableSelection part="row" :row="p" :selection="selection" :busy="tableBusy" /><td class="toggle-cell" @click.stop><AppSwitch v-if="p.engine!=='direct'" size="s" :model-value="p.enabled!==false" :label="t('Включено')+': '+displayName(p)" hide-label :disabled="tableBusy || !can('profiles:write')" @update:model-value="$emit('toggle',p,$event)" /></td>
                     <td class="name-cell">
                       <div class="protocol-label">
                         <div class="gateway-name"><div class="gateway-title"><strong>{{displayName(p)}}</strong><ConnectionWarning :notices="notices.get(p.id) || []" /><AppTag v-if="p.automaticActive" :label="t('Enabled automatically')" size="s" /><AppTag v-if="p.managed" :label="t('Управляемый')" size="s" data-testid="gateway-managed" /></div><span class="gateway-type" data-testid="connection-type">{{p.engine==='tor'?torType(p):exitType(p)}}</span><span v-if="p.subscriptionId" class="gateway-type" data-testid="gateway-subscription">{{p.subscriptionName}}{{p.subscriptionMissing?' · '+t('Not in current subscription'):''}}</span><span v-if="p.gatewayId" class="gateway-type" data-testid="gateway-wrapped">{{t('Через')}} {{wrappingLabel(p)}}</span></div>
@@ -67,12 +75,13 @@ const filteredGateways=computed(()=>props.profiles.filter(profile=>{
                     <td data-testid="connection-location"><GatewayLocation :location="telemetry?.profiles?.[p.id]?.location" /></td>
                     <td data-testid="connection-ping"><ProxyLatency :history-key="'profile:'+p.id" :metric="telemetry?.profiles?.[p.id]" /></td>
                     <td class="actions-cell">
-                      <AppRowMenu v-if="actions(p).length" :actions="actions(p)" :label="t('Действия')" :disabled="busy" @select="$emit('action',p,$event)" />
+                      <AppRowMenu v-if="actions(p).length" :actions="actions(p)" :label="t('Действия')" :disabled="tableBusy" @select="$emit('action',p,$event)" />
                     </td>
                   </tr>
                 </tbody>
               </AppTable>
             </div>
+            <AppTableSelection part="actions" :selection="selection" :busy="tableBusy" @action="bulkAction" />
           </AppDataCard>
 
         </div>
