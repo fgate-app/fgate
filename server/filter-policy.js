@@ -1,10 +1,11 @@
-import {isIP} from 'node:net';
-import {groupAdguardRules,adguardDomainRule as domainRule} from './route-entries.js';
+import {groupAdguardRules} from './route-entries.js';
+import {localDnsRoutes,localDnsRules} from './local-dns.js';
 
 // The routes list owns simple domain blocking. AdGuard is an implementation
 // detail; unrelated advanced filtering rules remain untouched.
 export class FilterPolicy {
-  constructor(store,filter) {this.store=store;this.filter=filter;this.queue=Promise.resolve();}
+  constructor(store,filter,{network=()=>store.activeNetworkSettings?.() || store.networkSettings?.(),interfaces}={}) {this.store=store;this.filter=filter;this.network=network;this.interfaces=interfaces;this.queue=Promise.resolve();}
+  localRoutes(){return localDnsRoutes(this.store.localRoutes(),this.network() || {},this.interfaces?.(),{enabled:this.store.systemLocalNameEnabled()});}
   #run(action) {this.queue=this.queue.then(action,action);return this.queue;}
   #available() {return Boolean(this.filter?.userRules && (!this.filter.status || this.filter.status().state==='running'));}
   async #import() {
@@ -57,7 +58,7 @@ export class FilterPolicy {
   async #change(action,{apply}={}) {
     await this.#import();await this.migrateSubscriptions();
     const beforeState=this.store.filterRuleState();
-    const tables=['route_groups','local_routes','adguard_settings','device_routes','static_leases'];
+    const tables=['route_groups','local_routes','adguard_settings','device_routes','static_leases','settings'];
     const beforeSubscriptions=this.store.adGuardSettings()?.subscriptions || [];
     const snapshot=tables.map(table=>({table,rows:this.store.db.prepare('SELECT * FROM '+table).all()}));
     let attemptedRules=[],attemptedFilters=[],runtimeChanged=false,applyStarted=false;
@@ -68,12 +69,7 @@ export class FilterPolicy {
       const state=this.store.filterRuleState();
       const groups=this.store.routeGroups().filter(group=>group.enabled!==false && group.routeId==='block');
       const desired=[...new Set(groups.flatMap(groupAdguardRules))];
-      for(const {alias,target} of this.store.localRoutes().filter(route=>route.enabled!==false)) {
-        // CIDR routes describe networks, not individual DNS answers.
-        if(target.includes('/'))continue;
-        const type=isIP(target)===4?'A':isIP(target)===6?'AAAA':'CNAME';
-        desired.push(`${domainRule('full:'+alias)}$dnsrewrite=NOERROR;${type};${target}`);
-      }
+      desired.push(...localDnsRules(this.localRoutes()));
       const subscriptions=this.store.adGuardSettings()?.subscriptions || [];
       attemptedRules=desired;attemptedFilters=subscriptions.map(source=>source.url);runtimeChanged=true;
       if(this.filter.reconcileFilters)await this.filter.reconcileFilters(state.managedFilters || [],subscriptions);

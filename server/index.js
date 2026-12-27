@@ -1,3 +1,4 @@
+import {isSystemLocalRoute,SYSTEM_LOCAL_ERROR,SYSTEM_LOCAL_ID} from './local-dns.js';
 import {DeviceStateMonitor} from './device-state-monitor.js';
 import {deviceTrackingId} from '../shared/device-tracking.js';
 import {isInterfaceOrigin} from './interface-origin.js';
@@ -137,6 +138,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   const apiTokens=new ApiTokens(store.db),apiOperations=new ApiOperations(store.db);
   filter?.setSettingsResolver?.(()=>store.adGuardSettings());
   const filterPolicy = new FilterPolicy(store,filter);
+  const localRouteLocked=(id,input)=>id===SYSTEM_LOCAL_ID || isSystemLocalRoute(store.localRoutes().find(row=>row.id===id)) || isSystemLocalRoute({alias:String(input?.alias || '').trim()});
   const routeChange=action=>filterPolicy.change(action,{apply:()=>applyRoutesIfReady(store,supervisor)});
   const inlineChanges=new InlineChanges(async()=>{await filterPolicy.change(()=>{});await applyRoutesIfReady(store,supervisor);},{delay:inlineDelay,onSettled:status=>apiOperations.settle(status)});
   const resourceDownload=resourceFetch || createResourceFetch({gateways:()=>downloadGateways(store,supervisor)});
@@ -843,26 +845,27 @@ export function createServer(store, { supervisor = null, filter = null, interfac
       });
       if(req.method==='PUT' && /^\/api\/routes\/(groups|devices|locals)\/[\w-]+\/enabled$/.test(url.pathname)) {
         const [, , ,kind,id]=url.pathname.split('/');
-        const rows=kind==='groups'?store.routeGroups():kind==='devices'?store.deviceRoutes():store.localRoutes();
+        const rows=kind==='groups'?store.routeGroups():kind==='devices'?store.deviceRoutes():filterPolicy.localRoutes();
         const previous=rows.find(row=>row.id===id);
+        if(kind==='locals' && id!==SYSTEM_LOCAL_ID && localRouteLocked(id))return send(400,{error:SYSTEM_LOCAL_ERROR});
         if(!previous)return send(404,{error:"Rule not found."});
         try {
-          const result=await inlineChanges.change(async()=>{return filterPolicy.mutate(()=>store.setRouteEnabled(kind,id,body.enabled));});
+          const result=await inlineChanges.change(async()=>{return filterPolicy.mutate(()=>kind==='locals' && id===SYSTEM_LOCAL_ID?store.setSystemLocalNameEnabled(body.enabled):store.setRouteEnabled(kind,id,body.enabled));});
           return send(200,{...result,apply:inlineChanges.status()});
         }catch(error){return send(400,{error:error.message});}
       }
       if(key==='GET /api/routes/overlaps')return send(200,ruleOverlaps.status({ready:server.runtimeReady!==false && activeWrites===0 && !['pending','applying','error'].includes(inlineChanges.status().state)}));
       if(key==='GET /api/routes/usage') return send(200,{groups:store.db.prepare('SELECT id,route_id AS routeId,enabled FROM route_groups').all(),devices:store.db.prepare('SELECT id,route_id AS routeId,enabled FROM device_routes').all()});
       if(key==='GET /api/routes/traffic')return send(200,supervisor?.routeTraffic ? supervisor.routeTraffic() : {available:false,groups:{},devices:{}});
-      if(key==='GET /api/routes') {await filterPolicy.load();return send(200,{groups:store.routeGroups(),subscriptions:store.adGuardSettings()?.subscriptions || [],adguard:{available:filter?.status?.().state==='running' && typeof filter?.configure==='function',protectionEnabled:store.adGuardSettings()?.protectionEnabled ?? filter?.status?.().protectionEnabled ?? true},devices:store.deviceRoutes(),locals:store.localRoutes(),overlapRevision:ruleOverlaps.revision()});}
+      if(key==='GET /api/routes') {await filterPolicy.load();return send(200,{groups:store.routeGroups(),subscriptions:store.adGuardSettings()?.subscriptions || [],adguard:{available:filter?.status?.().state==='running' && typeof filter?.configure==='function',protectionEnabled:store.adGuardSettings()?.protectionEnabled ?? filter?.status?.().protectionEnabled ?? true},devices:store.deviceRoutes(),locals:filterPolicy.localRoutes(),overlapRevision:ruleOverlaps.revision()});}
       if(req.method==='POST' && /^\/api\/routes\/groups\/[\w-]+\/move$/.test(url.pathname)) {try {await inlineChanges.change(async()=>{return filterPolicy.mutate(()=>body.targetId!==undefined?store.placeRouteGroup(url.pathname.split('/')[4],body.targetId,body.placement):store.moveRouteGroup(url.pathname.split('/')[4],body.direction));});return send(200,{ok:true,apply:inlineChanges.status()});}catch(error){return send(400,{error:error.message});}}
       if(key==='POST /api/routes/groups') { try { const group=await routeChange(()=>store.addRouteGroup(body)); return send(201,group); } catch(error) { return send(400,{error:error.message}); } }
       if(req.method==='PUT' && /^\/api\/routes\/groups\/[\w-]+$/.test(url.pathname)) { try { const group=await routeChange(()=>store.updateRouteGroup(url.pathname.split('/').pop(),body)); if(!group) return send(404,{error:"Group not found."}); return send(200,group); } catch(error) { return send(400,{error:error.message}); } }
       if(req.method==='DELETE' && /^\/api\/routes\/groups\/[\w-]+$/.test(url.pathname)) { const ok=await routeChange(()=>store.removeRouteGroup(url.pathname.split('/').pop())); return send(ok?200:404,{ok}); }
       if(key==='POST /api/routes/devices') { try { const device=await routeChange(()=>{const row=store.addDeviceRoute(body);pinDeviceRoute(store,row);return row;}); await applyLeases(store.staticLeases()).catch(error=>console.error('FreedomGate: leases apply failed:', error.message)); return send(201,device); } catch(error) { return send(400,{error:error.message}); } }
-      if(key==='POST /api/routes/locals') { try { return send(201,await routeChange(()=>store.addLocalRoute(body))); } catch(error) { return send(400,{error:error.message}); } }
-      if(req.method==='PUT' && /^\/api\/routes\/locals\/[\w-]+$/.test(url.pathname)) { try { const local=await routeChange(()=>store.updateLocalRoute(url.pathname.split('/').pop(),body)); return local?send(200,local):send(404,{error:"Alias not found."}); } catch(error) { return send(400,{error:error.message}); } }
-      if(req.method==='DELETE' && /^\/api\/routes\/locals\/[\w-]+$/.test(url.pathname)) return send(await routeChange(()=>store.removeLocalRoute(url.pathname.split('/').pop()))?200:404,{ok:true});
+      if(key==='POST /api/routes/locals') { if(localRouteLocked(null,body))return send(400,{error:SYSTEM_LOCAL_ERROR});try { return send(201,await routeChange(()=>store.addLocalRoute(body))); } catch(error) { return send(400,{error:error.message}); } }
+      if(req.method==='PUT' && /^\/api\/routes\/locals\/[\w-]+$/.test(url.pathname)) { if(localRouteLocked(url.pathname.split('/').pop(),body))return send(400,{error:SYSTEM_LOCAL_ERROR});try { const local=await routeChange(()=>store.updateLocalRoute(url.pathname.split('/').pop(),body)); return local?send(200,local):send(404,{error:"Alias not found."}); } catch(error) { return send(400,{error:error.message}); } }
+      if(req.method==='DELETE' && /^\/api\/routes\/locals\/[\w-]+$/.test(url.pathname)) {if(localRouteLocked(url.pathname.split('/').pop()))return send(400,{error:SYSTEM_LOCAL_ERROR});return send(await routeChange(()=>store.removeLocalRoute(url.pathname.split('/').pop()))?200:404,{ok:true});}
       if(req.method==='PUT' && /^\/api\/routes\/devices\/[\w-]+$/.test(url.pathname)) { try { const device=await routeChange(()=>{const row=store.updateDeviceRoute(url.pathname.split('/').pop(),body);if(row)pinDeviceRoute(store,row);return row;}); if(!device) return send(404,{error:"Device not found."}); await applyLeases(store.staticLeases()).catch(error=>console.error('FreedomGate: leases apply failed:', error.message)); return send(200,device); } catch(error) { return send(400,{error:error.message}); } }
       if(req.method==='DELETE' && /^\/api\/routes\/devices\/[\w-]+$/.test(url.pathname)) { const ok=await routeChange(()=>store.removeDeviceRoute(url.pathname.split('/').pop())); return send(ok?200:404,{ok}); }
       if(key==='GET /api/settings') return send(200,store.settings());
@@ -898,7 +901,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
         return await inlineChanges.enqueue(async()=>{
           const available=interfaces(),setup=validateNetworkSetup(body,available);
           if(setup.transit?.enabled && !store.hasRoute(setup.transit.routeId))throw new NetworkError('Select an existing transit gateway or group.');
-          const {result,backupId}=await applyNetworkSettings(store,setup,{interfaces:available,supervisor,networkApply,pauseTransit:networkSuspend,backup:()=>backups.create()});
+          const {result,backupId}=await applyNetworkSettings(store,setup,{interfaces:available,supervisor,networkApply,pauseTransit:networkSuspend,syncDns:()=>filterPolicy.change(()=>{}),backup:()=>backups.create()});
           try{await zapretApply({settings:store.zapretSettings(),strategy:store.zapretSettings().strategy||null});}catch(error){console.error('FreedomGate: zapret apply after network failed:',error.message);}
           return send(200,{setup,plan:buildNetworkPlan(setup),result,backupId});
         });

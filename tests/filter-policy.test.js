@@ -4,6 +4,8 @@ import {Store} from '../server/store.js';
 import {FilterPolicy} from '../server/filter-policy.js';
 import {createServer} from '../server/index.js';
 
+const customRules=async filter=>(await filter.userRules()).filter(rule=>!rule.includes('fgate\\.home'));
+
 function adapter(initial) {
  let rules=[...initial];
  return {userRules:async()=>[...rules],reconcileUserRules:async(previous,desired)=>{
@@ -20,12 +22,12 @@ test('existing domain blocks import into common routes once and edits remove own
   assert.deepEqual(groups[0].entries,['metrika.yandex.ru']);assert.equal(groups[0].routeId,'block');
   const direct=store.profiles().find(profile=>profile.engine==='direct');
   await policy.change(()=>store.updateRouteGroup(groups[0].id,{routeId:direct.id}));
-  assert.deepEqual(await filter.userRules(),['@@||allowed.example^']);
+  assert.deepEqual(await customRules(filter),['@@||allowed.example^']);
   await policy.load();assert.equal(store.routeGroups().length,1,'unblocked rules do not reimport');
   await policy.change(()=>store.updateRouteGroup(groups[0].id,{routeId:'block'}));
-  assert.ok((await filter.userRules()).includes('||metrika.yandex.ru^'));
+  assert.ok((await customRules(filter)).includes('||metrika.yandex.ru^'));
   await policy.change(()=>store.removeRouteGroup(groups[0].id));
-  assert.deepEqual(await filter.userRules(),['@@||allowed.example^']);
+  assert.deepEqual(await customRules(filter),['@@||allowed.example^']);
  }finally{store.close();}
 });
 
@@ -33,11 +35,11 @@ test('domain/IP groups create DNS rules only for domains and keep overlapping bl
  const store=new Store(':memory:'),filter=adapter([]),policy=new FilterPolicy(store,filter);
  try{
   const first=await policy.change(()=>store.addRouteGroup({name:'Mixed',entries:['example.com','*.sub.example.com','192.0.2.1','2001:db8::/32'],routeId:'block'}));
-  assert.deepEqual(await filter.userRules(),['||example.com^','||*.sub.example.com^']);
+  assert.deepEqual(await customRules(filter),['||example.com^','||*.sub.example.com^']);
   const second=await policy.change(()=>store.addRouteGroup({name:'Other',entries:['example.com'],routeId:'block'}));
   await policy.change(()=>store.removeRouteGroup(first.id));
-  assert.deepEqual(await filter.userRules(),['||example.com^']);
-  await policy.change(()=>store.removeRouteGroup(second.id));assert.deepEqual(await filter.userRules(),[]);
+  assert.deepEqual(await customRules(filter),['||example.com^']);
+  await policy.change(()=>store.removeRouteGroup(second.id));assert.deepEqual(await customRules(filter),[]);
  }finally{store.close();}
 });
 
@@ -52,20 +54,20 @@ test('common routes API exposes imported blocks and creates or deletes them thro
   assert.equal(data.groups[0].routeId,'block');assert.deepEqual(data.groups[0].entries,['metrika.yandex.ru']);
   const created=await fetch(base+'routes/groups',{method:'POST',headers,body:JSON.stringify({name:'Analytics',entries:['analytics.example'],routeId:'block'})});
   assert.equal(created.status,201);const group=await created.json();
-  assert.ok((await filter.userRules()).includes('||analytics.example^'));
+  assert.ok((await customRules(filter)).includes('||analytics.example^'));
   const removed=await fetch(base+'routes/groups/'+group.id,{method:'DELETE',headers});assert.equal(removed.status,200);
-  assert.deepEqual(await filter.userRules(),['||metrika.yandex.ru^']);
+  assert.deepEqual(await customRules(filter),['||metrika.yandex.ru^']);
  }finally{await new Promise(resolve=>server.close(resolve));store.close();}
 });
 
 test('local aliases produce exact DNS rewrites, update and delete without affecting other rules',async()=>{
  const store=new Store(':memory:'),filter=adapter(['@@||allowed.example^']),policy=new FilterPolicy(store,filter);
  try {
-  const local=await policy.change(()=>store.addLocalRoute({alias:'fgate.home',target:'10.20.0.1'}));
-  assert.ok((await filter.userRules()).includes('/^fgate\\.home$/$dnsrewrite=NOERROR;A;10.20.0.1'));
-  await policy.change(()=>store.updateLocalRoute(local.id,{alias:'fgate.home',target:'2001:db8::1'}));
-  assert.deepEqual(await filter.userRules(),['@@||allowed.example^','/^fgate\\.home$/$dnsrewrite=NOERROR;AAAA;2001:db8::1']);
+  const local=await policy.change(()=>store.addLocalRoute({alias:'router.home',target:'10.20.0.1'}));
+  assert.ok((await customRules(filter)).includes('/^router\\.home$/$dnsrewrite=NOERROR;A;10.20.0.1'));
+  await policy.change(()=>store.updateLocalRoute(local.id,{alias:'router.home',target:'2001:db8::1'}));
+  assert.deepEqual(await customRules(filter),['@@||allowed.example^','/^router\\.home$/$dnsrewrite=NOERROR;AAAA;2001:db8::1']);
   await policy.change(()=>store.removeLocalRoute(local.id));
-  assert.deepEqual(await filter.userRules(),['@@||allowed.example^']);
+  assert.deepEqual(await customRules(filter),['@@||allowed.example^']);
  }finally{store.close();}
 });

@@ -21,6 +21,6 @@ test('route types retain exact, regex, keyword, TLD and CIDR semantics without b
  try{
   const group=await policy.change(()=>store.addRouteGroup({name:'Preset block',entries,routeId:'block'}));
   assert.ok(current.includes('/^exact\\.example\\.org$/'));assert.ok(!current.includes('||full:exact.example.org^'));
-  await policy.change(()=>store.removeRouteGroup(group.id));assert.deepEqual(current,[]);
+  await policy.change(()=>store.removeRouteGroup(group.id));assert.deepEqual(current.filter(rule=>!rule.includes('$dnsrewrite=')),[]);
  }finally{store.close();}
 });

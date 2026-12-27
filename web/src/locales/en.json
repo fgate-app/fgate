@@ -3024,5 +3024,6 @@
   "Could not read the existing mihomo proxy configuration.": "Could not read the existing mihomo proxy configuration.",
   "Version": "Version",
   "User private key": "User private key",
-  "Shared key": "Shared key"
+  "Shared key": "Shared key",
+  "This local name is managed by the system.": "This local name is managed by the system."
 }

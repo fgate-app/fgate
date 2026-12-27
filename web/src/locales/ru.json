@@ -3024,5 +3024,6 @@
   "Could not read the existing mihomo proxy configuration.": "Не удалось прочитать текущую конфигурацию прокси mihomo.",
   "Version": "Версия",
   "User private key": "Приватный ключ пользователя",
-  "Shared key": "Общий ключ"
+  "Shared key": "Общий ключ",
+  "This local name is managed by the system.": "Это локальное имя управляется системой."
 }

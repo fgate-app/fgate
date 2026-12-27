@@ -10,7 +10,15 @@ import {Auth} from '../server/auth.js';
 import {AccessPointRepository} from '../server/access-points/repository.js';
 import {ConfigurationBackups,generateBackupSecret,encryptConfiguration,decryptConfiguration} from '../server/configuration-backup.js';
 import {createServer} from '../server/index.js';
+import {localDnsRoutes} from '../server/local-dns.js';
 async function fixture(action){const dir=mkdtempSync(join(tmpdir(),'fg-backup-')),store=new Store(':memory:');const auth=new Auth(store.db);await auth.create({username:'admin',password:'Backup fixture password'},true);const backups=new ConfigurationBackups(store,{stateDir:dir,present:value=>value});try{await action({dir,store,auth,backups});}finally{store.close();rmSync(dir,{recursive:true,force:true});}}
+test('system local name switch and custom aliases restore without pinning the old device address',()=>fixture(async({dir,store,backups})=>{
+ store.addLocalRoute({alias:'fgate.home',target:'10.20.0.1'});store.addLocalRoute({alias:'printer.home',target:'192.0.2.10'});store.setSystemLocalNameEnabled(false);
+ const snapshot=backups.capture(),target=new Store(':memory:'),stateDir=join(dir,'target');mkdirSync(stateDir);
+ try{new Auth(target.db);const restored=new ConfigurationBackups(target,{stateDir});restored.apply(restored.validate(snapshot));assert.equal(target.systemLocalNameEnabled(),false);assert.equal(target.localRoutes().find(row=>row.alias==='printer.home').target,'192.0.2.10');
+  target.setSystemLocalNameEnabled(true);const rows=localDnsRoutes(target.localRoutes(),{uplink:{interface:'lan0'}},{lan0:[{address:'192.168.88.2'}]},{enabled:target.systemLocalNameEnabled()});assert.equal(rows[0].target,'192.168.88.2');assert.equal(rows[0].enabled,true);
+ }finally{target.close();}
+}));
 test('portable backups preserve NaiveProxy secrets, settings, group membership and route references',()=>fixture(async({backups,store})=>{
  const value={type:'naive',server:'proxy.example.com',port:443,username:'fixture',password:'NAIVE_BACKUP_SECRET',protocol:'https','idle-timeout':600};
  const profile=store.importProfile({value:JSON.stringify(value)}),group=store.saveConnectionGroup(null,{name:'Naive group',members:[profile.id]});

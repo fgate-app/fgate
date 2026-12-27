@@ -40,6 +40,10 @@ The Devices tab assigns **all** traffic of an IP/MAC to a gateway/group. Use a d
 
 Local Routes maps a local hostname alias to its target. This is different from choosing a VPN for a public website. Avoid overwriting public service names unless you intend to change their resolution.
 
+`fgate.home` is a system name for this FreedomGate device. Its address is selected automatically, and its switch enables or disables the name. It works from both the FreedomGate client network and the transit network when clients use FreedomGate DNS (directly or through the router). After restoring a backup on another device, the name uses that device’s address; the switch state is preserved.
+
+Other local names remain editable. They work even with AdGuard protection disabled, but the DNS service must be running. An alias can point to another local alias; FreedomGate resolves that chain before applying it. The destination must still be reachable from the client. CIDR entries describe networks and do not create a single DNS answer. External DNS or an application’s own encrypted DNS will not automatically know these names.
+
 ## Recipes
 
 **YouTube through USA, other sites through your usual exit:** create a YouTube preset rule and choose the USA group. Check dedicated device routes and broader earlier service lists if it does not match.

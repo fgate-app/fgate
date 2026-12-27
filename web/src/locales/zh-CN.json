@@ -3141,5 +3141,6 @@
   "Could not read the existing mihomo proxy configuration.": "无法读取现有的 mihomo 代理配置。",
   "Version": "版本",
   "User private key": "用户私钥",
-  "Shared key": "共享密钥"
+  "Shared key": "共享密钥",
+  "This local name is managed by the system.": "此本地名称由系统管理。"
 }

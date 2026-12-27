@@ -245,7 +245,7 @@ function onLocalRouteAction(route, value) {
 }
 
 function onLocalRouteRow(route, event) {
-  if (isInteractive(event))
+  if (route.system || isInteractive(event))
     return;
 
   openLocalRoute(route);
@@ -372,9 +372,9 @@ defineExpose({performEntityAction,createEntity:()=>{if(can('settings:write'))ope
                 <td class="name-cell">
                   <strong>{{route.alias}}</strong>
                 </td>
-                <td>{{route.target}}</td>
+                <td>{{route.target || '—'}}</td>
                 <td class="actions-cell">
-                  <AppRowMenu :actions="localRouteActions()" :label="t('Действия')" :disabled="busy" @select="onLocalRouteAction(route,$event)" />
+                  <AppRowMenu v-if="!route.system" :actions="localRouteActions()" :label="t('Действия')" :disabled="busy" @select="onLocalRouteAction(route,$event)" />
                 </td>
               </tr>
             </tbody>

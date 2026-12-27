@@ -33,6 +33,7 @@ const base = await new Promise((resolve, reject) => {
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, serviceWorkers:'block' });
+  page.setDefaultTimeout(15000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if(message.type()==='warning' && message.text().includes('[Vue warn]')) errors.push(message.text()); });
@@ -200,7 +201,7 @@ try {
   await localDialog.getByLabel('Address').fill('192.168.1.1');
   await localDialog.getByTestId('dialog-save-local-route').click();
   await localDialog.waitFor({ state: 'hidden' });
-  const localRows = page.locator('[data-testid="route-local-row"]');
+  const localRows = page.locator('[data-testid="route-local-row"]').filter({hasNotText:'fgate.home'});
   await localRows.first().waitFor();
   assert.match(await localRows.first().textContent(), /router\.home/);
   assert.match(await localRows.first().textContent(), /192\.168\.1\.1/);
@@ -210,12 +211,12 @@ try {
   await localDialog.getByLabel('Address').fill('youtube.com');
   await localDialog.getByTestId('dialog-save-local-route').click();
   await localDialog.waitFor({ state: 'hidden' });
-  await page.waitForFunction(() => document.querySelectorAll('[data-testid="route-local-row"]').length === 2);
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="route-local-row"]').length === 3);
   assert.equal(await localRows.count(), 2);
   await localRows.first().locator('.row-menu-trigger').click();
   await page.getByRole('menuitem', { name: 'Remove' }).click();
   await page.getByTestId('confirm-delete').click();
-  await page.waitForFunction(() => document.querySelectorAll('[data-testid="route-local-row"]').length === 1);
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="route-local-row"]').length === 2);
 
   await page.getByRole('tab', { name: 'Domains and IPs', exact: true }).click();
   await groupRows.first().locator('.row-menu-trigger').click();
@@ -261,7 +262,7 @@ try {
   let clientReads=0, pinned=false;
   await page.route('**/api/clients',route=>{
     clientReads++;
-    return route.fulfill({json:{clients:[{mac:'aa:bb:cc:dd:ee:ff',ip:'10.20.0.120',hostname:'Test phone',expiresAt:Date.now()+600000,staticIp:pinned?'10.20.0.150':null}]}});
+    return route.fulfill({json:{clients:[{mac:'aa:bb:cc:dd:ee:ff',ip:pinned?'10.20.0.150':'10.20.0.120',hostname:'Test phone',expiresAt:Date.now()+600000,staticIp:pinned?'10.20.0.150':null}]}});
   });
   await page.route('**/api/clients/static',route=>{
     assert.equal(route.request().postDataJSON().ip,'10.20.0.150');

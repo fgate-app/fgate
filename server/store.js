@@ -1,4 +1,5 @@
 import {DEVICE_TRACKING_LIMIT,deviceTrackingId} from '../shared/device-tracking.js';
+import {SYSTEM_LOCAL_ID,SYSTEM_LOCAL_NAME} from './local-dns.js';
 import {normalizeGroupHealth,readGroupHealth} from '../shared/group-health.js';
 import {validateGroupSelection,normalizeGroupSelection,readGroupSelection} from '../shared/group-selection.js';
 import {isRegionalGroup,normalizeRegionSettings} from '../shared/geography.js';
@@ -548,6 +549,12 @@ export class Store {
 
   localRoutes() {
     return this.db.prepare('SELECT id,alias,target,enabled,created_at AS createdAt FROM local_routes ORDER BY created_at DESC').all().map(row=>({...row,enabled:row.enabled!==0}));
+  }
+  systemLocalNameEnabled(){const enabled=this.settings().systemLocalNameEnabled;return typeof enabled==='boolean'?enabled:this.db.prepare('SELECT enabled FROM local_routes WHERE alias=?').get(SYSTEM_LOCAL_NAME)?.enabled!==0;}
+  setSystemLocalNameEnabled(enabled){
+    if(typeof enabled!=='boolean')throw Error('Invalid rule state.');
+    this.db.prepare('UPDATE settings SET value=? WHERE id=1').run(JSON.stringify({...this.settings(),systemLocalNameEnabled:enabled}));
+    return {id:SYSTEM_LOCAL_ID,enabled};
   }
   addLocalRoute(input) {
     const value = normalizeLocalRoute(input);

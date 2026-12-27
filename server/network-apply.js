@@ -5,7 +5,7 @@ import {suspendTransit,NetworkHelperError} from './network-helper.js';
 import {applyRoutesIfReady} from './route-runtime.js';
 
 // The caller serializes this transaction with routing and other network writes.
-export async function applyNetworkSettings(store,setup,{interfaces,supervisor,networkApply,backup,applyRoutes=applyRoutesIfReady,pauseTransit=suspendTransit}){
+export async function applyNetworkSettings(store,setup,{interfaces,supervisor,networkApply,backup,applyRoutes=applyRoutesIfReady,pauseTransit=suspendTransit,syncDns=async()=>{}}){
  const previous=supervisor?.networkSetup || store.networkSettings(interfaces),saved=store.networkSettingsRecord(),previousSubnets=supervisor?.lanSubnets;
  supervisor?.validateDns?.(store.dnsSettings(),{...supervisor._routes,transit:transitConfig(setup,interfaces)},{lanSubnets:clientNetworks(setup).map(network=>network.subnet)});
  const safety=setup.transit?.enabled || previous.transit?.enabled?await backup():null;
@@ -19,6 +19,7 @@ export async function applyNetworkSettings(store,setup,{interfaces,supervisor,ne
   helperAttempted=true;
   const result=await networkApply({...setup,staticLeases:store.staticLeases()});
   if(!result.ok)throw new NetworkHelperError(result.error || 'Failed to apply network settings.');
+  await syncDns();
   return {result,backupId:safety?.id};
  }catch(error){
   const failures=[];
@@ -29,6 +30,7 @@ export async function applyNetworkSettings(store,setup,{interfaces,supervisor,ne
   if(settingsRecovered)try{await applyRoutes(store,supervisor);if(previous.transit?.enabled && supervisor?.status().state!=='running')throw Error('Routing engine is unavailable.');}catch(recovery){engineRecovered=false;failures.push(`routing engine: ${recovery.message}`);}
   // A failed engine recovery must not prevent restoring AP/DHCP/firewall state.
   if(helperAttempted || capturePaused)try{const result=await networkApply({...previous,staticLeases:store.staticLeases(),...(!engineRecovered?{suspendTransit:true}:{})});if(!result.ok)throw Error(result.error || 'Failed to restore network settings.');}catch(recovery){failures.push(`network helper: ${recovery.message}`);}
+  if(settingsRecovered)try{await syncDns();}catch(recovery){failures.push(`local DNS: ${recovery.message}`);}
   if(failures.length)throw new NetworkHelperError(`${error.message} Network recovery failed: ${failures.join('; ')}`);
   throw error;
  }

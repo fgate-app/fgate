@@ -23,3 +23,11 @@ test('rollback restores the applied network while keeping a separately saved dra
  const active=store.networkSettings(),draft={...previous,client:{...previous.client,ssid:'Saved draft'}};store.updateNetworkSettings(draft,interfaces);const saved=store.networkSettingsRecord(),supervisor={networkSetup:active,lanSubnets:[],status:()=>({state:'running'})};let calls=0;
  await assert.rejects(applyNetworkSettings(store,{...previous,client:{...previous.client,ssid:'Failed new value'}},{interfaces,supervisor,backup:async()=>null,pauseTransit:async()=>({ok:true}),applyRoutes:async()=>{},networkApply:async setup=>{if(++calls===1)throw Error('Apply rejected');assert.equal(setup.client.ssid,'Before');return {ok:true};}}),/Apply rejected/);assert.equal(store.networkSettingsRecord(),saved);assert.equal(supervisor.networkSetup.client.ssid,'Before');
 }));
+
+test('local DNS updates after interfaces are applied and rolls back with a rejected network transaction',()=>fixture(async store=>{
+ const active=store.networkSettings(),supervisor={networkSetup:active,status:()=>({state:'running'})},events=[];let dnsCalls=0;
+ const options={interfaces,supervisor,backup:async()=>null,pauseTransit:async()=>({ok:true}),applyRoutes:async()=>{},networkApply:async setup=>{events.push('helper:'+setup.client.ssid);return {ok:true};},syncDns:async()=>{events.push('dns:'+supervisor.networkSetup.client.ssid);if(++dnsCalls===1)throw Error('DNS rejected');}};
+ await assert.rejects(applyNetworkSettings(store,{...previous,client:{...previous.client,ssid:'After'}},options),/DNS rejected/);
+ assert.deepEqual(events,['helper:After','dns:After','helper:Before','dns:Before']);assert.equal(supervisor.networkSetup.client.ssid,'Before');
+ events.length=0;await applyNetworkSettings(store,{...previous,client:{...previous.client,ssid:'Ready'}},options);assert.deepEqual(events,['helper:Ready','dns:Ready']);
+}));

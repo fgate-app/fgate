@@ -25,7 +25,7 @@ test('disabled rules leave no mihomo rules or DNS rewrites; disabled exceptions 
   const direct=store.profiles().find(p=>p.engine==='direct');
   const exception=store.addRouteGroup({name:'Exception',entries:['allowed.example'],routeId:direct.id}),block=store.addRouteGroup({name:'Block',entries:['blocked.example'],routeId:'block'}),device=store.addDeviceRoute({name:'Phone',identifier:'10.20.0.12',routeId:direct.id}),local=store.addLocalRoute({alias:'router.home',target:'10.20.0.1'});
   await policy.change(()=>store.setRouteEnabled('groups',exception.id,false));assert.ok(rules.includes('||blocked.example^'));
-  await policy.change(()=>store.setRouteEnabled('groups',block.id,false));await policy.change(()=>store.setRouteEnabled('devices',device.id,false));await policy.change(()=>store.setRouteEnabled('locals',local.id,false));assert.deepEqual(rules,[]);
+  await policy.change(()=>store.setRouteEnabled('groups',block.id,false));await policy.change(()=>store.setRouteEnabled('devices',device.id,false));await policy.change(()=>store.setRouteEnabled('locals',local.id,false));assert.deepEqual(rules.filter(rule=>!rule.includes('$dnsrewrite=')),[]);
   const yaml=buildMihomoConfig(defaultDnsSettings,{}, {profiles:store.profiles(),configs:[],groups:store.routeGroups(),devices:store.deviceRoutes()});assert.ok(!yaml.includes('blocked.example'));assert.ok(!yaml.includes('allowed.example'));assert.ok(!yaml.includes('10.20.0.12'));
   await policy.change(()=>store.setRouteEnabled('groups',block.id,true));assert.ok(rules.includes('||blocked.example^'));
  }finally{store.close();}

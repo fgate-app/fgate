@@ -29,6 +29,6 @@ test('service exclusions do not create global DNS allow rules or defeat a separa
  const {FilterPolicy}=await import('../server/filter-policy.js');
  await updateDomainLists({sources:{vk:'vk.com\nads.vk.com @ads'}});const store=new Store(join(dir,'db'));let desired=[];
  const filter={status:()=>({state:'running'}),userRules:async()=>[],reconcileUserRules:async(_old,rules)=>{desired=rules;}};
- try{store.addRouteGroup({name:'Service',routeId:'block',presetIds:['vk']});store.addRouteGroup({name:'Trackers',routeId:'block',presetIds:['tracking--vk']});await new FilterPolicy(store,filter).change(()=>{});assert.deepEqual(desired,['||ads.vk.com^']);assert.ok(!desired.some(rule=>rule.startsWith('@@')));}
+ try{store.addRouteGroup({name:'Service',routeId:'block',presetIds:['vk']});store.addRouteGroup({name:'Trackers',routeId:'block',presetIds:['tracking--vk']});await new FilterPolicy(store,filter).change(()=>{});assert.deepEqual(desired.filter(rule=>!rule.includes('$dnsrewrite=')),['||ads.vk.com^']);assert.ok(!desired.some(rule=>rule.startsWith('@@')));}
  finally{store.close();}
 }));
