@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "version": "0.2.8",
+  "commit": "c280c9eafd4dfa48cfc67ea0c1e0bbee245d386c",
+  "buildTag": "build-v0.2.8",
+  "assets": {
+    "linux-arm64": {
+      "name": "freedomgate-0.2.8-linux-arm64.tar.gz",
+      "size": 158311191,
+      "sha256": "95d57f764c0b829583d2ee3c895bb6b6c6780bba0e2737e3d5e05075e9a179cd"
+    },
+    "linux-amd64": {
+      "name": "freedomgate-0.2.8-linux-amd64.tar.gz",
+      "size": 166053281,
+      "sha256": "a96173f1f222efb28b165e3ef1a798b8360304547aad5145aafe87a30f2f18bb"
+    }
+  },
+  "sources": {
+    "linux-arm64": {
+      "name": "freedomgate-0.2.8-sources-linux-arm64.tar.gz",
+      "size": 411863375,
+      "sha256": "9285cd9d8a080dbe3a7788f223beafad24a7ecb9c20c59574172c5a579926d84"
+    },
+    "linux-amd64": {
+      "name": "freedomgate-0.2.8-sources-linux-amd64.tar.gz",
+      "size": 411890979,
+      "sha256": "88339d996cb9fd28e9419d24d60e17134a4ba70d902d6bc3020cc5c24e18b0cf"
+    }
+  }
+}
