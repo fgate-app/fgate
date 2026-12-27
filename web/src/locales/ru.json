@@ -2741,6 +2741,8 @@
   "API read access": "Чтение состояния и списков",
   "API gateway management": "Управление шлюзами, группами и подписками",
   "API rule management": "Управление правилами маршрутизации",
+  "API client address management": "Управление закреплением IP клиентов",
+  "API DNS resolver management": "Управление DNS-резолверами",
   "Copy this token now. It will not be shown again.": "Сохраните токен сейчас. Повторно посмотреть его нельзя.",
   "Token lifetime (days)": "Срок действия токена, дней",
   "Create token": "Создать токен",

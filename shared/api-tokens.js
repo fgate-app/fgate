@@ -5,4 +5,6 @@ export const API_TOKEN_SCOPES=[
  {value:'read',permission:'read',label:'API read access'},
  {value:'gateways:write',permission:'profiles:write',label:'API gateway management'},
  {value:'rules:write',permission:'settings:write',label:'API rule management'},
+ {value:'clients:write',permission:'settings:write',label:'API client address management'},
+ {value:'dns:write',permission:'settings:write',label:'API DNS resolver management'},
 ];

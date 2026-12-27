@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "FreedomGate public API",
-    "version": "1.0.0",
-    "description": "First version: read state and manage gateways, gateway groups, subscriptions and routing rules. Obtain a named, expiring token from the Settings → API. Send Authorization: Bearer <token>; cookies and CSRF are not accepted as API credentials. Read, gateway-management and rule-management scopes are independent. Admin may grant all three, operator read and gateways:write, viewer read. Rights are checked against the current owner on every request. Disabling the owner denies access. Only token hashes are stored. Tokens are excluded from configuration exports and invalidated by restore. Use HTTPS or a trusted SSH tunnel when the network is untrusted. The API does not open firewall access, remove local-host restrictions or enable CORS. Query parameters, including URL tokens, are rejected. All successful responses use {data}; mutations also include {operation}. Poll operations until completed, failed or interrupted. Pending operations are interrupted at server restart and should be reconciled against current state before retrying; automatic retries and idempotency keys are not provided. Non-idempotent creation requests must not be retried blindly. Operations are visible only to their originating token for seven days. Error messages are safe generic English text; depend on error.code and HTTP status. Breaking contract changes require a new URL version; additive optional fields may be introduced in v1. Passwords, users, network changes, backups, system actions and module updates are outside v1. Keep tokens and confidential subscription URLs out of URLs, shell history and logs. Reading subscription metadata/settings also requires the owner to retain gateway-management permissions, matching the browser interface."
+    "version": "1.1.0",
+    "description": "First version: read state and manage gateways, gateway groups, subscriptions and routing rules. Obtain a named, expiring token from the Settings → API. Send Authorization: Bearer <token>; cookies and CSRF are not accepted as API credentials. Read and all write scopes are independent. clients:write permits bulk removal of pinned client addresses; dns:write permits saving one DNS resolver list. Existing tokens do not gain these scopes. Bulk methods share browser validation, protection and rollback. Partial refresh failures are returned as safe per-item errors; HTTP success alone does not mean every selected item succeeded. Admin may grant all scopes, operator read and gateways:write, viewer read. Rights are checked against the current owner on every request. Disabling the owner denies access. Only token hashes are stored. Tokens are excluded from configuration exports and invalidated by restore. Use HTTPS or a trusted SSH tunnel when the network is untrusted. The API does not open firewall access, remove local-host restrictions or enable CORS. Query parameters, including URL tokens, are rejected. All successful responses use {data}; mutations also include {operation}. Poll operations until completed, failed or interrupted. Pending operations are interrupted at server restart and should be reconciled against current state before retrying; automatic retries and idempotency keys are not provided. Non-idempotent creation requests must not be retried blindly. Operations are visible only to their originating token for seven days. Error messages are safe generic English text; depend on error.code and HTTP status. Breaking contract changes require a new URL version; additive optional fields may be introduced in v1. Passwords, users, network changes, backups, system actions and module updates are outside v1. Keep tokens and confidential subscription URLs out of URLs, shell history and logs. Reading subscription metadata/settings also requires the owner to retain gateway-management permissions, matching the browser interface."
   },
   "servers": [
     {
@@ -1166,7 +1166,7 @@
       "post": {
         "operationId": "post__subscriptions_id_refresh",
         "summary": "Refresh a subscription",
-        "description": "Required scope: `gateways:write`.",
+        "description": "Required scope: `gateways:write`. Compares effective configuration before applying. Unchanged data returns changed:false and does not restart routing.",
         "security": [
           {
             "bearerAuth": []
@@ -2369,6 +2369,753 @@
           }
         }
       }
+    },
+    "/gateways/bulk": {
+      "post": {
+        "operationId": "post__gateways_bulk",
+        "summary": "Apply a batch of table actions",
+        "description": "Required scope: `gateways:write`. Built-in gateways are excluded. refresh is limited to subscription gateways and downloads each source once. A batch accepts 1–1000 unique IDs. Mutations preserve browser reference checks and rollback; refresh reports per-item failures. Check both succeeded and failed.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "operation"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/BulkResult"
+                    },
+                    "operation": {
+                      "$ref": "#/components/schemas/Operation"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/BulkInput"
+                  },
+                  {
+                    "properties": {
+                      "action": {
+                        "enum": [
+                          "enable",
+                          "disable",
+                          "delete",
+                          "refresh"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/groups/bulk": {
+      "post": {
+        "operationId": "post__groups_bulk",
+        "summary": "Apply a batch of table actions",
+        "description": "Required scope: `gateways:write`. Auto can be toggled but not deleted. A batch accepts 1–1000 unique IDs. Mutations preserve browser reference checks and rollback; refresh reports per-item failures. Check both succeeded and failed.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "operation"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/BulkResult"
+                    },
+                    "operation": {
+                      "$ref": "#/components/schemas/Operation"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/BulkInput"
+                  },
+                  {
+                    "properties": {
+                      "action": {
+                        "enum": [
+                          "enable",
+                          "disable",
+                          "delete"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/subscriptions/bulk": {
+      "post": {
+        "operationId": "post__subscriptions_bulk",
+        "summary": "Apply a batch of table actions",
+        "description": "Required scope: `gateways:write`. Deleting a subscription retains imported gateways. refresh can partially succeed. A batch accepts 1–1000 unique IDs. Mutations preserve browser reference checks and rollback; refresh reports per-item failures. Check both succeeded and failed.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "operation"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/BulkResult"
+                    },
+                    "operation": {
+                      "$ref": "#/components/schemas/Operation"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/BulkInput"
+                  },
+                  {
+                    "properties": {
+                      "action": {
+                        "enum": [
+                          "enable",
+                          "disable",
+                          "delete",
+                          "refresh"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rules/groups/bulk": {
+      "post": {
+        "operationId": "post__rules_groups_bulk",
+        "summary": "Apply a batch of table actions",
+        "description": "Required scope: `rules:write`. Domain and IP rules. A batch accepts 1–1000 unique IDs. Mutations preserve browser reference checks and rollback; refresh reports per-item failures. Check both succeeded and failed.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "operation"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/BulkResult"
+                    },
+                    "operation": {
+                      "$ref": "#/components/schemas/Operation"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/BulkInput"
+                  },
+                  {
+                    "properties": {
+                      "action": {
+                        "enum": [
+                          "enable",
+                          "disable",
+                          "delete"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rules/devices/bulk": {
+      "post": {
+        "operationId": "post__rules_devices_bulk",
+        "summary": "Apply a batch of table actions",
+        "description": "Required scope: `rules:write`. Device bindings. A batch accepts 1–1000 unique IDs. Mutations preserve browser reference checks and rollback; refresh reports per-item failures. Check both succeeded and failed.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "operation"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/BulkResult"
+                    },
+                    "operation": {
+                      "$ref": "#/components/schemas/Operation"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/BulkInput"
+                  },
+                  {
+                    "properties": {
+                      "action": {
+                        "enum": [
+                          "enable",
+                          "disable",
+                          "delete"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rules/locals/bulk": {
+      "post": {
+        "operationId": "post__rules_locals_bulk",
+        "summary": "Apply a batch of table actions",
+        "description": "Required scope: `rules:write`. System fgate.home can be toggled but not deleted. A batch accepts 1–1000 unique IDs. Mutations preserve browser reference checks and rollback; refresh reports per-item failures. Check both succeeded and failed.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "operation"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/BulkResult"
+                    },
+                    "operation": {
+                      "$ref": "#/components/schemas/Operation"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/BulkInput"
+                  },
+                  {
+                    "properties": {
+                      "action": {
+                        "enum": [
+                          "enable",
+                          "disable",
+                          "delete"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clients/bulk": {
+      "post": {
+        "operationId": "post__clients_bulk",
+        "summary": "Apply a batch of table actions",
+        "description": "Required scope: `clients:write`. Only pinned local clients are eligible. Get bulkId from GET /clients. One helper application; failure restores previous leases. A batch accepts 1–1000 unique IDs. Mutations preserve browser reference checks and rollback; refresh reports per-item failures. Check both succeeded and failed.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "operation"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/BulkResult"
+                    },
+                    "operation": {
+                      "$ref": "#/components/schemas/Operation"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/BulkInput"
+                  },
+                  {
+                    "properties": {
+                      "action": {
+                        "enum": [
+                          "unpin"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clients": {
+      "get": {
+        "operationId": "get__clients",
+        "summary": "Read clients and eligible bulk IDs",
+        "description": "Required scope: `read`. Current clients plus retained pinned and named clients, subject to the clients section permissions. Remote credentials are not returned.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Clients"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/dns": {
+      "get": {
+        "operationId": "get__dns",
+        "summary": "Read DNS settings and resolver catalog",
+        "description": "Required scope: `read`. Requires settings section view access.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/DnsState"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/dns/resolvers": {
+      "put": {
+        "operationId": "put__dns_resolvers",
+        "summary": "Save one DNS resolver list",
+        "description": "Required scope: `dns:write`. Saves and applies one list immediately without replacing unrelated settings. Identical lists are a no-op. Manually stopped services stay stopped. Failure retains previous settings.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "operation"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/DnsState"
+                    },
+                    "operation": {
+                      "$ref": "#/components/schemas/Operation"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DnsResolverListInput"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2678,6 +3425,10 @@
           },
           "enabled": {
             "type": "boolean"
+          },
+          "system": {
+            "type": "boolean",
+            "description": "System-managed fgate.home; its target is automatic. Only enabled may be changed through the enabled endpoint."
           }
         },
         "additionalProperties": true
@@ -2720,6 +3471,7 @@
             "type": "integer",
             "enum": [
               1,
+              3,
               6,
               12,
               24
@@ -2794,6 +3546,7 @@
             "type": "integer",
             "enum": [
               1,
+              3,
               6,
               12,
               24
@@ -2869,6 +3622,10 @@
               },
               "additionalProperties": true
             }
+          },
+          "changed": {
+            "type": "boolean",
+            "description": "Present in refresh results: false means effective routing was unchanged and not reapplied."
           }
         },
         "additionalProperties": true
@@ -2912,6 +3669,342 @@
         "type": "object",
         "description": "Overview state, traffic and system summary. Additional summary fields may be added in v1.",
         "additionalProperties": true
+      },
+      "BulkInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ids",
+          "action"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1000,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,100}$"
+            }
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "enable",
+              "disable",
+              "delete",
+              "refresh",
+              "unpin"
+            ]
+          }
+        }
+      },
+      "BulkResult": {
+        "type": "object",
+        "required": [
+          "succeeded",
+          "failed"
+        ],
+        "properties": {
+          "succeeded": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "error"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "error": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request",
+                        "unauthorized",
+                        "forbidden",
+                        "not_found",
+                        "conflict",
+                        "request_too_large",
+                        "unsupported_media_type",
+                        "rate_limited",
+                        "unavailable",
+                        "operation_failed"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "Client": {
+        "type": "object",
+        "properties": {
+          "ip": {
+            "type": "string"
+          },
+          "mac": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "staticIp": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "online": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "transit": {
+            "type": "boolean"
+          },
+          "remote": {
+            "type": "boolean"
+          },
+          "expiresAt": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "bulkId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Use this ID for unpin. Null for transit, remote or unpinned clients."
+          }
+        }
+      },
+      "Clients": {
+        "type": "object",
+        "properties": {
+          "clients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Client"
+            }
+          }
+        }
+      },
+      "DnsResolverEntry": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "via": {
+            "type": "string",
+            "description": "Empty for direct; otherwise an existing gateway or group ID."
+          }
+        },
+        "additionalProperties": false
+      },
+      "DnsSettings": {
+        "type": "object",
+        "properties": {
+          "nameservers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DnsResolverEntry"
+            }
+          },
+          "fallback": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DnsResolverEntry"
+            }
+          },
+          "defaultNameservers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "Bootstrap resolver IP address."
+            }
+          },
+          "proxyServerNameservers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DnsResolverEntry"
+            }
+          }
+        },
+        "additionalProperties": true
+      },
+      "DnsState": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/DnsSettings"
+          },
+          "resolvers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "bootstrap": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "engine": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "filter": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": true
+      },
+      "DnsResolverListInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "list",
+          "entries"
+        ],
+        "properties": {
+          "list": {
+            "enum": [
+              "nameservers",
+              "fallback",
+              "defaultNameservers",
+              "proxyServerNameservers"
+            ]
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/DnsResolverEntry"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        "description": "defaultNameservers accepts at most 4 plain IP strings. Other lists accept {url,via} entries: nameservers 1–8, fallback 0–8, proxyServerNameservers 0–4. Existing DNS settings validation applies; non-bootstrap lists also accept resolver URL strings.",
+        "oneOf": [
+          {
+            "properties": {
+              "list": {
+                "const": "nameservers"
+              },
+              "entries": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "items": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DnsResolverEntry"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "list": {
+                "const": "fallback"
+              },
+              "entries": {
+                "type": "array",
+                "minItems": 0,
+                "maxItems": 8,
+                "items": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DnsResolverEntry"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "list": {
+                "const": "defaultNameservers"
+              },
+              "entries": {
+                "type": "array",
+                "minItems": 0,
+                "maxItems": 4,
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "list": {
+                "const": "proxyServerNameservers"
+              },
+              "entries": {
+                "type": "array",
+                "minItems": 0,
+                "maxItems": 4,
+                "items": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DnsResolverEntry"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
       }
     },
     "responses": {

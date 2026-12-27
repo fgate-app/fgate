@@ -2858,6 +2858,8 @@
   "API read access": "读取状态和列表",
   "API gateway management": "管理网关、组和订阅",
   "API rule management": "管理路由规则",
+  "API client address management": "管理客户端固定 IP",
+  "API DNS resolver management": "管理 DNS 解析器",
   "Copy this token now. It will not be shown again.": "请立即保存令牌。之后将无法再次查看。",
   "Token lifetime (days)": "令牌有效期（天）",
   "Create token": "创建令牌",

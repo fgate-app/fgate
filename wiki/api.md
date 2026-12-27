@@ -15,11 +15,13 @@ The public API is for automation: read system state and manage gateways, groups,
 
 | Scope | Purpose |
 | --- | --- |
-| `read` | Read state, health, gateways, groups, rules and the contract; subscription access is also subject to the creator's current gateway permissions. |
+| `read` | Read state, health, gateways, groups, rules, clients, DNS settings and the contract; subscription access is also subject to the creator's current gateway permissions. |
 | `gateways:write` | Manage gateways, groups and subscriptions. |
 | `rules:write` | Manage routing rules. |
+| `clients:write` | Bulk removal of pinned local client addresses. |
+| `dns:write` | Save DNS resolver lists. |
 
-Scopes are independent: a write scope does not automatically grant `read`. Administrators can grant all three, operators read/gateway management, and viewers read. Current account/section permissions continue to apply. Disabling the account, expiry or revocation stops access. Configuration exports do not include API tokens; restore invalidates them.
+Scopes are independent: a write scope does not automatically grant `read`. Administrators can grant all scopes, operators read/gateway management, and viewers read. Current account/section permissions continue to apply. Disabling the account, expiry or revocation stops access. Configuration exports do not include API tokens; restore invalidates them.
 
 ## First read-only request
 
@@ -116,6 +118,16 @@ All paths below are relative to `/api/v1`. Request fields and response schemas a
 | `POST /rules/groups/{id}/move` | `rules:write` |
 | `GET /operations/{id}` | `originating token` |
 | `GET /openapi.json` | `read` |
+| `POST /gateways/bulk` | `gateways:write` |
+| `POST /groups/bulk` | `gateways:write` |
+| `POST /subscriptions/bulk` | `gateways:write` |
+| `POST /rules/groups/bulk` | `rules:write` |
+| `POST /rules/devices/bulk` | `rules:write` |
+| `POST /rules/locals/bulk` | `rules:write` |
+| `POST /clients/bulk` | `clients:write` |
+| `GET /clients` | `read` |
+| `GET /dns` | `read` |
+| `PUT /dns/resolvers` | `dns:write` |
 
 `groups` under `/rules` means domain/IP rule groups; `/groups` means gateway groups. The built-in Auto group cannot be deleted. The route ID `block` is the Block action for applicable rules; use IDs returned by the API for actual gateways/groups rather than their display names.
 
@@ -137,6 +149,15 @@ Errors have the shape `{"error":{"code":"forbidden","message":"..."}}`. Branch o
 Send the token only in `Authorization: Bearer ...`. Cookies and CSRF are not API credentials. Query parameters are rejected, including tokens in URLs. The API does not enable CORS, open firewall ports or bypass local Host checks. Do not use verbose request traces containing secrets in shared logs.
 
 Version 1 does **not** expose user/password administration, network changes, backup/restore, system power actions or module updates. Use the interface for these. Additive response fields may appear in v1; a breaking change requires a new URL version.
+
+
+## Bulk actions and DNS
+
+Bulk endpoints accept `{"ids":["ID"],"action":"disable"}`. Actions are `enable`, `disable`, `delete`; subscriptions and subscription gateways also support `refresh`, clients only `unpin`. Limit: 1000 unique IDs. Inspect both `data.succeeded` and `data.failed`: refreshing several subscriptions can partially succeed. Per-item errors are sanitized. Built-in gateways cannot be selected; Auto and system `fgate.home` cannot be deleted. Deleting a subscription retains its gateways. An API DELETE or bulk delete request is explicit confirmation by the caller.
+
+Get eligible IDs from `GET /clients`: `bulkId` is `null` for unpinned, transit and remote clients. Unpin requires `clients:write`. Saving DNS lists requires `dns:write`: `PUT /dns/resolvers` accepts, for example, `{"list":"fallback","entries":[{"url":"tls://dns.quad9.net","via":""}]}`. Supported lists: `nameservers`, `fallback`, `defaultNameservers`, `proxyServerNameservers`; the bootstrap list takes IP strings. Only the requested list is saved; unrelated settings are preserved. Identical lists are not reapplied and manually stopped services remain stopped.
+
+New scopes must be explicitly selected for new tokens. Existing tokens and requests keep their previous capabilities. Subscription intervals: 1, 3, 6, 12, 24 hours. Refresh returns `changed`; when false, routing is not reapplied. `fgate.home` has an automatic target for both the private and transit networks; toggle it through `/rules/locals/{id}/enabled`.
 
 ## FAQ
 

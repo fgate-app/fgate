@@ -2741,6 +2741,8 @@
   "API read access": "API read access",
   "API gateway management": "API gateway management",
   "API rule management": "API rule management",
+  "API client address management": "API client address management",
+  "API DNS resolver management": "API DNS resolver management",
   "Copy this token now. It will not be shown again.": "Copy this token now. It will not be shown again.",
   "Token lifetime (days)": "Token lifetime (days)",
   "Create token": "Create token",

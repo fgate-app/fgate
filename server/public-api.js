@@ -1,7 +1,16 @@
+import {bulkClientId,bulkCapabilities} from '../shared/table-bulk.js';
 import {randomUUID} from 'node:crypto';
 const OPERATION_RETENTION_MS=7*86400000;
 // Explicit contract: never turn arbitrary internal endpoints into public endpoints.
 const routes=[
+ ['POST',/^\/gateways\/bulk$/,'/api/profiles/bulk','gateways:write'],
+ ['POST',/^\/groups\/bulk$/,'/api/connection-groups/bulk','gateways:write'],
+ ['POST',/^\/subscriptions\/bulk$/,'/api/gateway-subscriptions/bulk','gateways:write'],
+ ['POST',/^\/rules\/(groups|devices|locals)\/bulk$/,'/api/routes/$1/bulk','rules:write'],
+ ['GET',/^\/clients$/,'/api/clients','read'],
+ ['POST',/^\/clients\/bulk$/,'/api/clients/bulk','clients:write'],
+ ['GET',/^\/dns$/,'/api/dns','read'],
+ ['PUT',/^\/dns\/resolvers$/,'/api/dns/resolvers','dns:write'],
  ['GET',/^\/state$/,'/api/dashboard','read'],
  ['GET',/^\/health$/,'/api/health','read'],
  ['GET',/^\/gateways$/,'/api/profiles','read'],
@@ -33,4 +42,14 @@ export class ApiOperations {
    const state=row.instance!==current.instance?'interrupted':'pending';
    if(state!==row.state){this.db.prepare('UPDATE api_operations SET state=? WHERE id=?').run(state,id);row.state=state;}
   }return {id:row.id,state:row.state,createdAt:row.createdAt};}
+}
+
+// Keep browser error details private, including partial successes returned as HTTP 200.
+export function publicResult(path,data){
+ if(path.endsWith('/bulk') && Array.isArray(data?.failed))return {...data,failed:data.failed.map(({id})=>({id,...publicFailure(502)}))};
+ if(path==='/api/clients' && Array.isArray(data?.clients))return {clients:data.clients.map(row=>{
+  const client=Object.fromEntries(['ip','mac','hostname','staticIp','online','transit','remote','expiresAt'].filter(key=>row[key]!==undefined).map(key=>[key,row[key]]));
+  return {...client,bulkId:bulkCapabilities('clients',row).includes('unpin')?bulkClientId(row):null};
+ })};
+ return data;
 }
