@@ -3142,5 +3142,6 @@
   "Version": "版本",
   "User private key": "用户私钥",
   "Shared key": "共享密钥",
-  "This local name is managed by the system.": "此本地名称由系统管理。"
+  "This local name is managed by the system.": "此本地名称由系统管理。",
+  "Specify a supported DNS resolver list and its entries.": "请指定支持的 DNS 解析器列表及其条目。"
 }

@@ -3025,5 +3025,6 @@
   "Version": "Версия",
   "User private key": "Приватный ключ пользователя",
   "Shared key": "Общий ключ",
-  "This local name is managed by the system.": "Это локальное имя управляется системой."
+  "This local name is managed by the system.": "Это локальное имя управляется системой.",
+  "Specify a supported DNS resolver list and its entries.": "Укажите поддерживаемый список DNS-резолверов и его записи."
 }

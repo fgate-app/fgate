@@ -1,4 +1,5 @@
 <script setup>
+import {editDnsResolverList} from './lib/dns-resolver-editor.js';
 import {sectionAllowed,sectionForPage} from '../../shared/section-access.js';
 import UserAccessDialog from './components/UserAccessDialog.vue';
 import {mergeGroupMembership} from './lib/group-membership.js';
@@ -699,8 +700,7 @@ async function loadDns() {
   const data = await api('dns');
   dns.value = data.settings;
   dnsLibrary.value = data.resolvers;
-  dnsEngine.value = data.engine;
-  dnsFilter.value = data.filter;
+  updateDnsRuntime(data);
   bootstrapCatalog.value = data.bootstrap || [];
   await checkDns(false);
 }
@@ -718,52 +718,45 @@ async function checkDns(refresh = false) {
   }
 }
 
-function saveDns() {
-  run(async () => {
+function updateDnsRuntime(data) {
+  if(data?.engine)dnsEngine.value=data.engine;
+  if(data?.filter)dnsFilter.value=data.filter;
+}
+
+function runDnsAction(action,after) {
+  if(busy.value || !can('settings:write'))return;
+  return run(async()=>{
     try {
-      const data = await api('dns', {
-        method: 'PUT',
-        body: JSON.stringify(dns.value)
-      });
-
-      dns.value = data.settings;
-      dnsEngine.value = data.engine;
-      dnsFilter.value = data.filter;
-      notice.value = data.engine?.state === 'running' ? '' : 'Настройки сохранены. Движок mihomo не установлен.';
-      await checkDns(true);
-    } catch (failure) {
-      if (failure.data?.engine)
-        dnsEngine.value = failure.data.engine;
-
-      if (failure.data?.filter)
-        dnsFilter.value = failure.data.filter;
-
+      const data=await action();
+      if(!data)return;
+      updateDnsRuntime(data);
+      await after?.(data);
+    } catch(failure) {
+      updateDnsRuntime(failure.data);
       throw failure;
     }
   });
 }
 
-function applyDns() {
-  run(async () => {
-    try {
-      const data = await api('dns/apply', {
-        method: 'POST',
-        body: '{}'
-      });
+function dnsSavedNotice(data) {
+  notice.value=data.engine?.state==='running'?'':'Настройки сохранены. Движок mihomo не установлен.';
+}
 
-      dnsEngine.value = data.engine;
-      dnsFilter.value = data.filter;
-      notice.value = data.engine?.state === 'running' ? '' : 'Настройки сохранены. Движок mihomo не установлен.';
-    } catch (failure) {
-      if (failure.data?.engine)
-        dnsEngine.value = failure.data.engine;
-
-      if (failure.data?.filter)
-        dnsFilter.value = failure.data.filter;
-
-      throw failure;
-    }
+function saveDns() {
+  return runDnsAction(()=>api('dns',{method:'PUT',body:JSON.stringify(dns.value)}),async data=>{
+    dns.value=data.settings;
+    dnsSavedNotice(data);
+    await checkDns(true);
   });
+}
+
+function applyDns() {
+  return runDnsAction(()=>api('dns/apply',{method:'POST',body:'{}'}),dnsSavedNotice);
+}
+
+function changeDnsList(list,change) {
+  if(!dns.value)return;
+  return runDnsAction(()=>editDnsResolverList(()=>dns.value,api,list,change));
 }
 
 function addDnsEntry(list, item) {
@@ -781,19 +774,14 @@ function addDnsEntry(list, item) {
     return;
   }
 
-  error.value = '';
-
-  dns.value[list].push({
-    url,
-    via
-  });
+  return changeDnsList(list,entries=>[...entries,{url,via}]);
 }
 
 function removeDnsEntry(list, index) {
   if (!dns.value)
     return;
 
-  dns.value[list].splice(index, 1);
+  return changeDnsList(list,entries=>entries.filter((_,i)=>i!==index));
 }
 
 function askRemoveDnsEntry(list, index) {
@@ -812,11 +800,11 @@ function addBootstrapIp(ip) {
   if (dns.value.defaultNameservers.includes(ip))
     return;
 
-  dns.value.defaultNameservers.push(ip);
+  return changeDnsList('defaultNameservers',entries=>[...entries,ip]);
 }
 
 function removeBootstrap(index) {
-  dns.value.defaultNameservers.splice(index, 1);
+  return changeDnsList('defaultNameservers',entries=>entries.filter((_,i)=>i!==index));
 }
 
 function askRemoveBootstrap(index) {
@@ -834,7 +822,7 @@ function setDnsVia(list, payload) {
   if (!entry)
     return;
 
-  entry.via = payload.via;
+  return changeDnsList(list,entries=>entries.map((entry,index)=>index===payload.index?{...entry,via:payload.via}:entry));
 }
 
 function openResolverDialog(list) {
@@ -1022,7 +1010,7 @@ onMounted(() => run(loadAuth));
                   </AppButton>
                   <AppButton variant="secondary" :disabled="busy || dnsChecking" @click="checkDns(true)">{{dnsChecking?t('Проверка…'):t('Проверить доступность')}}</AppButton>
                 </template>
-                <ResolverTable :routes="dnsRouteOptions" data-testid="resolver-pool" :entries="dns.nameservers" :statuses="dnsStatuses" :resolvers="dnsLibrary" :disabled="!can('settings:write')" :label="t('Пул резолверов')" @remove="askRemoveDnsEntry('nameservers',$event)" @via="setDnsVia('nameservers',$event)" />
+                <ResolverTable :routes="dnsRouteOptions" data-testid="resolver-pool" :entries="dns.nameservers" :statuses="dnsStatuses" :resolvers="dnsLibrary" :disabled="busy || !can('settings:write')" :label="t('Пул резолверов')" @remove="askRemoveDnsEntry('nameservers',$event)" @via="setDnsVia('nameservers',$event)" />
               </AppDataCard>
               <AppDataCard :title="t('Резервные резолверы')" :count="dns.fallback.length">
                 <template #actions>
@@ -1039,7 +1027,7 @@ onMounted(() => run(loadAuth));
                     </label>
                   </div>
                 </template>
-                <ResolverTable :routes="dnsRouteOptions" data-testid="resolver-fallback" :entries="dns.fallback" :statuses="dnsStatuses" :resolvers="dnsLibrary" :disabled="!can('settings:write')" :label="t('Резервные резолверы')" @remove="askRemoveDnsEntry('fallback',$event)" @via="setDnsVia('fallback',$event)" />
+                <ResolverTable :routes="dnsRouteOptions" data-testid="resolver-fallback" :entries="dns.fallback" :statuses="dnsStatuses" :resolvers="dnsLibrary" :disabled="busy || !can('settings:write')" :label="t('Резервные резолверы')" @remove="askRemoveDnsEntry('fallback',$event)" @via="setDnsVia('fallback',$event)" />
               </AppDataCard>
               <AppDataCard :title="t('Bootstrap-резолверы')" :count="dns.defaultNameservers.length">
                 <template #actions>
@@ -1081,7 +1069,7 @@ onMounted(() => run(loadAuth));
                     <AppIcon name="plus" />
                   </AppButton>
                 </template>
-                <ResolverTable :routes="dnsRouteOptions" data-testid="resolver-proxy" :entries="dns.proxyServerNameservers" :statuses="dnsStatuses" :resolvers="dnsLibrary" :disabled="!can('settings:write')" :label="t('Резолверы адресов прокси')" @remove="askRemoveDnsEntry('proxyServerNameservers',$event)" @via="setDnsVia('proxyServerNameservers',$event)" />
+                <ResolverTable :routes="dnsRouteOptions" data-testid="resolver-proxy" :entries="dns.proxyServerNameservers" :statuses="dnsStatuses" :resolvers="dnsLibrary" :disabled="busy || !can('settings:write')" :label="t('Резолверы адресов прокси')" @remove="askRemoveDnsEntry('proxyServerNameservers',$event)" @via="setDnsVia('proxyServerNameservers',$event)" />
               </AppDataCard>
               <section class="panel">
                 <h3>{{t("Параметры mihomo")}}</h3>

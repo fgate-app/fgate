@@ -917,6 +917,10 @@ export function createServer(store, { supervisor = null, filter = null, interfac
         return;
       }
       if(key==='GET /api/dns/engine'){const result=dnsRuntimeStatus(supervisor,filter),preparation=routePresetPreparation(store);if(preparation.state==='blocked')result.engine={...result.engine,state:'error',error:'Saved domain preset entries are unavailable.',errorCode:preparation.code};return send(200,{...result,routePreparation:preparation});}
+      if(key==='PUT /api/dns/resolvers')return await inlineChanges.enqueue(async()=>{
+        const {status,data}=await applyDnsSettings(store,{supervisor,filter,save:true,resolverList:body,preserveStopped:true});
+        return send(status,data);
+      });
       if(key==='PUT /api/dns' || key==='POST /api/dns/apply')return await inlineChanges.enqueue(async()=>{
         const {status,data}=await applyDnsSettings(store,{supervisor,filter,save:req.method==='PUT',input:body});
         return send(status,data);

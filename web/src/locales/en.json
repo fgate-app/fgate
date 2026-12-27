@@ -3025,5 +3025,6 @@
   "Version": "Version",
   "User private key": "User private key",
   "Shared key": "Shared key",
-  "This local name is managed by the system.": "This local name is managed by the system."
+  "This local name is managed by the system.": "This local name is managed by the system.",
+  "Specify a supported DNS resolver list and its entries.": "Specify a supported DNS resolver list and its entries."
 }
