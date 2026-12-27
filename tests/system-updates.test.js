@@ -217,3 +217,17 @@ test('ready archive preparation rejects a downgrade before any download even if 
  m.verifyRelease=()=>({version:'0.2.4',commit,platform:releasePlatform()});m.fetchImpl=()=>assert.fail('A downgrade must not download an archive.');
  await assert.rejects(m.prepareReadyUpdate(join(m.state,'unused'),commit),/downgrade/);
 }));
+
+
+test('unchanged final activation still checks readiness without advertising a second restart',async()=>{
+ const {runSystemUpdate}=await import('../server/system-update-job.js');
+ for(const fail of [false,true])await fixture(async m=>{
+  const work=join(m.state,'system-work-reuse'),backup=join(m.state,'backup');await mkdir(join(work,'source'),{recursive:true});await mkdir(backup);await mkdir(m.release);await writeFile(join(m.release,'system-release.json'),JSON.stringify({commit,localChanges:false}));await writeFile(join(work,'job.json'),JSON.stringify({commit}));await m.set({state:'installing',work});const events=[];let phase;
+  await runSystemUpdate({work,release:m.release,prepare:false,healthTimeoutMs:0,execute:async(command,args,options)=>{if(args.includes('capture')){events.push('capture');assert.equal(phase,'core');assert.ok(args.includes(commit));}if(command==='sh'){phase=options.env.FREEDOMGATE_INSTALL_PHASE;events.push(phase);assert.equal(!!options.env.FREEDOMGATE_ACTIVATION_PROOF,phase==='full');}if(args.includes('restore'))events.push('restore');return {stdout:args.includes('snapshot')?backup:phase==='full'?'FG_UPDATE_RESTART skipped\n':'output',stderr:''};},healthAddress:()=> 'http://127.0.0.1',healthFetch:async url=>{if(url.endsWith('/api/health')){events.push('health');if(phase==='full')assert.equal(m.snapshot().state,'installing');return Response.json({ready:!(phase==='full'&&fail)});}return Response.json({setupRequired:false});}});
+  assert.deepEqual(events,fail?['core','health','capture','full','health','restore']:['core','health','capture','full','health']);assert.equal(m.snapshot().state,fail?'error':'updated');
+ });
+});
+test('failed activation proof capture falls back to normal final installation',()=>fixture(async m=>{
+ const {runSystemUpdate}=await import('../server/system-update-job.js');const work=join(m.state,'system-work-proof-failure'),backup=join(m.state,'backup');await mkdir(join(work,'source'),{recursive:true});await mkdir(backup);await mkdir(m.release);await writeFile(join(m.release,'system-release.json'),JSON.stringify({commit,localChanges:false}));await writeFile(join(work,'job.json'),JSON.stringify({commit}));await m.set({state:'installing',work});const phases=[];
+ await runSystemUpdate({work,release:m.release,prepare:false,execute:async(command,args,options)=>{if(args.includes('capture'))throw Error('Fixture unsupported proof');if(command==='sh'){phases.push(options.env.FREEDOMGATE_INSTALL_PHASE);assert.equal(options.env.FREEDOMGATE_ACTIVATION_PROOF,'');}return {stdout:args.includes('snapshot')?backup:'output',stderr:''};},healthAddress:()=> 'http://127.0.0.1',healthFetch:async url=>Response.json(url.endsWith('/api/health')?{ready:true}:{setupRequired:false})});assert.deepEqual(phases,['core','full']);assert.equal(m.snapshot().state,'updated');
+}));

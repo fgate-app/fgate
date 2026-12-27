@@ -44,6 +44,7 @@
   "seed-container-modules.py",
   "stage-core-modules.py",
   "system-update-worker.mjs",
+  "update-activation.py",
   "update-bootstrap.mjs",
   "update-cleanup.mjs",
   "update-coordinator.mjs",

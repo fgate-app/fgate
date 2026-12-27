@@ -115,6 +115,9 @@ fi
 if [ -n "${FREEDOMGATE_RESOURCE_NODE:-}" ];then
  "$FREEDOMGATE_RESOURCE_NODE" "$ROOT/scripts/update-bootstrap.mjs" "$ROOT"
 fi
+# The coordinator captures this immediately after the first healthy startup.
+activation_proof=''
+if [ "${FREEDOMGATE_INSTALL_PHASE:-full}" = full ] && [ -n "${FREEDOMGATE_UPDATER_COMMIT:-}" ];then activation_proof=${FREEDOMGATE_ACTIVATION_PROOF:-};fi
 export DEBIAN_FRONTEND=noninteractive
 update_stage dependencies
 apt-get update
@@ -209,6 +212,12 @@ runuser -u freedomgate -- /opt/freedomgate/modules/mihomo/current/mihomo -v
 if [ -x /opt/freedomgate/modules/tor/current/tor/tor ];then
  runuser -u freedomgate -- env LD_LIBRARY_PATH=/opt/freedomgate/modules/tor/current/tor /opt/freedomgate/modules/tor/current/tor/tor --version
 fi
+reuse_activation=0
+if [ -n "$activation_proof" ];then
+ if python3 scripts/update-activation.py check --proof "$activation_proof" --candidate "$release_dir" --commit "$FREEDOMGATE_UPDATER_COMMIT";then reuse_activation=1
+ else activation_check=$?;[ "$activation_check" = 3 ] || exit "$activation_check";fi
+fi
+if [ "$reuse_activation" != 1 ];then
 update_stage activate
 activation_started=1
 for unit in freedomgate.service freedomgate-network.service;do
@@ -233,10 +242,16 @@ update_stage restart
 if ! restart_gateway;then
  echo 'Service start failed; previous application restored when available.' >&2;exit 1
 fi
+fi
 # Probe HTTP without sourcing configuration as shell code.
 update_stage health
 if ! wait_for_admin;then
  echo 'HTTP readiness failed; previous application restored when available. Inspect journalctl -u freedomgate.' >&2;exit 1
+fi
+if [ "$reuse_activation" = 1 ];then
+ python3 scripts/update-activation.py finalize --proof "$activation_proof" --candidate "$release_dir" --commit "$FREEDOMGATE_UPDATER_COMMIT"
+ release_dir=$(readlink -f /opt/freedomgate/current)
+ printf 'FG_UPDATE_RESTART skipped\n'
 fi
 if [ "$ready" = 1 ] && [ "$install_phase" = full ];then python3 scripts/ready-release.py complete --root "$ROOT" --platform "linux-$arch";fi
 install_committed=1

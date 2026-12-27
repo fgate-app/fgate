@@ -86,6 +86,16 @@ class IntermediateModuleTests(unittest.TestCase):
   self.assertEqual(verify(core)['commit'],'b'*40)
   self.assertTrue(reuse.bundles.verify(core,'linux-arm64'))
   verify(self.source)
+ def test_unchanged_modules_produce_identical_core_and_final_file_inventories(self):
+  from release_artifacts import write_metadata
+  # Production locks use canonical formatting; only pending metadata differs.
+  for path in (self.source/'packaging').glob('*.json'):
+   path.write_text(json.dumps(json.loads(path.read_text()),indent=2)+'\n')
+  write_metadata(self.source,{'commit':'a'*40,'localChanges':False,'source':'archive'})
+  shutil.rmtree(self.target);shutil.copytree(self.source,self.target);write_metadata(self.target,{'commit':'b'*40,'localChanges':False,'source':'archive'})
+  core=pathlib.Path(self.tmp.name)/'core';shutil.copytree(self.target,core)
+  spec=importlib.util.spec_from_file_location('core_modules',ROOT/'scripts/stage-core-modules.py');module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);module.stage(self.source,core,'linux-arm64')
+  self.assertEqual(json.loads((core/'release-manifest.json').read_text())['files'],json.loads((self.target/'release-manifest.json').read_text())['files'])
  def test_damaged_old_module_cannot_enter_intermediate_release(self):
   from release_artifacts import write_metadata
   write_metadata(self.source,{'commit':'a'*40,'localChanges':False,'source':'archive'})

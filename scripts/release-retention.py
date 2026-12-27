@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Conservative native release retention. Never manages user configuration backups."""
-import argparse,fcntl,json,os,pathlib,re,shutil,time
+import argparse,fcntl,json,math,os,pathlib,re,shutil,time
 
 class Retention:
     def __init__(self,base='/opt/freedomgate',etc='/etc',proc='/proc'):
@@ -9,9 +9,11 @@ class Retention:
     def release(self,path):
         try:return self.releases/pathlib.Path(path).resolve().relative_to(self.releases).parts[0]
         except (ValueError,IndexError):return None
+    def reference_roots(self):
+        return [self.releases,self.base/'deploy-backups',self.base/'.retention-trash',self.base/'build-tools']
     def references(self,paths):
         found=set()
-        roots=[self.releases,self.base/'deploy-backups',self.base/'.retention-trash',self.base/'build-tools']
+        roots=self.reference_roots()
         for path in paths:
             if path.is_symlink():
                 resolved=path.resolve()
@@ -53,6 +55,45 @@ class Retention:
                 release=self.release(resolved)
                 if release:found.add(release)
         return found
+    def snapshot_candidates(self,selected,marker,ready,protected,prune):
+        # Older installers did not write completion markers. Once a later
+        # installation is ready, their snapshots cannot remain pending forever.
+        cutoff=marker.stat().st_mtime_ns
+        confirmed=ready.get('time')
+        if isinstance(confirmed,(int,float)) and not isinstance(confirmed,bool) and math.isfinite(confirmed) and confirmed>0:
+            cutoff=min(cutoff,int(confirmed*1_000_000_000))
+        candidates=[]
+        root=self.base/'deploy-backups'
+        for path in root.iterdir() if root.exists() else []:
+            if path.is_symlink() or not path.is_dir() or '-installer-' not in path.name:continue
+            transaction=path/'transaction.json'
+            if transaction.is_symlink() or not transaction.is_file():continue
+            done=path/'install-complete.json'
+            if done.is_symlink():raise ValueError('Invalid installer completion record.')
+            if done.is_file():
+                completed=json.loads(done.read_text())
+                if not isinstance(completed,dict) or not self.release(completed.get('release','')):raise ValueError('Invalid completed installer snapshot.')
+            stale=transaction.stat().st_mtime_ns<cutoff
+            removable=path!=selected and stale
+            if removable:candidates.append(path)
+            if not removable or not prune:
+                # Only the chosen rollback, recent work or externally referenced
+                # snapshots need to retain their application dependencies.
+                protected.add(path)
+        return candidates
+    def protect_dependencies(self,protected):
+        # A worklist handles shared dependencies/cycles without rereading every
+        # snapshot and walking its tree on each closure iteration.
+        pending=list(protected);scanned=set()
+        while pending:
+            path=pending.pop()
+            if path in scanned:continue
+            scanned.add(path)
+            if not path.exists():continue
+            extra=self.references(p for p in path.rglob('*') if p.is_symlink())
+            if path.parent==self.base/'deploy-backups' and (path/'transaction.json').is_file():extra.update(self.snapshot_references(path))
+            for dependency in extra-protected:
+                protected.add(dependency);pending.append(dependency)
     def build_candidates(self,protected):
         # Only private scratch directories made by our builder. Toolchains and
         # reusable Cargo/Go/npm/download caches are deliberately outside this list.
@@ -71,36 +112,18 @@ class Retention:
             if previous and (not previous.is_dir() or previous.is_symlink()):raise ValueError('Rollback release is not a managed directory.')
             # The caller must have completed readiness; direct CLI use also requires its marker.
             marker=current/'.install-ready.json'
-            if not marker.is_file():raise ValueError('Release readiness has not been confirmed.')
+            if marker.is_symlink() or not marker.is_file():raise ValueError('Release readiness has not been confirmed.')
             ready=json.loads(marker.read_text())
             if ready.get('previous')!=(str(previous) if previous else None):raise ValueError('Rollback release does not match readiness record.')
             selected_backup=pathlib.Path(ready.get('backup','')).resolve()
-            if selected_backup.parent!=self.base/'deploy-backups' or not (selected_backup/'transaction.json').is_file():raise ValueError('The rollback snapshot is missing or invalid.')
+            if selected_backup.parent!=self.base/'deploy-backups' or (selected_backup/'transaction.json').is_symlink() or not (selected_backup/'transaction.json').is_file():raise ValueError('The rollback snapshot is missing or invalid.')
             protected=self.protected(current,previous)
             update=self.base/'module-updates/system.json'
             if update.is_file() and json.loads(update.read_text()).get('state') in ['downloading','verifying','installing','restarting']:
                 protected.update(self.references([update]))
-            snapshots=self.base/'deploy-backups';snapshot_candidates=[]
-            for path in snapshots.iterdir() if snapshots.exists() else []:
-                if path.is_symlink() or not path.is_dir() or '-installer-' not in path.name:continue
-                if not (path/'transaction.json').is_file():continue
-                done=path/'install-complete.json'
-                if done.is_file():
-                    completed=json.loads(done.read_text())
-                    if not self.release(completed.get('release','')):raise ValueError('Invalid completed installer snapshot.')
-                removable=done.is_file() and str(path)!=ready.get('backup')
-                if removable:snapshot_candidates.append(path)
-                if not removable or not prune_snapshots:
-                    # Retained snapshots must remain usable for code/runtime rollback.
-                    protected.update(self.snapshot_references(path))
-            while True:
-                extra=set()
-                for path in protected:
-                    if path.exists():
-                        extra.update(self.references(p for p in path.rglob('*') if p.is_symlink()))
-                        if path.parent==snapshots and (path/'transaction.json').is_file():extra.update(self.snapshot_references(path))
-                if extra<=protected:break
-                protected.update(extra)
+            protected.add(selected_backup)
+            snapshot_candidates=self.snapshot_candidates(selected_backup,marker,ready,protected,prune_snapshots)
+            self.protect_dependencies(protected)
             snapshot_candidates=[p for p in snapshot_candidates if p not in protected]
             candidates=[p for p in self.releases.iterdir() if p.is_dir() and not p.is_symlink() and p not in protected]
             builds=self.build_candidates(protected)
