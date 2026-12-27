@@ -48,7 +48,9 @@ Version 1 HTTP-mask settings cannot be copied unchanged into v2. Only supported 
 
 Add the provider's URL through **+ → Add subscription**, preview the downloaded configurations and select records. They appear in the common gateway list. The Subscriptions tab appears when there is a subscription.
 
-In the subscription menu, use Edit/settings to change its name, update interval and enabled records; Refresh fetches a new file now. Intervals are 1, 6, 12 or 24 hours. A blocked download is retried through available gateways. Disabling an in-use record requires confirmation.
+In the subscription menu, use Edit/settings to change its name, update interval and enabled records; Refresh fetches a new file now. Intervals are 1, 3, 6, 12 or 24 hours. A blocked download is retried through available gateways. Disabling an in-use record requires confirmation.
+
+Manual and scheduled refreshes compare the downloaded connections with the saved configurations. If nothing has changed, FreedomGate records the check without rewriting configurations or reapplying routing. Formatting changes and a different server order alone do not interrupt connections.
 
 Provider connection parameters and names are not editable as independent manual configurations. You can still configure a supported outer gateway. Updates preserve references where configurations can be matched; recovery may refresh a subscription before its scheduled time after failures. This cannot fix an unavailable provider or guarantee a replacement. Turning a gateway off is distinct from removing its subscription record.
 

@@ -23,6 +23,19 @@ function connectionSignature(snapshot){
  else {const uri=new URL(config);uri.hash='';data=uri.toString();}
  return createHash('sha256').update(JSON.stringify([engine,stable(data)])).digest('hex');
 }
+// Compare selected live configurations: a row refresh can cache newer records
+// for the other gateways without applying them. Raw file/cache equality is insufficient.
+function refreshChanges(store,members,targets,rows,profileId){
+ const byKey=new Map(members.map(member=>[member.key,member])),available=new Set(rows.map(row=>row.key));
+ for(const target of targets){
+  const member=byKey.get(target.key),old=member && store.profileSnapshot(member.profileId);
+  if(!old?.config || member.missing)return true;
+  let signature;try{signature=connectionSignature(old);}catch{return true;}
+  if(signature!==connectionSignature(target.snapshot))return true;
+  if(old.profile.name===member.providerName && old.profile.name!==target.label)return true;
+ }
+ return members.some(member=>(!profileId || member.profileId===profileId) && !available.has(member.key) && (!member.missing || store.profileSnapshot(member.profileId)?.profile.enabled===1));
+}
 export class GatewaySubscriptions{
  constructor(store,{fetchImpl,validate=async()=>{},apply=async()=>{},serialize=action=>action(),probeLocation=null,knownLocation=()=>null,onRefresh=()=>{},onChange=()=>{},canRefresh=()=>true,canRecover=()=>true,now=Date.now,stateDir=process.env.FREEDOMGATE_STATE_DIR || dirname(process.env.FREEDOMGATE_DB || '.data/freedomgate.sqlite')}={}){
   Object.assign(this,{store,fetchImpl,validate,apply,serialize,probeLocation,knownLocation,onRefresh,onChange,canRefresh,canRecover,now});this.controller=new AbortController();this.previews=new Map();this.busy=new Set();this.tasks=new Set();this.refreshTasks=new Map();this.closed=false;
@@ -145,7 +158,7 @@ export class GatewaySubscriptions{
    const row=this.repository.get(id);if(profileId && !row.members.some(m=>m.profileId===profileId))fail('This gateway does not belong to the subscription.');
    await this.onRefresh({id,reason,phase:'started'});
    const rows=await this.reconcileDownloadedRecords(row,await this.download(row.secrets.url,signal,excludeGatewayIds),{signal});
-   const result=await this.sync(row,rows,{profileId,locked:true,skipUnchanged:reason==='gateway-unavailable',guard:reason==='gateway-unavailable'?this.canRecover:null});
+   const result=await this.sync(row,rows,{profileId,locked:true,skipUnchanged:true,guard:reason==='gateway-unavailable'?this.canRecover:null});
    await this.onRefresh({id,reason,phase:'completed',changed:result.changed});return result;
   }catch(error){
    const row=this.repository.get(id);row.error=error.code==='SUBSCRIPTION_ROLLBACK_FAILED'?RESTORE_FAILURE:'Could not update the subscription. Previous configurations were preserved.';row.nextAt=new Date(this.now()+15*60000).toISOString();this.repository.save(row);
@@ -161,10 +174,14 @@ export class GatewaySubscriptions{
    const previous=this.repository.all().find(p=>p.id===row.id),members=row.members.filter(m=>selected.includes(m.key)),detached=row.members.filter(m=>!selected.includes(m.key));
    if(states){const required=members.flatMap(member=>{const profile=this.store.profileSnapshot(member.profileId)?.profile;if(profile?.enabled && states.get(member.key)===false){const usage=this.usage(profile.id);if(Object.values(usage).some(list=>list.length) && !(Array.isArray(confirmDisable) && confirmDisable.includes(profile.id)))return [{profileId:profile.id,key:member.key,name:profile.name,usage}];}return [];});if(required.length)throw Object.assign(new PublicError('Confirm disabling gateways that are in use.'),{status:409,code:'gateway-disable-confirmation-required',inUse:required});}
    const targets=rows.filter(r=>selected.includes(r.key) && (!profileId || members.some(m=>m.profileId===profileId && m.key===r.key)));
-   for(const target of targets){const member=members.find(member=>member.key===target.key),old=member?this.store.profileSnapshot(member.profileId):null;if(old && states?.get(target.key)===false)continue;const snapshot=preserveConfig && old?old:target.snapshot;await this.validate(snapshot);this.store.validateGateway?.(snapshot);}
-   // Compare live configs, not just the downloaded cache: a row-only refresh
-   // may have cached newer configs for the other rows without applying them.
-   const changed=skipUnchanged && (targets.some(target=>{const member=members.find(m=>m.key===target.key),old=member && this.store.profileSnapshot(member.profileId);return !old || member.missing || connectionSignature(old)!==connectionSignature(target.snapshot) || old.profile.name===member.providerName && old.profile.name!==target.label;}) || members.some(m=>(!profileId || m.profileId===profileId) && !rows.some(r=>r.key===m.key) && (!m.missing || this.store.profileSnapshot(m.profileId)?.profile.enabled===1)));
+   const changed=skipUnchanged && refreshChanges(this.store,members,targets,rows,profileId),shouldApply=!skipUnchanged || changed;
+   if(shouldApply){
+    for(const target of targets){
+     const member=members.find(member=>member.key===target.key),old=member?this.store.profileSnapshot(member.profileId):null;
+     if(old && states?.get(target.key)===false)continue;
+     const snapshot=preserveConfig && old?old:target.snapshot;await this.validate(snapshot);this.store.validateGateway?.(snapshot);
+    }
+   }
    if(guard && !guard())fail('Automatic subscription refresh paused.',409);
    const touched=new Map(),created=[];
    const restore=()=>transaction(this.store.db,()=>{
@@ -179,7 +196,7 @@ export class GatewaySubscriptions{
       if(member && !old){members.splice(members.indexOf(member),1);member=null;}
       // Retain byte-identical live configs when no reapply is needed; cached
       // health fingerprints must still match the configuration on disk.
-      if(skipUnchanged && !changed){member.providerName=target.label;member.missing=false;continue;}
+      if(!shouldApply){member.providerName=target.label;member.missing=false;continue;}
       if(old)touched.set(old.profile.id,old);
       const id=old?.profile.id || randomUUID();if(!old)created.push(id);
       const profile=old && preserveConfig?{...old.profile}:old?{...old.profile,protocol:target.snapshot.profile.protocol,engine:target.snapshot.profile.engine,name:old.profile.name===member.providerName?target.label:old.profile.name}:{...target.snapshot.profile,id,enabled:0};
@@ -188,11 +205,11 @@ export class GatewaySubscriptions{
       this.writeSnapshot({profile,config:preserveConfig && old?old.config:target.snapshot.config});
       if(!member){member={key:target.key,profileId:id};members.push(member);}member.providerName=target.label;member.missing=false;
      }
-     for(const member of members.filter(m=>(!profileId || m.profileId===profileId) && !rows.some(r=>r.key===m.key))){const old=this.store.profileSnapshot(member.profileId);if(old){touched.set(old.profile.id,old);this.store.db.prepare('UPDATE profiles SET enabled=0 WHERE id=?').run(member.profileId);}member.missing=true;}
+     for(const member of members.filter(m=>(!profileId || m.profileId===profileId) && !rows.some(r=>r.key===m.key))){const old=this.store.profileSnapshot(member.profileId);if(old && shouldApply){touched.set(old.profile.id,old);this.store.db.prepare('UPDATE profiles SET enabled=0 WHERE id=?').run(member.profileId);}member.missing=true;}
      row.members=members;row.secrets={...row.secrets,recordsComplete:downloaded || (Array.isArray(row.secrets.records) && row.secrets.recordsComplete!==false),records:rows};if(downloaded)row.updatedAt=new Date(this.now()).toISOString();row.nextAt=new Date(this.now()+row.intervalHours*3600000).toISOString();row.error=null;this.repository.save(row);
     });
-    if(!skipUnchanged || changed)await this.apply();this.notifyChange(row);return {...publicRow(row),detached:detached.length,...(skipUnchanged?{changed}:{})};
-   }catch(error){restore();try{await this.apply();}catch{throw Object.assign(new PublicError(RESTORE_FAILURE),{status:502,code:'SUBSCRIPTION_ROLLBACK_FAILED'});}throw error;}
+    if(shouldApply)await this.apply();this.notifyChange(row);return {...publicRow(row),detached:detached.length,...(skipUnchanged?{changed}:{})};
+   }catch(error){restore();if(shouldApply)try{await this.apply();}catch{throw Object.assign(new PublicError(RESTORE_FAILURE),{status:502,code:'SUBSCRIPTION_ROLLBACK_FAILED'});}throw error;}
   });}finally{if(!locked)this.busy.delete(row.id);}
  }
  writeSnapshot({profile,config}){

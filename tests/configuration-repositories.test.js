@@ -118,3 +118,11 @@ test('HTTP restore rejects corrupted secret repositories before maintenance, saf
   assert.equal(prepared,0);assert.equal(stopped,0);assert.equal(cloudChecks,0);assert.equal(backups.list().length,0);assert.deepEqual(backups.capture().tables,before.tables);assert.deepEqual(backups.capture().repositories,before.repositories);const retained=await(await fetch(base+'/api/auth/session',{headers:{cookie}})).json();assert.equal(retained.user.id,session.user.id);assert.equal(retained.csrf,session.csrf);
  }finally{await new Promise(resolve=>server.close(resolve));await server.cleanup;if(previous===undefined)delete process.env.FREEDOMGATE_STATE_DIR;else process.env.FREEDOMGATE_STATE_DIR=previous;}
 }));
+test('three-hour subscription interval survives encrypted portable configuration restore',()=>fixture(async({dir,backups,subscriptions})=>{
+ const id=subscriptions.list()[0].id,details=subscriptions.details(id);await subscriptions.configure(id,{name:details.name,url:details.url,enabled:true,intervalHours:3,states:details.records.map(row=>({key:row.key,enabled:row.enabled}))});
+ const targetDir=mkdtempSync(join(tmpdir(),'fg-subscription-interval-')),target=new Store(':memory:');new Auth(target.db);
+ try{
+  const file=await encryptConfiguration(backups.capture(),secret),restore=new ConfigurationBackups(target,{stateDir:targetDir});restore.apply(restore.validate(await decryptConfiguration(file,secret)));
+  const restored=new GatewaySubscriptions(target,{stateDir:targetDir});try{assert.equal(restored.details(id).intervalHours,3);}finally{await restored.close();}
+ }finally{target.close();rmSync(targetDir,{recursive:true,force:true});}
+}));

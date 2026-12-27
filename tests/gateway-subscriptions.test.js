@@ -179,3 +179,86 @@ test('shutdown during location preview cannot publish a late token',()=>fixture(
 test('subscription observer failure cannot undo a successfully applied update',()=>fixture(async({service,store,set})=>{
  const p=await preview(service),source=await service.save(null,{token:p.token,selected:p.selected}),id=service.repository.get(source.id).members[0].profileId;service.onChange=()=>{throw Error('Observer failure');};set(vless().replace('proxy.example.com','updated.example.com'));await service.refresh(source.id);assert.ok(store.profileSnapshot(id).config.config.includes('updated.example.com'));assert.equal(service.repository.get(source.id).error,null);
 }));
+
+function trackRefreshWork(service){
+ const calls={applies:0,writes:0,validations:0,downloads:0,events:[]},write=service.writeSnapshot.bind(service),fetch=service.fetchImpl;
+ service.apply=async()=>{calls.applies++;};service.validate=async()=>{calls.validations++;};
+ service.writeSnapshot=snapshot=>{calls.writes++;return write(snapshot);};
+ service.fetchImpl=(...args)=>{calls.downloads++;return fetch(...args);};service.onRefresh=event=>{calls.events.push(event);};return calls;
+}
+test('manual unchanged refresh keeps live bytes, disabled states, wrappers and route bindings without validation or apply',()=>fixture(async({store,service})=>{
+ const p=await preview(service),source=await service.save(null,{token:p.token,selected:p.selected}),ids=service.repository.get(source.id).members.map(m=>m.profileId);
+ const wrapper=store.importProfile({value:'socks5://wrapper.example.com:1080#Wrapper'});store.updateProfile(wrapper.id,{enabled:true});store.updateProfile(ids[0],{enabled:true,gatewayId:wrapper.id});
+ const group=store.saveConnectionGroup(null,{name:'Group',members:ids}),route=store.addRouteGroup({name:'Sites',entries:['example.org'],routeId:ids[0]});
+ const snapshots=ids.map(id=>store.profileSnapshot(id)),calls=trackRefreshWork(service);
+ const row=service.repository.get(source.id);row.error='Previous download failed';service.repository.save(row);const now=Date.now()+10000;service.now=()=>now;
+ const result=await service.refresh(source.id);assert.equal(result.changed,false);assert.equal(calls.downloads,1);assert.equal(calls.applies,0);assert.equal(calls.writes,0);assert.equal(calls.validations,0);
+ assert.deepEqual(ids.map(id=>store.profileSnapshot(id)),snapshots);assert.deepEqual(store.connectionGroups().find(g=>g.id===group.id).members,ids);assert.equal(store.routeGroup(route.id).routeId,ids[0]);
+ const saved=service.repository.get(source.id);assert.equal(saved.error,null);assert.equal(saved.updatedAt,new Date(now).toISOString());assert.equal(saved.nextAt,new Date(now+6*3600000).toISOString());assert.deepEqual(calls.events.map(e=>[e.reason,e.phase,e.changed]),[['manual','started',undefined],['manual','completed',false]]);
+}));
+test('scheduled unchanged refresh advances its deadline without rewriting or applying configurations',()=>fixture(async({store,service})=>{
+ const p=await preview(service),source=await service.save(null,{token:p.token,selected:p.selected}),row=service.repository.get(source.id),now=Date.parse(row.nextAt)+1;service.now=()=>now;
+ const before=row.members.map(m=>store.profileSnapshot(m.profileId)),calls=trackRefreshWork(service);
+ await service.tick();assert.equal(calls.downloads,1);assert.equal(calls.applies,0);assert.equal(calls.writes,0);assert.equal(calls.validations,0);assert.deepEqual(service.repository.get(source.id).members.map(m=>store.profileSnapshot(m.profileId)),before);
+ assert.equal(service.repository.get(source.id).nextAt,new Date(now+6*3600000).toISOString());assert.equal(calls.events.at(-1).reason,'scheduled');assert.equal(calls.events.at(-1).changed,false);
+ await service.tick();assert.equal(calls.downloads,1,'unchanged response must still postpone the next scheduled download');
+}));
+test('server order and link whitespace alone do not trigger subscription reapply',()=>fixture(async({store,service,set})=>{
+ const p=await preview(service),source=await service.save(null,{token:p.token,selected:p.selected}),members=service.repository.get(source.id).members,before=members.map(m=>store.profileSnapshot(m.profileId)),calls=trackRefreshWork(service);
+ set('\n'+socks+'\n\n'+vless()+'\n');assert.equal((await service.refresh(source.id)).changed,false);assert.equal(calls.applies,0);assert.equal(calls.writes,0);assert.deepEqual(service.repository.get(source.id).members,members);assert.deepEqual(members.map(m=>store.profileSnapshot(m.profileId)),before);
+}));
+test('JSON formatting and property order retain exact live config bytes on manual refresh',()=>fixture(async({store,service,set})=>{
+ const proxy={name:'JSON',type:'socks5',server:'json.example.com',port:1080,username:'fixture',password:'fixture-password'};
+ set(JSON.stringify({proxies:[proxy]}));const p=await preview(service),source=await service.save(null,{token:p.token,selected:p.selected}),id=service.repository.get(source.id).members[0].profileId,before=store.profileSnapshot(id),calls=trackRefreshWork(service);
+ set(JSON.stringify({proxies:[Object.fromEntries(Object.entries(proxy).reverse())]},null,2));assert.equal((await service.refresh(source.id)).changed,false);assert.equal(calls.applies,0);assert.equal(calls.writes,0);assert.equal(calls.validations,0);assert.deepEqual(store.profileSnapshot(id),before);
+}));
+test('credential changes apply once and repeated identical downloads become no-ops',()=>fixture(async({store,service,set})=>{
+ const p=await preview(service),source=await service.save(null,{token:p.token,selected:p.selected}),id=service.repository.get(source.id).members[0].profileId,calls=trackRefreshWork(service);
+ set(vless('00000000-0000-4000-8000-000000000002')+'\n'+socks);assert.equal((await service.refresh(source.id)).changed,true);assert.equal(calls.applies,1);assert.ok(calls.validations>0);assert.ok(store.profileSnapshot(id).config.config.includes('000000000002'));
+ const after=store.profileSnapshot(id),writes=calls.writes,validations=calls.validations;assert.equal((await service.refresh(source.id)).changed,false);assert.equal(calls.applies,1);assert.equal(calls.writes,writes);assert.equal(calls.validations,validations);assert.deepEqual(store.profileSnapshot(id),after);
+}));
+test('an unchanged row refresh caches another changed row without hiding its pending full update',()=>fixture(async({store,service,set})=>{
+ const p=await preview(service),source=await service.save(null,{token:p.token,selected:p.selected}),ids=service.repository.get(source.id).members.map(m=>m.profileId),before=store.profileSnapshot(ids[1]),calls=trackRefreshWork(service);
+ set(vless()+'\n'+socks.replace(':pass@',':updated@'));assert.equal((await service.refresh(source.id,{profileId:ids[0]})).changed,false);assert.equal(calls.applies,0);assert.equal(calls.validations,0);assert.deepEqual(store.profileSnapshot(ids[1]),before);
+ assert.ok(service.repository.get(source.id).secrets.records.find(r=>r.label==='Other').snapshot.config.config.includes('updated'));
+ assert.equal((await service.refresh(source.id)).changed,true);assert.equal(calls.applies,1);assert.ok(store.profileSnapshot(ids[1]).config.config.includes('updated'));assert.equal((await service.refresh(source.id)).changed,false);assert.equal(calls.applies,1);
+}));
+test('unselected subscription records can change without applying existing gateways',()=>fixture(async({store,service,set})=>{
+ const p=await preview(service),source=await service.save(null,{token:p.token,selected:[p.records[0].key]}),id=service.repository.get(source.id).members[0].profileId,before=store.profileSnapshot(id),calls=trackRefreshWork(service);
+ set(vless()+'\n'+socks.replace('other.example.com','new.example.com')+'\nsocks5://added.example.com:1080#New');const result=await service.refresh(source.id);
+ assert.equal(result.changed,false);assert.equal(result.configCount,3);assert.equal(result.count,1);assert.equal(calls.applies,0);assert.equal(calls.writes,0);assert.deepEqual(store.profileSnapshot(id),before);
+}));
+test('missing and returning records apply once each while preserving user-disabled state',()=>fixture(async({store,service,set})=>{
+ const p=await preview(service),source=await service.save(null,{token:p.token,selected:p.selected}),id=service.repository.get(source.id).members[0].profileId;store.updateProfile(id,{enabled:true});const calls=trackRefreshWork(service);
+ set(socks);assert.equal((await service.refresh(source.id)).changed,true);assert.equal(calls.applies,1);assert.equal(store.profileSnapshot(id).profile.enabled,0);assert.equal(service.membership().get(id).subscriptionMissing,true);
+ assert.equal((await service.refresh(source.id)).changed,false);assert.equal(calls.applies,1);
+ set(vless()+'\n'+socks);assert.equal((await service.refresh(source.id)).changed,true);assert.equal(calls.applies,2);assert.equal(store.profileSnapshot(id).profile.enabled,0);assert.equal(service.membership().get(id).subscriptionMissing,false);
+ assert.equal((await service.refresh(source.id)).changed,false);assert.equal(calls.applies,2);
+}));
+test('refresh compares live config with the provider even when the downloaded cache has not changed',()=>fixture(async({store,service})=>{
+ const p=await preview(service),source=await service.save(null,{token:p.token,selected:p.selected}),id=service.repository.get(source.id).members[0].profileId;
+ store.updateProfile(id,{value:vless('00000000-0000-4000-8000-000000000002')});const calls=trackRefreshWork(service);
+ assert.equal((await service.refresh(source.id)).changed,true);assert.equal(calls.applies,1);assert.ok(store.profileSnapshot(id).config.config.includes('000000000001'));assert.equal((await service.refresh(source.id)).changed,false);assert.equal(calls.applies,1);
+}));
+test('legacy subscriptions without a downloaded-record cache acquire it without reapplying unchanged live configs',()=>fixture(async({store,service})=>{
+ const p=await preview(service),source=await service.save(null,{token:p.token,selected:p.selected}),row=service.repository.get(source.id),before=row.members.map(m=>store.profileSnapshot(m.profileId));delete row.secrets.records;delete row.secrets.recordsComplete;service.repository.save(row);const calls=trackRefreshWork(service);
+ assert.equal((await service.refresh(source.id)).changed,false);assert.equal(calls.applies,0);assert.equal(calls.writes,0);assert.equal(calls.validations,0);assert.equal(service.repository.get(source.id).secrets.recordsComplete,true);assert.deepEqual(service.repository.get(source.id).members.map(m=>store.profileSnapshot(m.profileId)),before);
+}));
+test('unchanged refresh metadata failure restores bookkeeping without applying routing',()=>fixture(async({store,service})=>{
+ const p=await preview(service),source=await service.save(null,{token:p.token,selected:p.selected}),members=service.repository.get(source.id).members,before=members.map(m=>store.profileSnapshot(m.profileId)),calls=trackRefreshWork(service),save=service.repository.save.bind(service.repository);let failed=false;
+ service.repository.save=row=>{if(!failed){failed=true;throw Error('Fixture bookkeeping write failed');}return save(row);};
+ await assert.rejects(service.refresh(source.id),/bookkeeping write failed/);assert.equal(calls.applies,0);assert.equal(calls.writes,0);assert.equal(calls.validations,0);assert.deepEqual(members.map(m=>store.profileSnapshot(m.profileId)),before);assert.deepEqual(service.repository.get(source.id).members,members);assert.ok(service.repository.get(source.id).error);assert.equal(service.busy.size,0);
+}));
+for(const damage of ['missing','invalid'])test(`refresh can repair a ${damage} live config instead of failing its new comparison`,()=>fixture(async({store,service})=>{
+ const p=await preview(service),source=await service.save(null,{token:p.token,selected:p.selected}),id=service.repository.get(source.id).members[0].profileId;
+ if(damage==='missing')store.db.prepare('DELETE FROM profile_configs WHERE profile_id=?').run(id);else store.db.prepare('UPDATE profile_configs SET config=? WHERE profile_id=?').run('invalid JSON',id);
+ const calls=trackRefreshWork(service);assert.equal((await service.refresh(source.id)).changed,true);assert.equal(calls.applies,1);assert.ok(store.profileSnapshot(id).config.config.includes('000000000001'));assert.equal((await service.refresh(source.id)).changed,false);assert.equal(calls.applies,1);
+}));
+test('three-hour subscriptions retain the interval across settings and schedule unchanged checks at three hours',()=>fixture(async({service})=>{
+ let now=Date.now();service.now=()=>now;
+ const p=await service.preview({name:'Three hours',url:'https://example.com/subscription',intervalHours:3}),source=await service.save(null,{token:p.token,selected:p.selected});
+ assert.equal(service.details(source.id).intervalHours,3);assert.equal(service.repository.get(source.id).nextAt,new Date(now+3*3600000).toISOString());
+ await service.configure(source.id,{...configuration(service.details(source.id)),intervalHours:6});assert.equal(service.details(source.id).intervalHours,6);
+ await service.configure(source.id,{...configuration(service.details(source.id)),intervalHours:3});assert.equal(service.details(source.id).intervalHours,3);
+ const calls=trackRefreshWork(service);now+=3*3600000-1;await service.tick();assert.equal(calls.downloads,0);now+=1;await service.tick();assert.equal(calls.downloads,1);assert.equal(calls.applies,0);assert.equal(service.repository.get(source.id).nextAt,new Date(now+3*3600000).toISOString());
+}));

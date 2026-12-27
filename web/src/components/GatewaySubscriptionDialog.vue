@@ -1,4 +1,5 @@
 <script setup>
+import {subscriptionIntervals} from '../../../shared/subscription-intervals.js';
 import {computed,ref,watch,onUnmounted} from 'vue';import AppDialog from './AppDialog.vue';import AppButton from './AppButton.vue';import AppInput from './AppInput.vue';import AppSelect from './AppSelect.vue';import AppSwitch from './AppSwitch.vue';import AppInfoBlock from './AppInfoBlock.vue';import AppDataCard from './AppDataCard.vue';import AppTable from './AppTable.vue';import ConfirmDialog from './ConfirmDialog.vue';import ConfigSelectionDialog from './ConfigSelectionDialog.vue';import {usePreferences} from '../preferences.js';import {notify} from '../lib/toasts.js';import {useProgressiveList} from '../lib/progressive.js';
 const props=defineProps({open:Boolean,source:Object,api:Function});const emit=defineEmits(['close','saved']);const {t}=usePreferences();
 const name=ref(''),url=ref(''),loadedUrl=ref(''),enabled=ref(true),intervalHours=ref('6'),busy=ref(false),picking=ref(false),records=ref([]),selected=ref([]),token=ref(''),recordsComplete=ref(true),confirmed=ref([]),pending=ref(null);let generation=0,controller;
@@ -17,7 +18,7 @@ async function save(){if(props.source && url.value!==loadedUrl.value){await prev
    <label>{{t('Название')}}<AppInput v-model="name" maxlength="100" :disabled="busy" data-testid="subscription-name" /></label>
    <label>{{t('Subscription URL')}}<AppInput v-model="url" type="url" autocomplete="off" :disabled="busy" data-testid="subscription-url" /></label>
    <AppSwitch v-model="enabled" :disabled="busy" :label="t('Automatic updates')" />
-   <label v-if="enabled">{{t('Update interval')}}<AppSelect v-model="intervalHours" :disabled="busy" :label="t('Update interval')" :options="[1,6,12,24].map(value=>({value:String(value),label:t('Every {hours} hours',{hours:value})}))" /></label>
+   <label v-if="enabled">{{t('Update interval')}}<AppSelect v-model="intervalHours" :disabled="busy" :label="t('Update interval')" :options="subscriptionIntervals.map(value=>({value:String(value),label:t('Every {hours} hours',{hours:value})}))" /></label>
    <AppInfoBlock v-if="!source">{{t('Selected gateways are added disabled. Enable the gateways you need in the table.')}}</AppInfoBlock>
    <AppInfoBlock v-if="source && !recordsComplete">{{t('Update the subscription to load its full configuration list.')}}</AppInfoBlock>
    <AppDataCard v-if="source" :title="t('Subscription configurations')" :count="records.length">
