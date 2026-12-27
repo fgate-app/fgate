@@ -1,13 +1,14 @@
-FreedomGate 0.2.7 — Alpha
+FreedomGate 0.2.8 — Alpha
 
-FreedomGate is under active development. Back up your configuration and retain a way to restore your previous connection.
+Changes in 0.2.8:
+- Add NaiveProxy gateways through mihomo: configuration links, manual settings, subscriptions, groups and portable configuration backups.
+- Add Snell v6 and Sudoku v2, including version-aware validation, advanced settings and protection against silently losing legacy options.
+- Preserve named transit clients in the client list while offline.
+- Reuse verified installed cores when updating from source, avoiding unnecessary downloads and replacement of working modules.
+- Validate explicit manual XHTTP HTTP/2 changes while preserving existing and subscription settings. Do not force universal buffer tuning or change provider profiles.
+- Harden Xray configuration conversion and update validation, preserving legacy and flat configurations.
+- Expand bilingual documentation with section guides, router/VPS recipes and API examples.
 
-Changes in 0.2.7:
-- Support both legacy and new flat Xray VLESS configurations. Existing gateways keep their settings; runtime configuration is adapted to the installed Xray version, including SOCKS wrapping and cloud access.
-- Validate module updates using private configuration copies. Record background module failures in the event log with the module, failed stage and a safe explanation.
-- Add optional Telegram notifications for selected devices and their assigned gateways, with controls in device settings and the Telegram integration.
-- Fix the traffic chart's Other category: include unmatched traffic and hidden rules without changing totals or counting blocked traffic.
-- Improve authentication, configuration backup and recovery, resource downloads and network reliability.
-- Fix GitHub Pages deployment artifact handling.
+New NaiveProxy, Snell v6 and Sudoku v2 features require mihomo 1.19.36 or later. Fresh kits include 1.19.36; upgrades retain verified independently installed modules. If an older mihomo is installed, update it separately in Modules before using these features. No other pinned module version is changed by this release.
 
-Prepared installation kits are available for Linux ARM64 and x86-64, with corresponding source archives and an Ed25519-signed inventory. Installation from source remains available through Nightly builds. Pinned bundled module versions are unchanged; independently updated modules are preserved.
+Prepared installation kits are available for Linux ARM64 and x86-64, with corresponding source archives and an Ed25519-signed inventory. Installation from source remains available through Nightly builds. Back up your configuration and retain a way to restore your previous connection.
