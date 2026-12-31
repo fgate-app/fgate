@@ -8,7 +8,7 @@ FreedomGate использует работу следующих проекто�
 
 - [mihomo](https://github.com/MetaCubeX/mihomo) — маршрутизация, TUN и прокси-протоколы.
 - [Xray-core](https://github.com/XTLS/Xray-core) — дополнительные подключения и VPN-серверы.
-- [Outline SDK](https://github.com/Jigsaw-Code/outline-sdk) — транспорт Shadowsocks.
+- [Outline SDK](https://github.com/OutlineFoundation/outline-sdk) — транспорт Shadowsocks.
 - [zapret2](https://github.com/bol-van/zapret2) — обход DPI.
 - [Tor](https://www.torproject.org/) и [Snowflake](https://snowflake.torproject.org/) — альтернативная сеть и подключение к ней.
 - [Lantern headless client](https://github.com/getlantern/lantern-headless-client) — основа модифицированного шлюза Lantern.

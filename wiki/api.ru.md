@@ -28,7 +28,7 @@
 Пример для Bash запрашивает токен без сохранения в истории команд. Замените адрес своим. HTTP подходит только для доверенного локального пути; через недоверенную сеть используйте HTTPS или SSH-туннель.
 
 ```bash
-FG_BASE='http://freedomgate.local'
+FG_BASE='http://fgate.home'
 read -r -s -p 'API token: ' FG_API_TOKEN
 printf '\n'
 curl --fail-with-body --silent --show-error \

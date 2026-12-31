@@ -12,7 +12,7 @@ The setup wizard opens on first launch: create the owner account and choose the 
 
 ## Add a connection
 
-1. Open the gateway list under Connections and click “+”.
+1. Open **Gateways** and click “+”.
 2. Import a configuration from your VPN provider, or add a subscription URL and select the connections you want. Supported protocols also have settings for your own server.
 3. Open the gateway diagnostics, select the checks and explicitly start them. Wait for the result before assigning routes.
 
@@ -91,7 +91,7 @@ To keep FreedomGate Wi-Fi as well, retain the first option's access point settin
 
 ## Create your first rule
 
-1. Open Routes → Domains and IPs, add a group and select a service preset or enter a domain.
+1. Open Rules → Domains and IPs, add a group and select a service preset or enter a domain.
 2. Assign a tested gateway and save. To route all traffic from a particular device, use the Devices tab.
 3. Check the default route for other traffic; transit mode has its own default route.
 4. Open the selected site on one client. In Connections, match the client IP, destination, matched rule and selected gateway. A rule name alone does not prove that it matched.
@@ -110,6 +110,14 @@ Once DNS, selected sites and access to the panel work on the test client, connec
 - Unexpected gateway: find the test client’s connection and the first matching rule. Check device assignments and the contents of service presets.
 
 See the [features guide](features.md) for more detail.
+
+## What the wizard checks
+
+The first connection check tests Direct, DPI bypass, Tor and Lantern, plus added VPN configurations. Initially it shows progress and the gateway being tested; later checks show progress in rows. Only usable results remain in the available list. Add VPN offers configuration and subscription import; you can also add them after setup.
+
+The service step offers YouTube, Telegram, Discord, Facebook, Instagram and X (Twitter). For each selected rule, the wizard tests sample domains and proposes a route. Usable VPN configurations take priority over built-in alternatives. Without them, video services try DPI bypass before Tor/Lantern; other services try Lantern/Tor before DPI bypass. DPI tests can try several strategies. This is a sample-based recommendation, not a guarantee for every domain, video or messaging operation.
+
+Review each route and Other traffic before applying. If no tested exit opens a service, its row shows a warning and Direct as the choice; this does not mean Direct passed that service test. You can change the route or leave the service unselected. Closing the wizard cancels its current checks; configurations/subscriptions already added are saved independently. Applying the plan is a separate confirmation.
 
 ## FAQ
 

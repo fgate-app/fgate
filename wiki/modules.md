@@ -6,7 +6,7 @@
 
 The first table contains modules/integrations; the second contains data libraries: domain presets, Cloudflare IP ranges and the diagnostic domain list. **Check updates** in a table checks that table only. Version notes and update progress appear in the version column; runtime state is a separate status.
 
-Tor/Snowflake, Lantern and Outline are pinned to the application release and have no independent update menu. Other rows offer only actions supported for that module. The library source for presets is MetaCubeX/meta-rules-dat; Cloudflare ranges support diagnostics, not a universal blocking verdict.
+Tor/Snowflake, Lantern, Geph and Outline are pinned to the application release and have no independent update menu. Other rows offer only actions supported for that module. The library source for presets is MetaCubeX/meta-rules-dat; Cloudflare ranges support diagnostics, not a universal blocking verdict.
 
 Use the gear beside the system version to select Releases or Nightly builds. The choice is saved. Release updates use prepared packages; source builds are for development/testing and can be much slower. The update first starts the new system, then handles required module changes. Downloads try direct access and, on failure, available gateways. A disabled or unhealthy gateway is not guaranteed to become a working update path.
 

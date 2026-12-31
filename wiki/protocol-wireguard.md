@@ -19,3 +19,5 @@ Use the keys and addresses assigned to this client. Unsupported external files a
 ## Next steps
 
 [Choose a route](rules.md) · [Add to a group](gateway-groups.md) · [Diagnose the gateway](gateway-diagnostics.md)
+
+A `.conf` import accepts one peer. Its `DNS` field does not replace the system-wide resolver configuration; configure client DNS in [DNS settings](dns.md). Multi-peer native mihomo records are a separate supported configuration format, not a multi-peer `.conf` import.

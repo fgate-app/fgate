@@ -29,6 +29,12 @@ A reserve can take traffic outside the chosen country or VPN. Review nested grou
 
 [Shared table actions](working-with-tables.md).
 
+## Availability and selection are different
+
+A disabled or empty group cannot provide a route. A route pointing at an unavailable/disabled exit is not silently replaced by Direct. Only an explicitly permitted reserve/fallback can change that behaviour.
+
+Manual selection keeps the chosen member; it is not automatic failover. Balancing can use round robin, consistent hashing or sticky sessions. Advanced check defaults are an interval of 60 seconds, timeout of 5000 ms and switching tolerance of 30 ms. Changing the check URL can change which exits appear available; success for that URL does not prove access to every service.
+
 ## FAQ
 
 **Does balancing bond several VPNs for one download?** No. It distributes separate connections.

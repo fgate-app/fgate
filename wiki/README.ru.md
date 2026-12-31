@@ -13,6 +13,7 @@
 ## Подключить интернет и выбрать выход
 
 - [Шлюзы](gateways.ru.md)
+- [Импорт VPN-конфигураций](import-configurations.ru.md)
 - [Подписки на шлюзы](gateway-subscriptions.ru.md)
 - [Группы шлюзов](gateway-groups.ru.md)
 - [Протоколы и способы подключения](protocols.ru.md)
@@ -30,6 +31,7 @@
 - [Архитектура сети](network-architecture.ru.md)
 - [Соединения](connections.ru.md)
 - [Диагностика шлюзов](gateway-diagnostics.ru.md)
+- [Если интернет не работает](troubleshooting.ru.md)
 
 ## Настроить систему
 

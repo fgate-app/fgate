@@ -24,6 +24,14 @@ Download the JSON report for technical detail. Check its contents before sharing
 
 Find the failing client in [Connections](connections.md). Check its current IP, first matched rule, gateway chain and DNS. Compare [rule priority](rules.md#priority): a dedicated device assignment can take precedence over a website rule.
 
+## Choose only the comparisons you need
+
+The dialog can test DNS paths (including IPv4/IPv6 answers), SNI, TLS versions, HTTP/3/QUIC, downloads and TCP/UDP support. For a compatible proxy it also offers server-address/route checks, MTU, paired downloads and isolated TLS fingerprint/record-splitting comparisons. DPI strategy checks are available where applicable. Some options are hidden for local exits or TCP-only chains; this is intentional.
+
+Start with the failing domain and ordinary website/protocol checks. Downloads and speed tests produce real traffic and can take time. Diagnostic comparisons use selected targets and do not prove where all client traffic goes. Applying an offered TLS/DPI change is a separate explicit action; do not treat a comparison result as a universal tuning recommendation.
+
+Cancel or close to stop a running diagnostic request. A temporary disabled-gateway test does not permanently turn it on for normal routing. The exported JSON is sanitized but still deserves review before sharing.
+
 ## FAQ
 
 **Does green latency guarantee website access?** No. Test the service through the required chain.

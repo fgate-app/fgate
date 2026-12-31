@@ -12,4 +12,4 @@ Select this exit in a rule, enable the gateway and test the service. Use strateg
 
 ## Management
 
-Built-in exits cannot be deleted or selected for bulk actions. Direct is always available; other exits can be toggled individually. [Rules](rules.md) · [Diagnostics](gateway-diagnostics.md) · [Other methods](protocols.md)
+Built-in exits cannot be deleted or selected for bulk actions. Direct cannot be disabled; other exits can be toggled individually. Its presence does not mean the provider connection is working. [Rules](rules.md) · [Diagnostics](gateway-diagnostics.md) · [Other methods](protocols.md)

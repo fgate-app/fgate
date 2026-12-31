@@ -17,3 +17,9 @@ Not every .ovpn file is compatible: external files, scripts and arbitrary direct
 ## Next steps
 
 [Choose a route](rules.md) · [Add to a group](gateway-groups.md) · [Diagnose the gateway](gateway-diagnostics.md)
+
+## Import details
+
+A `.ovpn` must contain one `remote`. Use inline `<ca>`, `<cert>`, `<key>` and, when needed, inline TLS key blocks; references to external certificate/key files are rejected. Supply username/password in the import form or a supported inline authentication block. External auth files and configuration scripts are not run.
+
+Only the supported connection directives are translated. Importing a full file does not apply its arbitrary routes, DNS commands, plugins or scripts. Ask for a compatible client export if the server depends on them. [All import formats](import-configurations.md).

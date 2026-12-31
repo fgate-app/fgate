@@ -30,7 +30,7 @@ An exclusion affects its own rule; it is not a separate allow rule and does not 
 
 ## Priority
 
-General DNS blocks and AdGuard filtering run before connection routing. A dedicated device route takes precedence over domain/IP routing. Remaining applicable rules are evaluated top to bottom, first match wins; broad suffixes follow more specific entries where the compiler applies that ordering. The UI keeps global DNS-block rules in their priority section. A warning beside a rule name explains a known overlap or unavailable route; read its tooltip. No warning does not prove that no overlap exists.
+General DNS blocks and AdGuard filtering run before connection routing. A dedicated device route takes precedence over domain/IP routing. Remaining applicable rules are evaluated top to bottom: the first match wins. There is no automatic preference for a narrower domain. Put `site.com` above `com` if it needs a different route; putting `com` first also captures `site.com`. The UI keeps global DNS-block rules in their priority section. A warning beside a rule name explains a known overlap or unavailable route; read its tooltip. No warning does not prove that no overlap exists.
 
 Drag rows or use their move controls to change editable order. Verify an actual new request in [Connections](connections.md).
 

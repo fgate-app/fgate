@@ -58,3 +58,5 @@ These are already listed; do not add them with +. They are exit methods rather t
 ## Put a connection to use
 
 [Add a gateway](gateways.md) · [Subscriptions](gateway-subscriptions.md) · [Groups](gateway-groups.md) · [Your own server](vps-vpn.md)
+
+See [configuration import](import-configurations.md) for supported file/link formats. The manual editor accepts a controlled subset; importing a whole provider configuration does not enable arbitrary local file paths, listeners or scripts.

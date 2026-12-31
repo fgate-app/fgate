@@ -28,7 +28,7 @@ Scopes are independent: a write scope does not automatically grant `read`. Admin
 This Bash example asks for the token without writing it into shell history. Replace the base address with your installation. HTTP is suitable only on a trusted local path; use HTTPS or an SSH tunnel across an untrusted network.
 
 ```bash
-FG_BASE='http://freedomgate.local'
+FG_BASE='http://fgate.home'
 read -r -s -p 'API token: ' FG_API_TOKEN
 printf '\n'
 curl --fail-with-body --silent --show-error \

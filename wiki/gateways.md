@@ -71,8 +71,14 @@ See [shared table interactions](working-with-tables.md). Built-in gateways canno
 - [Refresh provider configurations](gateway-subscriptions.md)
 - [A site fails through an available gateway](gateway-diagnostics.md)
 
+## Attention markers
+
+For enabled entries, **!** can indicate an unavailable connection, a broken outer chain or a gateway not used by a rule/group. Groups can warn about unavailable members, an empty usable set or reserve use; subscriptions can warn about update failures or missing records. Multiple findings share one tooltip. Disabled entries do not show these attention warnings. A gateway is not considered regionally assigned merely because its name has a flag: its measured exit country must match an enabled regional group.
+
 ## FAQ
 
 **Why is a device still direct after I enabled a gateway?** Enabling makes the exit available. Rules and device assignments decide whether to use it.
 
 **Does deleting a gateway cancel its VPS bill?** No. Hosting and billing remain with your VPS provider.
+
+Supported inputs and limits: [configuration import](import-configurations.md).

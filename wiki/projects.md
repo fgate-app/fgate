@@ -8,7 +8,7 @@ FreedomGate builds on these projects:
 
 - [mihomo](https://github.com/MetaCubeX/mihomo) — routing, TUN, and proxy protocols.
 - [Xray-core](https://github.com/XTLS/Xray-core) — additional connections and VPN servers.
-- [Outline SDK](https://github.com/Jigsaw-Code/outline-sdk) — Shadowsocks transport.
+- [Outline SDK](https://github.com/OutlineFoundation/outline-sdk) — Shadowsocks transport.
 - [zapret2](https://github.com/bol-van/zapret2) — DPI bypass.
 - [Tor](https://www.torproject.org/) and [Snowflake](https://snowflake.torproject.org/) — an alternative network and connectivity to it.
 - [Lantern headless client](https://github.com/getlantern/lantern-headless-client) — the basis of the modified Lantern gateway.

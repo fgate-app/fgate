@@ -106,3 +106,20 @@ test('wiki navigation rejects missing translations, duplicate pages and symlinks
   await rm(navigation);await writeFile(join(folder,'config.json'),'[]');await symlink(join(folder,'config.json'),navigation);await assert.rejects(wikiPages(folder),/regular file/);
  }finally{await rm(folder,{recursive:true,force:true});}
 });
+
+test('documented import examples parse through the real gateway importer in both languages',async()=>{
+ const {configRecords}=await import('../shared/gateway-config.js');
+ const {Store}=await import('../server/store.js');
+ for(const suffix of ['.md','.ru.md']){
+  const text=await readFile(join(source,'import-configurations'+suffix),'utf8');
+  const examples=[...text.matchAll(/```json\n([\s\S]*?)```/g)];assert.ok(examples.length,'Missing import example');
+  const store=new Store(':memory:');
+  try{
+   for(const [,example] of examples){
+    const records=configRecords(example);assert.equal(records.length,1);
+    const profile=store.importProfile({value:records[0]});assert.equal(profile.protocol,'socks5');
+    const snapshot=store.profileSnapshot(profile.id);assert.equal(JSON.parse(snapshot.config.config).mihomo.server,'192.0.2.10');
+   }
+  }finally{store.close();}
+ }
+});

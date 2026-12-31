@@ -13,6 +13,7 @@ Choose the task you want to complete. Guides are organized into getting started,
 ## Connect and choose an exit
 
 - [Gateways](gateways.md)
+- [Importing VPN configurations](import-configurations.md)
 - [Gateway subscriptions](gateway-subscriptions.md)
 - [Gateway groups](gateway-groups.md)
 - [Protocols and connection methods](protocols.md)
@@ -30,6 +31,7 @@ Choose the task you want to complete. Guides are organized into getting started,
 - [Network Architecture](network-architecture.md)
 - [Connections](connections.md)
 - [Gateway diagnostics](gateway-diagnostics.md)
+- [Troubleshooting internet access](troubleshooting.md)
 
 ## Configure the system
 
