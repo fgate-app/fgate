@@ -2,30 +2,50 @@
 
 **English** | [Русский](README.ru.md)
 
-Guides to current FreedomGate: choosing a device, setup, rules, your own VPS and automation. The project remains Alpha; an installed release may differ from the current branch.
+Choose the task you want to complete. Guides are organized into getting started, everyday management, connection references and recipes. Installed releases can differ from the current branch.
 
-## Start here
+## Get started
 
 - [System requirements](requirements.md)
-- [Installation and updates](installation.md)
+- [Installing FreedomGate](installation.md)
 - [Initial setup](initial-setup.md)
 
-## Interface sections
+## Connect and choose an exit
 
-- [Overview](overview.md)
-- [Network Architecture](network-architecture.md)
-- [Gateways, subscriptions and groups](gateways.md)
+- [Gateways](gateways.md)
+- [Gateway subscriptions](gateway-subscriptions.md)
+- [Gateway groups](gateway-groups.md)
+- [Protocols and connection methods](protocols.md)
+
+## Manage the home network
+
 - [Rules](rules.md)
 - [Clients](clients.md)
 - [Access points](access-points.md)
+- [Working with tables](working-with-tables.md)
+
+## Inspect status and troubleshoot
+
+- [Overview](overview.md)
+- [Network Architecture](network-architecture.md)
 - [Connections](connections.md)
+- [Gateway diagnostics](gateway-diagnostics.md)
+
+## Configure the system
+
 - [Settings](settings.md)
+- [Backups and maintenance](maintenance.md)
+- [Network settings](network-settings.md)
+- [DNS and filtering](dns.md)
+- [Modules and updates](modules.md)
+- [Telegram notifications](telegram.md)
+- [Users and access](users.md)
 - [Public API](api.md)
 
 ## Recipes
 
-- [MikroTik: one client through FreedomGate](router-mikrotik.md)
-- [Keenetic: separate network or additional connection](router-keenetic.md)
+- [MikroTik: route a device through FreedomGate](router-mikrotik.md)
+- [Keenetic: connect FreedomGate](router-keenetic.md)
 - [Deploy a VPN on your VPS](vps-vpn.md)
 
-[Projects and licences](projects.md) · [About FreedomGate](../README.md)
+[Feature map](features.md) · [Projects and licences](projects.md) · [About FreedomGate](../README.md)

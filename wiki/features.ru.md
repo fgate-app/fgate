@@ -1,19 +1,18 @@
-# Возможности FreedomGate
+# Карта возможностей FreedomGate
 
 [English](features.md) | **Русский**
 
 [Все руководства](README.ru.md)
 
-FreedomGate объединяет управление выходами, правилами и устройствами домашней сети. Подробные действия, рецепты и ответы собраны по разделам:
+## Что вы хотите сделать
 
-- [Обзор](overview.ru.md)
-- [Архитектура сети](network-architecture.ru.md)
-- [Шлюзы, подписки и группы](gateways.ru.md)
-- [Правила](rules.ru.md)
-- [Клиенты](clients.ru.md)
-- [Точки доступа](access-points.ru.md)
-- [Соединения](connections.ru.md)
-- [Настройки](settings.ru.md)
-- [Публичный API](api.ru.md)
+- Подключить один VPN — [шлюзы](gateways.ru.md).
+- Обновлять набор серверов провайдера — [подписки](gateway-subscriptions.ru.md).
+- Автоматически выбирать выход — [группы, Auto и регионы](gateway-groups.ru.md).
+- Выбрать протокол — [каталог способов подключения](protocols.ru.md).
+- Назначить маршрут устройству или сайту — [правила](rules.ru.md).
+- Найти причину сбоя — [диагностика](gateway-diagnostics.ru.md) / [соединения](connections.ru.md).
+- Сохранить или перенести настройки — [обслуживание](maintenance.ru.md).
+- Настроить уведомления или автоматизацию — [Telegram](telegram.ru.md) / [API](api.ru.md).
 
-Способы подключения сети: [первоначальная настройка](initial-setup.ru.md), [MikroTik](router-mikrotik.ru.md), [Keenetic](router-keenetic.ru.md). Для своего выходного сервера: [VPS и VPN](vps-vpn.ru.md).
+Схемы включения в сеть и рецепт своего VPS — в [оглавлении](README.ru.md).

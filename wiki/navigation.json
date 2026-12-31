@@ -1,0 +1,81 @@
+[
+  {
+    "id": "start",
+    "en": "Get started",
+    "ru": "Начало работы",
+    "pages": [
+      "requirements",
+      "installation",
+      "initial-setup",
+      "working-with-tables"
+    ]
+  },
+  {
+    "id": "manage",
+    "en": "Manage the network",
+    "ru": "Управление сетью",
+    "pages": [
+      "overview",
+      "network-architecture",
+      "gateways",
+      "gateway-subscriptions",
+      "gateway-groups",
+      "rules",
+      "clients",
+      "access-points",
+      "connections"
+    ]
+  },
+  {
+    "id": "reference",
+    "en": "Connection reference",
+    "ru": "Способы подключения",
+    "pages": [
+      "protocols",
+      "gateway-diagnostics"
+    ]
+  },
+  {
+    "id": "settings",
+    "en": "System settings",
+    "ru": "Настройки системы",
+    "pages": [
+      "settings",
+      "maintenance",
+      "network-settings",
+      "dns",
+      "modules",
+      "telegram",
+      "users",
+      "appearance",
+      "logs"
+    ]
+  },
+  {
+    "id": "automation",
+    "en": "Automation",
+    "ru": "Автоматизация",
+    "pages": [
+      "api"
+    ]
+  },
+  {
+    "id": "recipes",
+    "en": "Recipes",
+    "ru": "Рецепты",
+    "pages": [
+      "router-mikrotik",
+      "router-keenetic",
+      "vps-vpn"
+    ]
+  },
+  {
+    "id": "about",
+    "en": "About",
+    "ru": "О проекте",
+    "pages": [
+      "features",
+      "projects"
+    ]
+  }
+]

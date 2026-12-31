@@ -6,13 +6,6 @@
 
 Rules choose a gateway or group for traffic, or block it. They work only for devices whose traffic actually reaches FreedomGate. DNS and forwarding must also be configured; a rule does not reconfigure your router.
 
-## Bulk actions
-
-All three rule tables provide a selection button next to the filter. The header checkbox selects all eligible rows matching the current filter. The floating action bar enables, disables or removes selected rules; deletion requires confirmation. The system name fgate.home can be enabled or disabled, but cannot be deleted.
-
-Selection does not change rule order or open the editor when a name is clicked. Switches remain visible on desktop and are hidden until selection mode ends on mobile. Switching tabs clears the selection; filtering removes hidden rows from it.
-
-
 ## Domains and IPs
 
 Create a rule with **+**, give it a name and enter addresses as tags. Suggestions search service-list names and entries inside lists; an entry match is shown below the list name. Press Enter or choose Add to use your own entry. The **+** beside the field offers a preset picker and file upload (one entry per line).
@@ -58,6 +51,10 @@ Other local names remain editable. They work even with AdGuard protection disabl
 **One device, one service:** create the service rule, add the device in its Devices field, then choose the gateway. Do not add a whole-device route unless all its traffic should use that exit.
 
 **Block an advertising list for everyone:** choose its advertising/tracking preset, leave Devices empty and select Block. This is a general DNS block. A device-specific block instead applies to that device's matched traffic. Applications with their own DNS/direct IPs can behave differently.
+
+## Bulk actions
+
+Selection and confirmation are covered in [working with tables](working-with-tables.md). System fgate.home can be enabled or disabled, but cannot be deleted.
 
 ## FAQ
 

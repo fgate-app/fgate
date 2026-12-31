@@ -2,30 +2,50 @@
 
 [English](README.md) | **Русский**
 
-Руководства по текущему FreedomGate: от выбора устройства до правил, своего VPS и автоматизации. Проект остаётся альфа-версией; возможности вашей установленной версии могут отличаться от текущей ветки.
+Выберите задачу, которую хотите решить. Инструкции разделены на начало работы, управление сетью, справочник способов подключения и рецепты. Возможности установленного релиза могут отличаться от текущей ветки.
 
-## Начать
+## Начать работу
 
 - [Системные требования](requirements.ru.md)
-- [Установка и обновления](installation.ru.md)
+- [Установка FreedomGate](installation.ru.md)
 - [Первоначальная настройка](initial-setup.ru.md)
 
-## Разделы интерфейса
+## Подключить интернет и выбрать выход
 
-- [Обзор](overview.ru.md)
-- [Архитектура сети](network-architecture.ru.md)
-- [Шлюзы, подписки и группы](gateways.ru.md)
+- [Шлюзы](gateways.ru.md)
+- [Подписки на шлюзы](gateway-subscriptions.ru.md)
+- [Группы шлюзов](gateway-groups.ru.md)
+- [Протоколы и способы подключения](protocols.ru.md)
+
+## Управлять домашней сетью
+
 - [Правила](rules.ru.md)
 - [Клиенты](clients.ru.md)
 - [Точки доступа](access-points.ru.md)
+- [Работа с таблицами](working-with-tables.ru.md)
+
+## Посмотреть состояние и найти проблему
+
+- [Обзор](overview.ru.md)
+- [Архитектура сети](network-architecture.ru.md)
 - [Соединения](connections.ru.md)
+- [Диагностика шлюзов](gateway-diagnostics.ru.md)
+
+## Настроить систему
+
 - [Настройки](settings.ru.md)
+- [Резервные копии и обслуживание](maintenance.ru.md)
+- [Настройка сети](network-settings.ru.md)
+- [DNS и фильтрация](dns.ru.md)
+- [Модули и обновления](modules.ru.md)
+- [Уведомления Telegram](telegram.ru.md)
+- [Пользователи и доступ](users.ru.md)
 - [Публичный API](api.ru.md)
 
-## Рецепты
+## Готовые рецепты
 
-- [MikroTik: клиент через FreedomGate](router-mikrotik.ru.md)
-- [Keenetic: отдельная сеть или дополнительное подключение](router-keenetic.ru.md)
+- [MikroTik: направить устройство через FreedomGate](router-mikrotik.ru.md)
+- [Keenetic: подключить FreedomGate](router-keenetic.ru.md)
 - [Развернуть VPN на своём VPS](vps-vpn.ru.md)
 
-[Проекты и лицензии](projects.ru.md) · [О FreedomGate](../README.ru.md)
+[Карта возможностей](features.ru.md) · [Проекты и лицензии](projects.ru.md) · [О FreedomGate](../README.ru.md)

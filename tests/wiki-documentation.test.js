@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {wikiPages,exportWiki} from '../scripts/export-wiki.mjs';
+import {mihomoTypes} from '../shared/mihomo-proxy.js';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const source=join(root,'wiki');
 const links=text=>[...text.matchAll(/!?\[[^\]\n]*\]\(([^\s)]+)\)/g)].map(match=>match[1]);
@@ -55,4 +56,53 @@ test('export refuses existing output content and non-regular sources without ove
   await writeFile(join(dir,'keep.md'),'unrelated page');await assert.rejects(exportWiki(dir),/empty output/);assert.equal(await readFile(join(dir,'keep.md'),'utf8'),'unrelated page');
   const malicious=join(dir,'source');await mkdir(malicious);await symlink(join(dir,'keep.md'),join(malicious,'Page.md'));await assert.rejects(wikiPages(malicious),/regular file/);
  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('each language index reaches every guide, and every supported protocol has its own catalogue entry',async()=>{
+ const files=(await readdir(source)).filter(file=>file.endsWith('.md'));
+ for(const ru of [false,true]){
+  const suffix=ru?'.ru.md':'.md',expected=files.filter(file=>file.endsWith('.ru.md')===ru),seen=new Set(),queue=['README'+suffix];
+  for(let i=0;i<queue.length;i++){
+   const file=queue[i];if(seen.has(file))continue;seen.add(file);
+   for(const link of links(await readFile(join(source,file),'utf8'))){
+    if(/^[a-z][a-z0-9+.-]*:/i.test(link))continue;
+    const target=link.split('#')[0];if(expected.includes(target) && !seen.has(target))queue.push(target);
+   }
+  }
+  assert.deepEqual([...seen].sort(),expected.sort(),ru?'Russian guide reachability':'English guide reachability');
+  const catalogue=await readFile(join(source,'protocols'+suffix),'utf8');
+  for(const type of mihomoTypes){
+   const slug=({ss:'shadowsocks',ssr:'shadowsocksr',naive:'naiveproxy'})[type] || type,file='protocol-'+slug+suffix;
+   assert.ok(files.includes(file),'Missing protocol guide: '+type);assert.ok(links(catalogue).includes(file),'Missing catalogue entry: '+type);
+   const text=await readFile(join(source,file),'utf8');assert.ok(text.length>500,'Guide lacks usable instructions: '+file);
+  }
+ }
+});
+
+test('section guides teach their main task before shared bulk interactions, while legacy anchors remain',async()=>{
+ for(const suffix of ['.md','.ru.md']){
+  for(const slug of ['gateways','rules','clients']){
+   const text=await readFile(join(source,slug+suffix),'utf8'),headings=[...text.matchAll(/^## (.+)$/gm)].map(match=>match[1]);
+   assert.ok(!/Bulk|Массов|Unpin|закрепление/u.test(headings[0]),slug+suffix+' must start with its main scenario');
+   assert.ok(links(text).includes('working-with-tables'+suffix));
+  }
+  const gateways=await readFile(join(source,'gateways'+suffix),'utf8');
+  for(const heading of ['XHTTP','NaiveProxy',suffix==='.md'?'Snell and Sudoku':'Snell и Sudoku'])assert.ok(anchors(gateways).has(heading.toLowerCase().replace(/ /g,'-')));
+ }
+ const pages=await wikiPages(),sidebar=pages.get('_Sidebar.md');
+ assert.match(sidebar,/### Get started \/ Начало работы/);assert.match(sidebar,/### Connection reference \/ Способы подключения/);
+ assert.ok(!sidebar.includes('/wiki/Protocol-Vless)'),'Protocol leaves belong in the catalogue, not a flat sidebar');
+});
+
+test('wiki navigation rejects missing translations, duplicate pages and symlinks',async()=>{
+ const folder=await mkdtemp(join(tmpdir(),'fg-wiki-navigation-'));
+ try{
+  await writeFile(join(folder,'one.md'),'# One\n');
+  const navigation=join(folder,'navigation.json'),write=groups=>writeFile(navigation,JSON.stringify(groups));
+  await write([{en:'Start',ru:'Начало',pages:['one']}]);await assert.rejects(wikiPages(folder),/missing a language/);
+  await writeFile(join(folder,'one.ru.md'),'# Один\n');
+  await write([{en:'Start',ru:'Начало',pages:['one','one']}]);await assert.rejects(wikiPages(folder),/duplicate/);
+  await write([{en:'Start',ru:'Начало',pages:['../one']}]);await assert.rejects(wikiPages(folder),/Invalid/);
+  await rm(navigation);await writeFile(join(folder,'config.json'),'[]');await symlink(join(folder,'config.json'),navigation);await assert.rejects(wikiPages(folder),/regular file/);
+ }finally{await rm(folder,{recursive:true,force:true});}
 });

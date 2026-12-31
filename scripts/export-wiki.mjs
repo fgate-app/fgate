@@ -26,8 +26,25 @@ export async function wikiPages(source=resolve(root,'wiki')){
   });
   const output=names.get(file)+'.md';if(pages.has(output))throw Error('Duplicate wiki page name.');pages.set(output,rewritten);
  }
- const language=ru=>files.filter(file=>file.endsWith('.ru.md')===ru && !file.startsWith('README') && !file.startsWith('features')).map(file=>'- ['+fileTitle(pages.get(names.get(file)+'.md'))+']('+wikiBase+names.get(file)+')').join('\n');
- pages.set('_Sidebar.md','# FreedomGate\n\n[English]('+wikiBase+'Home) · [Русский]('+wikiBase+'Home-RU)\n\n### English\n\n'+language(false)+'\n\n### Русский\n\n'+language(true)+'\n');
+ const navigation=resolve(source,'navigation.json');
+ if(!(await lstat(navigation)).isFile())throw Error('Wiki navigation must be a regular file.');
+ const groups=JSON.parse(await readFile(navigation,'utf8')),seen=new Set();
+ if(!Array.isArray(groups) || !groups.length)throw Error('Wiki navigation must contain groups.');
+ const sidebar=groups.map(group=>{
+  if(!group || !['en','ru'].every(lang=>typeof group[lang]==='string' && group[lang].trim() && !/[\r\n]/.test(group[lang])) || !Array.isArray(group.pages) || !group.pages.length)throw Error('Invalid wiki navigation group.');
+  const links=group.pages.map(slug=>{
+   if(typeof slug!=='string' || !/^[a-z][a-z0-9-]*$/.test(slug) || seen.has(slug))throw Error('Invalid or duplicate wiki navigation page.');
+   seen.add(slug);
+   const pair=['.md','.ru.md'].map(suffix=>{
+    const name=names.get(slug+suffix),text=pages.get(name+'.md');
+    if(!name || !text)throw Error('Wiki navigation page is missing a language.');
+    return '['+fileTitle(text)+']('+wikiBase+name+')';
+   });
+   return '- '+pair.join(' · ');
+  });
+  return '### '+group.en+' / '+group.ru+'\n\n'+links.join('\n');
+ }).join('\n\n');
+ pages.set('_Sidebar.md','# FreedomGate\n\n[English]('+wikiBase+'Home) · [Русский]('+wikiBase+'Home-RU)\n\n'+sidebar+'\n');
  pages.set('_Footer.md','[FreedomGate]('+repository+') · [English]('+wikiBase+'Home) · [Русский]('+wikiBase+'Home-RU) · [Documentation sources]('+repository+'/tree/main/wiki)\n');
  return pages;
 }
