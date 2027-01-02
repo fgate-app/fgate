@@ -7,6 +7,7 @@
   "build-pwa-icons.mjs",
   "build-ready-release.py",
   "build-with-progress.mjs",
+  "check-runtime-dependencies.mjs",
   "clone-instance.mjs",
   "configure-build-network.mjs",
   "container-entrypoint.sh",

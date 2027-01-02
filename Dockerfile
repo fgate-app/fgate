@@ -43,8 +43,10 @@ COPY package.json package-lock.json ./
 COPY server ./server
 COPY shared ./shared
 COPY --from=web-build /build/node_modules/yaml ./node_modules/yaml
+COPY --from=web-build /build/node_modules/fflate ./node_modules/fflate
 COPY scripts ./scripts
 COPY packaging ./packaging
+RUN /opt/freedomgate/runtime/node/bin/node scripts/check-runtime-dependencies.mjs
 COPY --from=web-build /build/web/dist ./web/dist
 COPY --from=web-build /build/web/src ./web/src
 COPY --from=web-build /build/web/public ./web/public

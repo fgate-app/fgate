@@ -176,12 +176,13 @@ trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 update_stage web
 if [ -n "${FREEDOMGATE_BUILD_PROXY:-}" ];then node scripts/configure-build-network.mjs prepare "$ROOT";fi
-if [ "$ready" = 1 ];then test -f web/dist/index.html && test -f node_modules/yaml/package.json;fi
-if [ "$ready" != 1 ] && { [ ! -f web/dist/index.html ] || [ ! -f node_modules/yaml/package.json ]; };then
+if [ "$ready" = 1 ];then test -f web/dist/index.html && node scripts/check-runtime-dependencies.mjs;fi
+if [ "$ready" != 1 ] && { [ ! -f web/dist/index.html ] || ! node scripts/check-runtime-dependencies.mjs --quiet; };then
  if [ -z "${FREEDOMGATE_BUILD_PROXY:-}" ] && [ -z "${npm_config_registry:-}" ];then node scripts/build-with-progress.mjs system npm ci --ignore-scripts --no-audit --fund=false
  else npm ci --ignore-scripts --no-audit --fund=false;fi
 fi
 if [ -n "${FREEDOMGATE_BUILD_PROXY:-}" ];then node scripts/configure-build-network.mjs restore "$ROOT";fi
+node scripts/check-runtime-dependencies.mjs
 if [ ! -f web/dist/index.html ];then npm run build;fi
 if [ "$ready" = 1 ] && [ "$install_phase" = full ];then
  update_stage modules

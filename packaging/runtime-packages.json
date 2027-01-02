@@ -1,0 +1,4 @@
+{
+  "yaml": ["dist/index.js"],
+  "fflate": ["esm/index.mjs", "esm/browser.js", "lib/node.cjs"]
+}

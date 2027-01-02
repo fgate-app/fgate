@@ -6,8 +6,6 @@ from install_support import public_tree
 DIRECTORIES=['shared','server','packaging','docs','tests','.storybook']
 FILES=['package.json','package-lock.json','README.md','LICENSE','Dockerfile','compose.yaml','.dockerignore','install.sh']
 WEB=['src','public','dist','index.html','vite.config.js']
-# Explicit server imports only; yaml has no transitive runtime dependencies.
-RUNTIME_PACKAGES=['yaml']
 def ignored(folder,names):
     path=pathlib.Path(folder)
     if path.parent.name=='bin' and path.name in ['linux-arm64','linux-amd64'] and path.parent.parent.name in ['tor','lantern','geph']:
@@ -21,22 +19,25 @@ def assemble(source,target,installer=False):
     if any(not isinstance(name,str) or not re.fullmatch(r'[\w.-]+',name) or name in ['.','..'] for name in scripts):raise ValueError('Invalid release script name')
     required=[*(source/name for name in FILES),*(source/name for name in DIRECTORIES if name not in ['tests','.storybook','docs']),*(source/'web'/name for name in WEB),*(source/'scripts'/name for name in scripts)]
     if any(not path.exists() for path in required):raise ValueError('A required release input is missing')
+    runtime=json.loads((source/'packaging/runtime-packages.json').read_text())
+    if not isinstance(runtime,dict) or not runtime or any(not re.fullmatch(r'[a-z0-9][a-z0-9._-]*',name) or not isinstance(files,list) or not files or any(not isinstance(file,str) or pathlib.PurePosixPath(file).is_absolute() or '..' in pathlib.PurePosixPath(file).parts for file in files) for name,files in runtime.items()):raise ValueError('Invalid runtime dependency manifest')
     lock=json.loads((source/'package-lock.json').read_text())
-    for name in RUNTIME_PACKAGES:
+    for name in runtime:
         package=source/'node_modules'/name
-        if any(not (package/file).is_file() for file in ['package.json','dist/index.js','LICENSE']):raise ValueError('Prepared runtime dependency is missing: '+name)
+        if any(not (package/file).is_file() for file in ['package.json','LICENSE',*runtime[name]]):raise ValueError('Prepared runtime dependency is missing: '+name)
         manifest=json.loads((package/'package.json').read_text())
-        if manifest.get('version')!=lock.get('packages',{}).get('node_modules/'+name,{}).get('version'):raise ValueError('Runtime dependency does not match package-lock: '+name)
+        expected=lock.get('packages',{}).get('node_modules/'+name,{}).get('version')
+        if not isinstance(expected,str) or not expected or manifest.get('version')!=expected:raise ValueError('Runtime dependency does not match package-lock: '+name)
     version={**provenance(source),'version':json.loads((source/'package.json').read_text())['version']}
     # Reject escaping symlinks before any copy follows an explicit root/file.
-    for path in [*required,*(source/'node_modules'/name for name in RUNTIME_PACKAGES)]:
+    for path in [*required,*(source/'node_modules'/name for name in runtime)]:
         if path.is_symlink() or path.exists() and not path.resolve().is_relative_to(source):raise ValueError('Release input escapes the source tree')
     tracked=None
     if (source/'.git').exists():
         try:tracked=set(subprocess.check_output(['git','-C',str(source),'ls-files','-z'],text=True).split('\0'))
         except (OSError,subprocess.SubprocessError):pass
     target.mkdir(parents=True,exist_ok=True)
-    for name in RUNTIME_PACKAGES:
+    for name in runtime:
         shutil.copytree(source/'node_modules'/name,target/'node_modules'/name,ignore=ignored,symlinks=True)
     def selected(folder,names):
         excluded=ignored(folder,names)

@@ -129,7 +129,11 @@ class Installation(unittest.TestCase):
         wrong=source/'server/outline/bin/darwin-arm64';wrong.mkdir(parents=True);(wrong/'outline-bridge').write_text('wrong platform')
         runtime=source/'node_modules/yaml';runtime.mkdir(parents=True);(runtime/'dist').mkdir()
         (runtime/'package.json').write_text(json.dumps({'version':'2.9.1'}));(runtime/'dist/index.js').write_text('public');(runtime/'LICENSE').write_text('public')
-        (source/'package-lock.json').write_text(json.dumps({'packages':{'node_modules/yaml':{'version':'2.9.1'}}}))
+        (source/'packaging/runtime-packages.json').write_text((ROOT/'packaging/runtime-packages.json').read_text())
+        fflate=source/'node_modules/fflate';fflate.mkdir(parents=True)
+        for file in ['package.json','LICENSE','esm/index.mjs','esm/browser.js','lib/node.cjs']:
+            path=fflate/file;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(json.dumps({'version':'0.8.4'}) if file=='package.json' else 'public')
+        (source/'package-lock.json').write_text(json.dumps({'packages':{'node_modules/yaml':{'version':'2.9.1'},'node_modules/fflate':{'version':'0.8.4'}}}))
         private=source/'node_modules/not-runtime';private.mkdir();(private/'private').write_text('PRIVATE-FIXTURE')
         for folder in [source/'server',source/'web/src',source/'web/public']:
             (folder/'._local').write_text('PRIVATE-FIXTURE');(folder/'.DS_Store').write_text('PRIVATE-FIXTURE');(folder/'server.key').write_text('PRIVATE-FIXTURE')
@@ -140,6 +144,11 @@ class Installation(unittest.TestCase):
         self.assertFalse(any(path.name.startswith('._') or path.name=='.DS_Store' or path.suffix=='.key' for path in target.rglob('*')))
         self.assertEqual((target/'LICENSE').read_text(),'public');self.assertTrue((target/'node_modules/yaml/dist/index.js').exists());self.assertTrue((target/'node_modules/yaml/LICENSE').exists())
         self.assertFalse((target/'node_modules/not-runtime').exists())
+        self.assertTrue((target/'node_modules/fflate/esm/index.mjs').is_file())
+        (fflate/'esm/index.mjs').unlink()
+        with self.assertRaisesRegex(ValueError,'missing'):package.assemble(source,self.root/'missing-fflate-release')
+        self.assertFalse((self.root/'missing-fflate-release').exists())
+        (fflate/'esm/index.mjs').write_text('public')
         for module in ['outline','access-points','lantern','tor']:
             binary=source/'server'/module/'bin/linux-amd64/fixture';binary.parent.mkdir(parents=True,exist_ok=True);binary.write_text('BINARY-FIXTURE')
         archive=source/'server/lantern/source/modified.tar.gz';archive.parent.mkdir(parents=True);archive.write_text('OUR-MODIFIED-SOURCES')
