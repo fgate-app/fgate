@@ -1,3 +1,4 @@
+import {vgc} from './fixtures/vgc.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
@@ -104,3 +105,10 @@ test('public contract includes new methods, correct intervals and safe bulk resp
  for(const [method,path,scope]of [['POST','/clients/bulk','clients:write'],['PUT','/dns/resolvers','dns:write'],['POST','/rules/locals/bulk','rules:write'],['POST','/gateways/bulk','gateways:write']])assert.equal(publicRoute(method,path).scope,scope);
  const safe=publicResult('/api/profiles/bulk',{succeeded:['a'],failed:[{id:'b',error:'Private traceback'}]});assert.equal(safe.failed[0].error.code,'operation_failed');assert.equal(typeof safe.failed[0].error.message,'string');
 });
+
+test('public API imports VGC as ordinary gateways and refuses VGC subscription URLs without downloads',()=>fixture(async f=>{
+ const result=await f.request('/gateways','POST',{value:'https://example.com/'+vgc()});
+ assert.equal(result.status,201,JSON.stringify(result));assert.equal(result.data.profiles.length,3);
+ const before=f.counts().downloads;const rejected=await f.request('/subscriptions/preview','POST',{name:'Fixture',url:'https://example.com/'+vgc()});
+ assert.equal(rejected.status,400);assert.equal(f.counts().downloads,before);
+}));

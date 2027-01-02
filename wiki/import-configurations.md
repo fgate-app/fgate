@@ -20,6 +20,12 @@ Open **Gateways → + → Add config**. Paste a link/configuration, upload a fil
 
 A configuration/list is limited to 256 KB and a multi-record list to 200 connections. These limits also apply to subscription downloads. Import success means the format was accepted; it does not prove that the server is reachable or that your installed engine supports every option. [Test the gateway](gateway-diagnostics.md) before assigning it to clients.
 
+## VGC links
+
+Use **Add config** for `vgc://…` and wrappers such as `https://example.com/vgc://…`. FreedomGate extracts the saved connections locally without contacting the wrapper website. Select the variants to import: version 1 containers support WireGuard, Shadowsocks/Outline and VLESS/REALITY. Cloak is not supported.
+
+This is a configuration snapshot, not an updating subscription. Updates need a separate subscription URL from the provider. VGC inside a downloaded subscription file is also supported. Limits are 16,384 encoded characters and 256 KB after decompression. Keys are stored as ordinary configurations and included in configuration backups.
+
 ## Example of a mihomo proxy list
 
 Replace the example server and credentials with your own. This illustrates the accepted list structure; it is not a working public proxy.

@@ -3194,7 +3194,7 @@
         "properties": {
           "value": {
             "type": "string",
-            "description": "Supported proxy URL, configuration text or supported configuration bundle. Same formats and validation as the import dialog.",
+            "description": "Supported proxy URL, configuration text or supported configuration bundle, including VGC v1 (vgc:// or an HTTP(S) wrapper). VGC expands into supported WireGuard, Shadowsocks and VLESS records; Cloak is unsupported. Same formats and validation as the import dialog.",
             "example": "socks5://192.0.2.10:1080#Example"
           },
           "name": {

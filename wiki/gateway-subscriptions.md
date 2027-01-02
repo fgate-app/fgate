@@ -6,6 +6,8 @@
 
 A subscription is a provider URL for an updated set of configurations. Manage its source in Subscriptions and its imported gateways in the common gateway list.
 
+A `vgc://…` link or its HTTPS wrapper contains saved configurations, not an updating source. Use [Add config](import-configurations.md#vgc-links).
+
 ## Add and refresh
 
 Add the provider's URL through **+ → Add subscription**, preview the downloaded configurations and select records. They appear in the common gateway list. The Subscriptions tab appears when there is a subscription.

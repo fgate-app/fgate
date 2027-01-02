@@ -3048,5 +3048,11 @@
   "Unsupported table.": "Unsupported table.",
   "tableSelection.unpinTitle": "Unpin selected addresses?",
   "tableSelection.unpinMessage": "Selected clients: {count}. Unpin addresses for {names}?",
-  "Could not restore static addresses. Check the network service and retry.": "Could not restore static addresses. Check the network service and retry."
+  "Could not restore static addresses. Check the network service and retry.": "Could not restore static addresses. Check the network service and retry.",
+  "Invalid VGC configuration.": "Invalid VGC configuration.",
+  "Unsupported VGC configuration version.": "Unsupported VGC configuration version.",
+  "The VGC configuration is too large.": "The VGC configuration is too large.",
+  "The VGC configuration contains no supported connections. Cloak is not supported.": "The VGC configuration contains no supported connections. Cloak is not supported.",
+  "This VGC link contains saved configurations. Use Add config instead.": "This VGC link contains saved configurations. Use Add config instead.",
+  "VGC contains saved configurations, not an updating subscription. WireGuard, Shadowsocks and VLESS are supported; Cloak is not supported.": "VGC contains saved configurations, not an updating subscription. WireGuard, Shadowsocks and VLESS are supported; Cloak is not supported."
 }

@@ -3165,5 +3165,11 @@
   "Unsupported table.": "不支持此表格。",
   "tableSelection.unpinTitle": "取消所选地址的固定分配？",
   "tableSelection.unpinMessage": "已选择 {count} 个客户端。取消 {names} 的地址固定分配？",
-  "Could not restore static addresses. Check the network service and retry.": "无法恢复固定地址。请检查网络服务后重试。"
+  "Could not restore static addresses. Check the network service and retry.": "无法恢复固定地址。请检查网络服务后重试。",
+  "Invalid VGC configuration.": "VGC 配置无效。",
+  "Unsupported VGC configuration version.": "不支持此 VGC 配置版本。",
+  "The VGC configuration is too large.": "VGC 配置过大。",
+  "The VGC configuration contains no supported connections. Cloak is not supported.": "VGC 配置不包含受支持的连接。不支持 Cloak。",
+  "This VGC link contains saved configurations. Use Add config instead.": "此 VGC 链接包含已保存的配置。请使用“添加配置”。",
+  "VGC contains saved configurations, not an updating subscription. WireGuard, Shadowsocks and VLESS are supported; Cloak is not supported.": "VGC 包含已保存的配置，并非可更新的订阅。支持 WireGuard、Shadowsocks 和 VLESS；不支持 Cloak。"
 }

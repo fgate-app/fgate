@@ -33,7 +33,7 @@ async function saveSource(){
           <div class="card-stack">
           <AppDataCard v-for="section in sections" :key="section.id" :title="section.title" :count="section.rows.length" :data-testid="section.id+'-card'">
             <template #actions>
-              <AppButton variant="secondary" size="s" :data-testid="section.id==='modules'?'check-updates':'check-library-updates'" :disabled="busy || management.moduleWorking || !can('users:write')" @click="management.checkUpdates(undefined,section.id)">{{t('Проверить обновления')}}</AppButton>
+              <AppButton variant="secondary" size="m" :data-testid="section.id==='modules'?'check-updates':'check-library-updates'" :disabled="busy || management.moduleWorking || !can('users:write')" @click="management.checkUpdates(undefined,section.id)">{{t('Проверить обновления')}}</AppButton>
             </template>
             <div class="table-wrap">
               <AppTable class="data-table modules-table" :data-testid="section.id==='modules'?'module-list':'library-list'" :loading="loading">

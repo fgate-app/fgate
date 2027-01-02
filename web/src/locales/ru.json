@@ -3048,5 +3048,11 @@
   "Unsupported table.": "Эта таблица не поддерживается.",
   "tableSelection.unpinTitle": "Открепить выбранные адреса?",
   "tableSelection.unpinMessage": "Выбрано клиентов: {count}. Открепить адреса у {names}?",
-  "Could not restore static addresses. Check the network service and retry.": "Не удалось восстановить закрепления адресов. Проверьте сетевую службу и повторите попытку."
+  "Could not restore static addresses. Check the network service and retry.": "Не удалось восстановить закрепления адресов. Проверьте сетевую службу и повторите попытку.",
+  "Invalid VGC configuration.": "Некорректная конфигурация VGC.",
+  "Unsupported VGC configuration version.": "Неподдерживаемая версия конфигурации VGC.",
+  "The VGC configuration is too large.": "Конфигурация VGC слишком большая.",
+  "The VGC configuration contains no supported connections. Cloak is not supported.": "В конфигурации VGC нет поддерживаемых подключений. Cloak не поддерживается.",
+  "This VGC link contains saved configurations. Use Add config instead.": "Ссылка VGC содержит сохранённые конфигурации. Используйте «Добавить конфиг».",
+  "VGC contains saved configurations, not an updating subscription. WireGuard, Shadowsocks and VLESS are supported; Cloak is not supported.": "VGC содержит сохранённые конфигурации, а не обновляемую подписку. Поддерживаются WireGuard, Shadowsocks и VLESS; Cloak не поддерживается."
 }

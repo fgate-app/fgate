@@ -1,3 +1,4 @@
+import {vgc} from './fixtures/vgc.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';import {mkdtempSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';
 import {Store} from '../server/store.js';import {GatewaySubscriptions} from '../server/gateway-subscriptions.js';
 const vless=secret=>`vless://${secret || '00000000-0000-4000-8000-000000000001'}@proxy.example.com:443?security=none&type=xhttp&path=%2Fpath#Xray`;
@@ -261,4 +262,12 @@ test('three-hour subscriptions retain the interval across settings and schedule 
  await service.configure(source.id,{...configuration(service.details(source.id)),intervalHours:6});assert.equal(service.details(source.id).intervalHours,6);
  await service.configure(source.id,{...configuration(service.details(source.id)),intervalHours:3});assert.equal(service.details(source.id).intervalHours,3);
  const calls=trackRefreshWork(service);now+=3*3600000-1;await service.tick();assert.equal(calls.downloads,0);now+=1;await service.tick();assert.equal(calls.downloads,1);assert.equal(calls.applies,0);assert.equal(service.repository.get(source.id).nextAt,new Date(now+3*3600000).toISOString());
+}));
+
+test('a downloaded VGC body imports three ordinary records and refreshes without duplicating them',()=>fixture(async({store,service,set})=>{
+ set(vgc());const p=await preview(service);assert.equal(p.records.length,3);
+ const source=await service.save(null,{token:p.token,selected:p.selected});
+ const before=service.repository.get(source.id).members.map(row=>row.profileId);
+ await service.refresh(source.id);assert.deepEqual(service.repository.get(source.id).members.map(row=>row.profileId),before);
+ assert.ok(before.every(id=>store.profileSnapshot(id)));
 }));

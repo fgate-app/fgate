@@ -6,6 +6,8 @@
 
 The public API is for automation: read system state and manage gateways, groups, subscriptions and routing rules. Its versioned base is `/api/v1`. It is distinct from the browser's internal `/api/...` requests.
 
+`POST /gateways` accepts VGC version 1 in `value`: a `vgc://…` link or an HTTP(S) wrapper. Multiple connections are returned in `data.profiles`. WireGuard, Shadowsocks and VLESS are supported; Cloak is unsupported. A VGC subscription URL is rejected because it is a saved bundle, not an updating source. See [import formats](import-configurations.md).
+
 ## Create a token
 
 1. Open **Settings → API** and press **+**.
