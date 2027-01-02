@@ -28,6 +28,8 @@ Leave Devices empty to apply the rule to everyone. Otherwise add active/named de
 
 An exclusion affects its own rule; it is not a separate allow rule and does not override DNS blocking or other rules. Prefer explicit domains over complex patterns when possible.
 
+Rule icons are matched to services and domains. If no suitable icon is found or it cannot load, FreedomGate tries the favicon of the first suitable domain in the rule and caches it. Rules without domains, or with an unavailable favicon, keep the default icon.
+
 ## Priority
 
 General DNS blocks and AdGuard filtering run before connection routing. A dedicated device route takes precedence over domain/IP routing. Remaining applicable rules are evaluated top to bottom: the first match wins. There is no automatic preference for a narrower domain. Put `site.com` above `com` if it needs a different route; putting `com` first also captures `site.com`. The UI keeps global DNS-block rules in their priority section. A warning beside a rule name explains a known overlap or unavailable route; read its tooltip. No warning does not prove that no overlap exists.

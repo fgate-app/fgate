@@ -29,6 +29,8 @@ import {transitContains} from '../shared/network-transit.js';
 import {CdnRanges} from './cdn-ranges.js';
 import {compareTlsRecords,RecordActions,recordConfig,recordsEnabled} from './tls-records.js';
 import {compareTlsFingerprints,FingerprintActions,fingerprintConfig,tlsFingerprintKey} from './tls-fingerprints.js';
+import {RuleFaviconCache,faviconType} from './rule-favicon-cache.js';
+import {faviconDomain} from '../shared/rule-favicon.js';
 import {ServiceIconCache} from './service-icon-cache.js';
 import {RegionalGateways} from './regional-gateways.js';
 import {AutoGateway} from './auto-gateway.js';
@@ -111,7 +113,7 @@ moduleVersions.frp=JSON.parse(readFileSync(new URL('./access-points/assets.json'
 moduleVersions.outline = modulesLock.bundledModules?.find(module=>module.id==='outline')?.version || '—';
 moduleVersions.zapret = modulesLock.sourceModules?.find(module => module.id === 'zapret2')?.commit?.slice(0, 7) || '—';
 moduleVersions['domain-lists'] = modulesLock.sourceModules?.find(module => module.id === 'metacube-rules')?.commit?.slice(0, 7) || '—';
-export function createServer(store, { supervisor = null, filter = null, interfaces = listInterfaces, zapretProbe = null, zapretApply = applyZapret, networkApply = applyNetwork, clientLeasesApply = applyLeases, networkSuspend = suspendTransit, networkStop = stopNetwork, domainListUpdate = updateDomainLists, accessPoints = null, gatewayDeployments = null, inlineDelay = 5000, modulesHelper = moduleCommand, networkTraffic = null, diagnosticUplink = probeUplink, diagnosticEndpoint = probeGatewayEndpoint, diagnosticEndpointDns = probeEndpointDns, diagnosticDns = probeDnsMatrix, diagnosticSni = probeSni, diagnosticStrategies = diagnoseProxyStrategies, diagnosticFingerprints = compareTlsFingerprints, diagnosticRecords = compareTlsRecords, diagnosticRoute = probeEndpointRoute, diagnosticMtu = probeMtu, diagnosticComparison = compareProxyPaths, diagnosticBlocklist = null, diagnosticListFetch = null,resourceFetch = null, diagnosticCdn = null, maintenanceRuntime = null, cloudRestoreCheck = null, subscriptionRecoveryOptions = {}, setupOptions = {}, telegramOptions = {}, iconOptions = {} } = {}) {
+export function createServer(store, { supervisor = null, filter = null, interfaces = listInterfaces, zapretProbe = null, zapretApply = applyZapret, networkApply = applyNetwork, clientLeasesApply = applyLeases, networkSuspend = suspendTransit, networkStop = stopNetwork, domainListUpdate = updateDomainLists, accessPoints = null, gatewayDeployments = null, inlineDelay = 5000, modulesHelper = moduleCommand, networkTraffic = null, diagnosticUplink = probeUplink, diagnosticEndpoint = probeGatewayEndpoint, diagnosticEndpointDns = probeEndpointDns, diagnosticDns = probeDnsMatrix, diagnosticSni = probeSni, diagnosticStrategies = diagnoseProxyStrategies, diagnosticFingerprints = compareTlsFingerprints, diagnosticRecords = compareTlsRecords, diagnosticRoute = probeEndpointRoute, diagnosticMtu = probeMtu, diagnosticComparison = compareProxyPaths, diagnosticBlocklist = null, diagnosticListFetch = null,resourceFetch = null, diagnosticCdn = null, maintenanceRuntime = null, cloudRestoreCheck = null, subscriptionRecoveryOptions = {}, setupOptions = {}, telegramOptions = {}, iconOptions = {}, faviconOptions = {} } = {}) {
   let maintenanceBusy=false,activeWrites=0;let setupManager;const setupBootstrap=new SetupBootstrap();
   if(supervisor){supervisor.networkSetup ??= store.networkSettings();store.activeNetworkSettings=()=>supervisor.networkSetup;}
   const backups=new ConfigurationBackups(store);
@@ -144,6 +146,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   const inlineChanges=new InlineChanges(async()=>{await filterPolicy.change(()=>{});await applyRoutesIfReady(store,supervisor);},{delay:inlineDelay,onSettled:status=>apiOperations.settle(status)});
   const resourceDownload=resourceFetch || createResourceFetch({gateways:()=>downloadGateways(store,supervisor)});
   const serviceIcons=new ServiceIconCache({fetchImpl:resourceDownload,...iconOptions});
+  const ruleFavicons=new RuleFaviconCache({fetchImpl:resourceDownload,...faviconOptions});
   const deviceStateMonitor=new DeviceStateMonitor({now:telegramOptions.now,...telegramOptions.deviceMonitor});
   const telegram=new TelegramNotifications(store,{fetchImpl:resourceDownload,...telegramOptions});
   const telegramTimer=setInterval(()=>{if(!maintenanceBusy)telegram.tick(async n=>{await deviceStateMonitor.tick(n,{store,supervisor,setup:clientSetup,clients:()=>localClients({includeTraffic:false})});return observeTelegramRuntime(n,{store,supervisor,filter,accessPoints,modulesHelper:async()=>{const result=await modulesHelper('status');if(result.ok)result.modules.push(domainUpdates.snapshot(),diagnosticListUpdates.snapshot(),cdnUpdates.snapshot());return result;},networkStatus:process.platform==='linux'?networkStatus:null});}).catch(()=>{});},5000);telegramTimer.unref();
@@ -510,6 +513,13 @@ export function createServer(store, { supervisor = null, filter = null, interfac
       }
       if(key==='POST /api/clients/static') { try { const lease=await filterPolicy.mutate(()=>store.saveClientSettings(body)); await clientLeasesApply(store.staticLeases()).catch(error=>console.error('FreedomGate: leases apply failed:', error.message)); return send(200,lease); } catch(error) { return send(400,{error:error.message}); } }
       if(req.method==='DELETE' && /^\/api\/clients\/static\/[0-9a-f:]+$/i.test(url.pathname)) { const mac=decodeURIComponent(url.pathname.split('/').pop()); const ok=await filterPolicy.mutate(()=>store.unpinStaticLease(mac)); await clientLeasesApply(store.staticLeases()).catch(error=>console.error('FreedomGate: leases apply failed:', error.message)); return send(ok?200:404,{ok}); }
+      if(req.method==='GET' && url.pathname.startsWith('/api/rule-favicons/')){
+        const match=/^\/api\/rule-favicons\/v1\/([a-z0-9.-]+)$/.exec(url.pathname),domain=match?.[1];
+        if(!domain || faviconDomain(domain)!==domain)return send(404,{error:'Rule favicon not found.'});
+        const bytes=await ruleFavicons.get(domain);
+        if(!bytes){res.setHeader('Cache-Control','no-store');res.setHeader('Retry-After','60');return send(503,{error:'Rule favicon is unavailable.'});}
+        res.writeHead(200,{'Content-Type':faviconType(bytes),'Content-Length':bytes.length,'Cache-Control':'private, max-age=86400','X-Content-Type-Options':'nosniff','Content-Security-Policy':"sandbox; default-src 'none'"});return res.end(bytes);
+      }
       if(req.method==='GET' && url.pathname.startsWith('/api/service-icons/')){
         const match=/^\/api\/service-icons\/([a-f0-9]{40})\/([a-z0-9][a-z0-9-]*)\.(svg|png|webp)$/.exec(url.pathname);
         if(!match || !Object.hasOwn(serviceIcons.manifest.icons,match[2]) || match[1]!==(serviceIcons.manifest.icons[match[2]].revision || serviceIcons.manifest.revision) || (serviceIcons.manifest.icons[match[2]].format || 'png')!==match[3])return send(404,{error:'Service icon not found.'});
@@ -959,7 +969,7 @@ export function createServer(store, { supervisor = null, filter = null, interfac
   server.tickSubscriptions=tickSubscriptions;
   server.accessPoints=accessPoints;
   server.once('close',()=>{clearInterval(journalTimer);clearInterval(blockedTimer);clearInterval(subscriptionTimer);clearInterval(autoTimer);clearInterval(regionTimer);automaticGateways.close();regionalGateways.close();subscriptionRecovery.close();gatewaySubscriptions.close();blockedJournal.stop();});
-  server.once('close',()=>{setupManager.close();inlineChanges.close();serviceIcons.close();ruleOverlaps.close();});
+  server.once('close',()=>{setupManager.close();inlineChanges.close();serviceIcons.close();ruleFavicons.close();ruleOverlaps.close();});
   server.once('close',()=>{clearInterval(telegramTimer);deviceStateMonitor.stop();telegram.stop();clearInterval(trafficHistoryTimer);collectTrafficHistory(true);});
   server.telegram=telegram;
   server.deviceStateMonitor=deviceStateMonitor;

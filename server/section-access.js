@@ -12,7 +12,7 @@ export function requestSections(path,method){
  if(path.startsWith('/api/clients'))return ['clients'];
  if(path.startsWith('/api/access-points'))return ['access-points'];
  if(path.startsWith('/api/connection-journal'))return ['connections'];
- if(path.startsWith('/api/service-icons'))return ['rules'];
+ if(path.startsWith('/api/service-icons')||path.startsWith('/api/rule-favicons'))return ['rules'];
  if(path.startsWith('/api/domain-lists'))return write?['settings']:['rules','settings'];
  if(path.startsWith('/api/zapret'))return write?['settings']:['settings','gateways'];
  if(path.startsWith('/api/setup'))return ['settings'];
